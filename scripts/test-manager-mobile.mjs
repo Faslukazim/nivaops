@@ -88,6 +88,7 @@ async function exerciseManager(app,width) {
       if (resource === 'manager_settings') return respond([settings]);
       if (resource === 'properties') return respond(properties);
       if (resource === 'manager_snapshot') {
+        if (!settings.enabled) return respond([]);
         return respond(request.postDataJSON().p_property === 'north'
           ? { today,rooms:[room],stays:[resident],bookings }
           : { today,rooms:[],stays:[],bookings:[] });
@@ -253,6 +254,17 @@ async function exerciseManager(app,width) {
     await button('Close',sheet).click();
     await page.getByRole('combobox',{ name:'Property',exact:true }).selectOption('south');
     await main.getByRole('heading',{ name:'Today',exact:true }).waitFor();
+
+    if (width === 390) {
+      settings.enabled = false;
+      await page.reload();
+      await button('Check rent').click();
+      await main.getByRole('navigation',{ name:'Finance',exact:true }).waitFor();
+      await main.locator('summary').getByText('Settings',{ exact:true }).click();
+      await main.getByText('Manager setup and opening balances',{ exact:true }).click();
+      await main.getByRole('alert').getByText('Inventory is unavailable. Check the workspace migration before importing.').waitFor();
+      await main.getByRole('navigation',{ name:'Finance',exact:true }).waitFor();
+    }
     assert.deepEqual(errors,[]);
   } finally {
     await context.close();

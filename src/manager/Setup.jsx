@@ -14,12 +14,20 @@ export default function ManagerSetup({ organizationId, property, settings, refre
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const [inventory, setInventory] = useState(null);
+  const [inventoryError, setInventoryError] = useState('');
   useEffect(() => {
-    if (!settings.available) return;
+    if (!settings.available || !canConfigure) return;
     let current = true;
-    getManagerRoster(organizationId,property.id).then(data => { if (current) setInventory(data); }).catch(() => {});
+    setInventory(null);
+    setInventoryError('');
+    getManagerRoster(organizationId,property.id).then(data => {
+      if (!Array.isArray(data?.rooms) || !Array.isArray(data?.stays) || !Array.isArray(data?.bookings)) {
+        throw new Error('Inventory is unavailable. Check the workspace migration before importing.');
+      }
+      if (current) setInventory(data);
+    }).catch(err => { if (current) setInventoryError(err.message || 'Could not load workspace inventory.'); });
     return () => { current = false; };
-  }, [organizationId,property.id,settings.available,status]);
+  }, [organizationId,property.id,settings.available,canConfigure,status]);
 
   function downloadTemplate() {
     const url = URL.createObjectURL(new Blob([OPENING_HEADERS.join(',')+'\n'],{ type:'text/csv' }));
@@ -112,6 +120,7 @@ export default function ManagerSetup({ organizationId, property, settings, refre
       <Card className="space-y-3 p-4">
         <h2 className="text-sm font-semibold">Opening balances</h2>
         <p className="text-sm text-slate2">Prepare the import from verified records. Opening liabilities and arrears do not create cash receipts.</p>
+        {inventoryError && <Notice error>{inventoryError}</Notice>}
         <div className="flex flex-wrap gap-2">
           <Btn variant="secondary" className="min-h-11" onClick={downloadTemplate}>CSV template</Btn>
           <Btn className="min-h-11" onClick={async () => {

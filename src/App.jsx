@@ -2202,6 +2202,7 @@ export default function App({ memberships = [], organizationId: orgIdProp, role 
   const [roomsVersion, setRoomsVersion] = useState(0);
   const [financeOpenRequest, setFinanceOpenRequest] = useState(null);
   const financeSettings = useRef(null);
+  const [legacySetupOpen, setLegacySetupOpen] = useState(false);
   const [hasRooms, setHasRooms] = useState(false);
   const [roomCount, setRoomCount] = useState(0);
   const [viewingTenantId, setViewingTenantId] = useState(null);
@@ -2310,6 +2311,7 @@ export default function App({ memberships = [], organizationId: orgIdProp, role 
     setEditingTenant(null);
     setRoomPrefill(null);
     setFinanceOpenRequest(null);
+    setLegacySetupOpen(false);
     setSelectedPropertyId(id);
     window.scrollTo(0, 0);
   }
@@ -2886,10 +2888,11 @@ export default function App({ memberships = [], organizationId: orgIdProp, role 
                       <div className="flex flex-col gap-4 border-t border-border p-3 sm:p-4">
                         <UpiSettings propertyId={selectedPropertyId} upiId={upiId} onSave={handleSaveUpi} />
                         {isOwner && managerSettings?.available && activeProperty && (
-                          <details className="rounded-xl border border-border bg-white p-3">
+                          <details key={activeProperty.id} className="rounded-xl border border-border bg-white p-3"
+                            onToggle={event => setLegacySetupOpen(event.currentTarget.open)}>
                             <summary className="cursor-pointer text-sm font-medium">Manager setup and opening balances</summary>
-                            <div className="mt-3"><ManagerSetup organizationId={managerOrg} property={activeProperty}
-                              settings={managerSettings} refreshSettings={refreshManagerSettings} canConfigure={isOwner} /></div>
+                            {legacySetupOpen && <div className="mt-3"><ManagerSetup organizationId={managerOrg} property={activeProperty}
+                              settings={managerSettings} refreshSettings={refreshManagerSettings} canConfigure={isOwner} /></div>}
                           </details>
                         )}
                         {isOwner && (
