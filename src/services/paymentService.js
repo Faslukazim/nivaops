@@ -240,5 +240,6 @@ export async function syncOccupancyPaymentStatus(tenantId, status) {
     .update(patch)
     .eq('tenant_id', tenantId)
     .eq('status', 'active');
-  if (error) console.error('syncOccupancyPaymentStatus failed:', error);
+  if (error) throw error;
+  return { paymentStatus: status, paymentDate: patch.payment_date ?? '' };
 }

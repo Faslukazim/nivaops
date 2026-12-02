@@ -2,9 +2,9 @@
 // Single source of truth for all reusable UI elements.
 // Import from here, never redefine inline.
 
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Loader2, MessageCircle, CheckCircle2, ChevronDown, LogOut, Link2, X, UserMinus } from 'lucide-react';
+import { Loader2, MessageCircle, CheckCircle2, LogOut, Link2, X, UserMinus } from 'lucide-react';
 import { createPaymentLink } from '../services/paymentLinkService';
 import { fetchCurrentMonthPaymentRecord, updatePaymentRecordAmount } from '../services/paymentService';
 import { useToast } from '../lib/toast.jsx';
@@ -60,9 +60,9 @@ export function SignOutBtn({ onSignOut, className = '' }) {
 
 // ─── fmt ─────────────────────────────────────────────────────────────────────
 
-export function fmt(value) {
+export function fmt(value, maximumFractionDigits = 0) {
   return new Intl.NumberFormat('en-IN', {
-    style: 'currency', currency: 'INR', maximumFractionDigits: 0,
+    style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits,
   }).format(Number(value || 0));
 }
 
@@ -316,11 +316,12 @@ export function PaymentToggleBtn({ isPaid, onMarkPaid, onMarkUnpaid, showLabel =
 // ─── WhatsAppLink ─────────────────────────────────────────────────────────────
 // Consistent WA reminder link. Used in TenantCard, BedRow, PaymentsPage, RoomDetail.
 
-export function WhatsAppLink({ name, phone, roomNumber, bedNumber, rent, label, upiId, advance, className = '' }) {
+export function WhatsAppLink({ name, phone, roomNumber, bedNumber, rent, label, upiId, advance, billMonth, className = '' }) {
   const p = String(phone).replace(/\D/g, '');
   const upiLine = upiId ? ` Pay via GPay/UPI: ${upiId}` : '';
   const advText = (advance && Number(advance) > 0) ? ` (₹${Number(advance).toLocaleString('en-IN')} advance credited)` : '';
-  const msg = `Hi ${name}, rent reminder for Room ${roomNumber} Bed ${bedNumber}. Amount due ${fmt(rent)}${advText} is unpaid. Please pay at your earliest.${upiLine}`;
+  const period = billMonth ? ` (${billMonth})` : '';
+  const msg = `Hi ${name}, rent reminder for Room ${roomNumber} Bed ${bedNumber}${period}. Amount due ${fmt(rent, 2)}${advText} is unpaid. Please pay at your earliest.${upiLine}`;
   const href = `https://wa.me/${p}?text=${encodeURIComponent(msg)}`;
   return (
     <a
@@ -594,81 +595,105 @@ export function MoneyInput({ value, onChange, min = 0, className = '' }) {
 
 const DEDUCTION_REASONS = ['Food not taken', 'Home leave', 'Temporary discount', 'Adjustment', 'Other'];
 
-export function CollectModal({ record, onConfirm, onCancel }) {
+export function CollectModal({ record, context, onConfirm, onCancel }) {
+  const dialog = useRef(null);
+  const saving = useRef(false);
+  const titleId = useId();
   const [amount, setAmount] = useState(String(record.amount));
   const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const amountPaise = Math.round(Number(amount) * 100);
+  const duePaise = Math.round(Number(record.amount) * 100);
+  const deductionPaise = duePaise - amountPaise;
+  const canSave = Number.isSafeInteger(amountPaise) && amountPaise > 0 && deductionPaise >= 0
+    && (deductionPaise === 0 || Boolean(reason));
 
-  const numAmount = Math.max(0, Number(amount) || 0);
-  const deduction = record.amount - numAmount;
+  useEffect(() => {
+    const element = dialog.current;
+    element.showModal();
+    return () => element.close();
+  }, []);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (!canSave || saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await onConfirm(amountPaise / 100, deductionPaise > 0 ? reason : null);
+    } catch (err) {
+      setError(err.message || 'Could not record the payment.');
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
 
   return createPortal(
-    <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/30 backdrop-blur-md px-4" style={{ paddingBottom: 'env(safe-area-inset-bottom, 16px)' }}>
-      <div className="w-full max-w-sm rounded-t-[28px] sm:rounded-[24px] bg-white border border-black/[0.06] shadow-2xl overflow-hidden">
-        <div className="px-6 pt-6 pb-5">
-          <h3 className="font-semibold text-ink text-base">Record Payment</h3>
-          <p className="text-xs text-slate2 mt-0.5">{record.name} · Room {record.roomNumber} · Bed {record.bedNumber}</p>
+    <dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      onCancel={event => { event.preventDefault(); if (!saving.current) onCancel(); }}
+      className="fixed inset-x-0 bottom-0 top-auto m-0 w-full max-h-[90dvh] max-w-none overflow-y-auto rounded-t-2xl border border-border bg-white p-0 text-ink shadow-lift backdrop:bg-ink/40 sm:inset-0 sm:m-auto sm:max-w-sm sm:rounded-2xl"
+    >
+      <form onSubmit={handleSubmit}>
+        <div className="space-y-4 p-5">
+          <div>
+            <h2 id={titleId} className="text-lg font-semibold">Record payment</h2>
+            <p className="mt-1 break-words text-sm text-slate2">{record.name} · Room {record.roomNumber} · Bed {record.bedNumber}</p>
+            {context && <p className="mt-0.5 break-words text-sm text-slate2">{context}</p>}
+          </div>
 
-          {record.bookingAdvance > 0 ? (
-            <div className="mt-4 rounded-xl bg-[#F5F5F7] p-3 border border-black/[0.04] space-y-1.5 text-xs">
-              <div className="flex items-center justify-between text-slate2">
-                <span>Total Move-In Charges</span>
-                <span className="font-semibold text-ink tabular-nums">{fmt(record.totalCharges || (record.amount + record.bookingAdvance))}</span>
+          <div className="rounded-xl bg-mist p-3">
+            {record.bookingAdvance > 0 && (
+              <div className="mb-2 space-y-1 border-b border-border pb-2 text-sm text-slate2">
+                {record.totalCharges != null && <p>Move-in charges {fmt(record.totalCharges, 2)}</p>}
+                <p>Booking advance credited {fmt(record.bookingAdvance, 2)}</p>
               </div>
-              <div className="flex items-center justify-between text-leaf">
-                <span>Booking Advance (Already Paid)</span>
-                <span className="font-semibold tabular-nums">−{fmt(record.bookingAdvance)}</span>
-              </div>
-              <div className="pt-1.5 border-t border-border flex items-center justify-between font-bold text-ink text-sm">
-                <span>Remaining Balance Due</span>
-                <span className="tabular-nums">{fmt(record.amount)}</span>
-              </div>
-            </div>
-          ) : (
-            <div className="mt-4 flex items-center justify-between rounded-xl bg-[#F5F5F7] px-3.5 py-2.5 border border-black/[0.04]">
-              <Label>Standard Rent</Label>
-              <span className="text-sm font-bold text-ink tabular-nums">{fmt(record.amount)}</span>
-            </div>
-          )}
+            )}
+            <p className="flex items-center justify-between gap-2 text-sm font-semibold">
+              <span>Amount due</span><span className="text-lg tabular-nums">{fmt(record.amount, 2)}</span>
+            </p>
+          </div>
 
-          <label className="mt-3.5 block">
-            <Label>Amount Collected</Label>
-            <MoneyInput value={amount} onChange={setAmount} min={0} className="mt-1.5" />
-          </label>
-
-          {deduction > 0 && (
-            <div className="mt-2.5 flex items-center justify-between rounded-xl border border-coral/20 bg-coral/5 px-3.5 py-2">
-              <span className="text-xs text-slate2">Deduction</span>
-              <span className="text-sm font-bold text-coral tabular-nums">{fmt(deduction)}</span>
-            </div>
-          )}
-
-          {deduction > 0 && (
-            <label className="mt-3.5 block">
-              <Label>Reason <span className="font-normal text-slate2">(optional)</span></Label>
-              <div className="relative mt-1.5">
-                <select
-                  value={reason}
-                  onChange={e => setReason(e.target.value)}
-                  className="w-full appearance-none rounded-xl border border-border bg-white px-3.5 py-2.5 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-green/30 focus:border-green"
-                >
-                  <option value="">Select reason…</option>
-                  {DEDUCTION_REASONS.map(r => <option key={r} value={r}>{r}</option>)}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate2" />
-              </div>
-            </label>
-          )}
+          <p className="text-sm text-slate2">Verify the bank credit before saving.</p>
+          <details className="rounded-xl border border-border">
+            <summary className="cursor-pointer px-3 py-2.5 text-sm font-medium">Adjust amount</summary>
+            <fieldset disabled={busy} className="space-y-3 px-3 pb-3">
+              <label className="block text-sm font-medium">
+                Amount received (₹)
+                <input type="number" min="0.01" max={duePaise / 100} step="0.01" inputMode="decimal"
+                  value={amount} onChange={event => setAmount(event.target.value)}
+                  className="mt-1.5 min-h-11 w-full rounded-xl border border-border px-3 text-base" />
+              </label>
+              {deductionPaise > 0 && (
+                <label className="block text-sm font-medium">
+                  Reason for {fmt(deductionPaise / 100, 2)} deduction
+                  <select value={reason} onChange={event => setReason(event.target.value)} required
+                    className="mt-1.5 min-h-11 w-full rounded-xl border border-border bg-white px-3 text-base">
+                    <option value="">Choose a reason</option>
+                    {DEDUCTION_REASONS.map(item => <option key={item}>{item}</option>)}
+                  </select>
+                </label>
+              )}
+              {!canSave && deductionPaise <= 0 && (
+                <p className="text-sm text-coral">Enter an amount between {fmt(0.01, 2)} and {fmt(duePaise / 100, 2)}.</p>
+              )}
+            </fieldset>
+          </details>
+          {error && <p role="alert" className="text-sm text-coral">{error}</p>}
         </div>
 
-        <div className="flex gap-2 justify-end border-t border-black/[0.06] bg-[#FBFBFD] px-6 py-4">
-          <Btn variant="secondary" onClick={onCancel}>Cancel</Btn>
-          <Btn variant="filled-success" onClick={() => onConfirm(numAmount, reason || null)}>
-            <CheckCircle2 className="h-4 w-4" />
-            Confirm
+        <div className="flex gap-2 border-t border-border bg-white px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <Btn variant="secondary" disabled={busy} onClick={onCancel} className="min-h-11 flex-1">Cancel</Btn>
+          <Btn type="submit" variant="primary" disabled={busy || !canSave} className="min-h-11 flex-[2] disabled:opacity-50">
+            {busy ? 'Saving…' : canSave ? `Record ${fmt(amountPaise / 100, 2)}` : 'Record payment'}
           </Btn>
         </div>
-      </div>
-    </div>,
+      </form>
+    </dialog>,
     document.body
   );
 }

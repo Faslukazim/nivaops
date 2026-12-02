@@ -2,23 +2,22 @@
 // Sub-tabs: Rent | Income | Expenses | P&L
 // This is the primary decision-making module for hostel operators.
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useToast } from './lib/toast.jsx';
 import {
-  ChevronLeft, ChevronRight, CheckCircle2, Plus, Trash2,
-  Loader2, CreditCard, TrendingUp, TrendingDown, Calendar,
-  AlertCircle, ArrowDownCircle, ArrowUpCircle, Camera, User,
+  ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, Plus, Trash2,
+  Loader2, CreditCard, TrendingUp, TrendingDown, Camera,
 } from 'lucide-react';
 import {
   fmt, Label, Card, SectionHeader, Btn, IconBtn,
-  StatusBadge, WhatsAppLink, PaymentLinkBtn, StatStrip, EmptyState, CollectModal, MoneyInput,
+  StatusBadge, WhatsAppLink, PaymentLinkBtn, EmptyState, CollectModal, MoneyInput,
 } from './components/ui';
 import {
   ensurePaymentRecords, fetchPaymentRecords,
   markRecordPaid, markRecordUnpaid, syncOccupancyPaymentStatus,
 } from './services/paymentService';
 import {
-  STATUS, computeRecordStatus, recordDaysOverdue, recordDaysUntilDue,
+  STATUS, computeRecordStatus, computeTenantStatus, recordDaysOverdue, recordDaysUntilDue,
 } from './utils/paymentStatus';
 import {
   EXPENSE_CATEGORIES,
@@ -51,15 +50,16 @@ function ymLabel(ym) {
   return new Date(ym + '-02').toLocaleString('en-IN', { month: 'long', year: 'numeric' });
 }
 
-function MonthNav({ ym, onChange }) {
+function MonthNav({ ym, onChange, disabled = false }) {
   const cur = ymNow();
   return (
     <div className="flex items-center justify-between px-2 py-1 bg-white rounded-2xl border border-black/[0.06] shadow-sm">
-      <IconBtn onClick={() => onChange(ymPrev(ym))} className="rounded-full hover:bg-black/[0.04]"><ChevronLeft className="h-4 w-4 text-ink" /></IconBtn>
+      <IconBtn aria-label="Previous month" disabled={disabled} onClick={() => onChange(ymPrev(ym))} className="rounded-full hover:bg-black/[0.04]"><ChevronLeft className="h-4 w-4 text-ink" /></IconBtn>
       <span className="text-sm font-semibold text-ink tabular-nums tracking-tight">{ymLabel(ym)}</span>
       <IconBtn
         onClick={() => onChange(ymNext(ym))}
-        disabled={ym >= cur}
+        aria-label="Next month"
+        disabled={disabled || ym >= cur}
         className="rounded-full hover:bg-black/[0.04] disabled:opacity-30 disabled:pointer-events-none"
       >
         <ChevronRight className="h-4 w-4 text-ink" />
@@ -71,34 +71,46 @@ function MonthNav({ ym, onChange }) {
 // ─── Sub-nav ──────────────────────────────────────────────────────────────────
 
 const SUB_TABS = [
-  { id: 'rent',      label: 'Rent',     short: 'Rent'  },
-  { id: 'income',    label: 'Income',   short: 'Income' },
-  { id: 'expenses',  label: 'Expenses', short: 'Exp'   },
-  { id: 'pl',        label: 'P&L',      short: 'P&L'   },
+  { id: 'rent', label: 'Rent' },
+  { id: 'expenses', label: 'Expenses' },
+  { id: 'income', label: 'Income' },
+  { id: 'pl', label: 'P&L' },
 ];
 
 function SubNav({ active, onChange }) {
+  const moreMenu = useRef(null);
+  const report = SUB_TABS.slice(2).find(tab => tab.id === active);
+
+  function select(tab) {
+    if (moreMenu.current) moreMenu.current.open = false;
+    onChange(tab);
+  }
+
   return (
-    <div className="p-1 rounded-2xl bg-black/[0.04] border border-black/[0.04] inline-flex w-full sm:w-auto gap-1">
-      {SUB_TABS.map(t => {
-        const isActive = active === t.id;
-        return (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => onChange(t.id)}
-            className={`flex-1 sm:flex-none text-center px-4 py-2 text-xs font-semibold rounded-xl transition-all active:scale-[0.98] ${
-              isActive
-                ? 'bg-white text-ink shadow-[0_2px_8px_rgba(0,0,0,0.06)]'
-                : 'text-slate2 hover:text-ink hover:bg-black/[0.02]'
-            }`}
-          >
-            <span className="sm:hidden">{t.short}</span>
-            <span className="hidden sm:inline">{t.label}</span>
-          </button>
-        );
-      })}
-    </div>
+    <nav aria-label="Finance" className="flex items-stretch gap-1 rounded-2xl bg-border/50 p-1 sm:w-fit">
+      {SUB_TABS.slice(0, 2).map(tab => (
+        <button key={tab.id} type="button" aria-current={active === tab.id ? 'page' : undefined}
+          onClick={() => select(tab.id)}
+          className={`min-h-11 flex-1 rounded-xl px-4 text-sm font-semibold ${active === tab.id ? 'bg-white text-ink shadow-sm' : 'text-slate2 hover:bg-white/60'}`}>
+          {tab.label}
+        </button>
+      ))}
+      <details ref={moreMenu} className="relative">
+        <summary className={`flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl px-3 text-sm font-semibold [&::-webkit-details-marker]:hidden ${report ? 'bg-white text-ink shadow-sm' : 'text-slate2 hover:bg-white/60'}`}>
+          {report?.label ?? 'More'}
+          <ChevronDown className="h-4 w-4" aria-hidden="true" />
+        </summary>
+        <div className="absolute right-0 top-full z-20 mt-2 w-36 rounded-xl border border-border bg-white p-1 shadow-lift">
+          {SUB_TABS.slice(2).map(tab => (
+            <button key={tab.id} type="button" aria-current={active === tab.id ? 'page' : undefined}
+              onClick={() => select(tab.id)}
+              className="block min-h-11 w-full rounded-lg px-3 text-left text-sm font-medium text-ink hover:bg-mist">
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </details>
+    </nav>
   );
 }
 
@@ -109,7 +121,7 @@ const STATUS_META = {
   [STATUS.DUE_TODAY]:{ label: 'Due Today',bg: 'bg-amber/8',  border: 'border-amber/20',  text: 'text-amber',  dot: 'bg-amber'  },
   [STATUS.DUE_SOON]: { label: 'Due Soon', bg: 'bg-amber/5',  border: 'border-amber/15',  text: 'text-amber',  dot: 'bg-amber/70'},
   [STATUS.PAID]:     { label: 'Paid',     bg: 'bg-leaf/5',   border: 'border-leaf/20',   text: 'text-leaf',   dot: 'bg-leaf'   },
-  [STATUS.UPCOMING]: { label: 'New Tenants (Grace Period)', bg: 'bg-mist', border: 'border-border', text: 'text-slate2', dot: 'bg-slate2/40' },
+  [STATUS.UPCOMING]: { label: 'Upcoming', bg: 'bg-mist', border: 'border-border', text: 'text-slate2', dot: 'bg-slate2/40' },
 };
 
 function RentStatusRow({ r, ym, propertyId, onMarkPaid, onMarkUnpaid, onViewTenant, upiId }) {
@@ -134,33 +146,46 @@ function RentStatusRow({ r, ym, propertyId, onMarkPaid, onMarkUnpaid, onViewTena
       </p>
     );
   } else if (st === STATUS.UPCOMING) {
-    statusLine = <p className="text-xs text-slate2">New tenant — first cycle not due yet</p>;
+    statusLine = <p className="text-xs text-slate2">Due on day {r.dueDay ?? 1}</p>;
   }
 
   return (
-    <div className="px-4 py-3">
-      <div className="min-w-0">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+      <div className="min-w-0 flex-1 basis-36">
         <button
           type="button"
           onClick={() => onViewTenant?.(r.tenantId)}
-          className="text-sm font-semibold text-ink hover:underline text-left w-full"
+          className="w-full break-words text-left text-sm font-semibold text-ink hover:underline"
         >
           {r.name}
         </button>
-        <p className="text-xs text-slate2 tabular-nums">Room {r.roomNumber} · Bed {r.bedNumber} · {fmt(r.amount)}</p>
+        <p className="text-sm text-slate2">Room {r.roomNumber} · Bed {r.bedNumber} <span className="font-semibold tabular-nums text-ink">· {fmt(r.amount)}</span></p>
         {r.bookingAdvance > 0 && r.isMoveInMonth && (
           <p className="text-[11px] text-slate2 mt-0.5">
-            Advance paid at booking: <span className="font-semibold text-leaf">{fmt(r.bookingAdvance)}</span> · Balance due: <span className="font-semibold text-ink">{fmt(r.amount)}</span>
+            Booking advance credited: <span className="font-semibold text-leaf">{fmt(r.bookingAdvance)}</span>
           </p>
         )}
         {statusLine}
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {st !== STATUS.PAID ? (
           <>
-            <WhatsAppLink name={r.name} phone={r.phone} roomNumber={r.roomNumber} bedNumber={r.bedNumber} rent={r.amount} label="Remind" upiId={upiId} advance={r.bookingAdvance} />
-            <PaymentLinkBtn propertyId={propertyId} tenantId={r.tenantId} phone={r.phone} name={r.name} amount={r.amount} label="Pay link" />
-            <Btn size="sm" variant="filled-success" onClick={() => onMarkPaid(r)}>Mark Paid</Btn>
+            {r.phone && (
+              <WhatsAppLink name={r.name} phone={r.phone} roomNumber={r.roomNumber} bedNumber={r.bedNumber}
+                rent={r.amount} label="WhatsApp" upiId={upiId} advance={r.isMoveInMonth ? r.bookingAdvance : 0}
+                billMonth={ymLabel(ym)} className="min-h-11" />
+            )}
+            <Btn size="sm" variant="primary" className="min-h-11" onClick={() => onMarkPaid(r)}>Record payment</Btn>
+            {r.phone && ym === ymNow() && (
+              <details className="relative">
+                <summary aria-label="More payment options" className="flex h-11 w-9 cursor-pointer list-none items-center justify-center rounded-lg text-slate2 hover:bg-mist [&::-webkit-details-marker]:hidden">
+                  <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+                </summary>
+                <div className="mt-1 rounded-xl border border-border bg-white p-2">
+                  <PaymentLinkBtn propertyId={propertyId} tenantId={r.tenantId} phone={r.phone} name={r.name} amount={r.amount} label="Pay link" />
+                </div>
+              </details>
+            )}
           </>
         ) : confirmUndo ? (
           <div className="flex items-center gap-2">
@@ -199,120 +224,126 @@ function RentSection({ title, meta, records, ym, propertyId, onMarkPaid, onMarkU
   );
 }
 
-function RentTab({ selectedPropertyId, onViewTenant, upiId }) {
-  const cur = ymNow();
-  const [ym, setYm] = useState(cur);
+function RentTab({ selectedPropertyId, propertyName, onViewTenant, onPaymentChange, upiId, checkRequest }) {
+  const toast = useToast();
+  const [ym, setYm] = useState(ymNow);
   const [records, setRecords] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [collecting, setCollecting] = useState(null);
+  const [tab, setTab] = useState('unpaid');
+  const [query, setQuery] = useState('');
+  const [tenantFilter, setTenantFilter] = useState(null);
 
   useEffect(() => {
-    if (!selectedPropertyId) return;
-    setLoading(true); setError('');
+    if (!checkRequest) return;
+    const tenant = checkRequest.tenant;
+    setTab(tenant && computeTenantStatus(tenant) === STATUS.PAID ? 'paid' : 'unpaid');
+    setYm(ymNow());
+    setQuery(tenant?.name ?? '');
+    setTenantFilter(tenant?.id ?? null);
+  }, [checkRequest]);
+
+  useEffect(() => {
+    if (!selectedPropertyId) { setLoading(false); return; }
+    let current = true;
+    setLoading(true);
+    setError('');
+    setRecords([]);
     ensurePaymentRecords(selectedPropertyId, ym)
       .then(() => fetchPaymentRecords(selectedPropertyId, ym))
-      .then(setRecords)
-      .catch(e => setError(e.message))
-      .finally(() => setLoading(false));
+      .then(data => { if (current) setRecords(data); })
+      .catch(err => { if (current) setError(err.message || 'Could not load rent.'); })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
   }, [selectedPropertyId, ym]);
 
-  // Group records by computed status
-  const grouped = {
-    [STATUS.OVERDUE]:   [],
-    [STATUS.DUE_TODAY]: [],
-    [STATUS.DUE_SOON]:  [],
-    [STATUS.PAID]:      [],
-    [STATUS.UPCOMING]:  [],
-  };
-  for (const r of records) {
-    grouped[computeRecordStatus(r, ym)].push(r);
+  const sections = tab === 'paid'
+    ? [STATUS.PAID]
+    : [STATUS.OVERDUE, STATUS.DUE_TODAY, STATUS.DUE_SOON, STATUS.UPCOMING];
+  const grouped = Object.fromEntries(sections.map(status => [status, []]));
+  const filter = query.trim().toLowerCase();
+  for (const record of records) {
+    const status = computeRecordStatus(record, ym);
+    const matches = tenantFilter ? record.tenantId === tenantFilter
+      : `${record.name} ${record.phone} ${record.roomNumber}`.toLowerCase().includes(filter);
+    if (grouped[status] && matches) {
+      grouped[status].push(record);
+    }
   }
-  // Sort overdue: most overdue first
-  grouped[STATUS.OVERDUE].sort((a, b) => recordDaysOverdue(b, ym) - recordDaysOverdue(a, ym));
+  grouped[STATUS.OVERDUE]?.sort((a, b) => recordDaysOverdue(b, ym) - recordDaysOverdue(a, ym));
+  const hasMatches = sections.some(status => grouped[status].length > 0);
 
-  const paid = grouped[STATUS.PAID];
-  const overdue = grouped[STATUS.OVERDUE];
-  const dueToday = grouped[STATUS.DUE_TODAY];
-  const dueSoon = grouped[STATUS.DUE_SOON];
-
-  const collected = paid.reduce((s, r) => s + (r.amountCollected ?? r.amount), 0);
-  const deductions = paid.reduce((s, r) => s + (r.amount - (r.amountCollected ?? r.amount)), 0);
-  const pending = [...overdue, ...dueToday, ...dueSoon].reduce((s, r) => s + r.amount, 0);
-
-  async function confirmPaid(amountCollected, deductionReason) {
-    const r = collecting;
-    setCollecting(null);
-    const now = new Date().toISOString();
-    setRecords(rs => rs.map(x => x.id === r.id
-      ? { ...x, status: 'paid', paidAt: now, amountCollected, deductionReason }
-      : x));
+  async function syncCurrentTenant(record, status) {
+    if (ym !== ymNow()) return;
     try {
-      await markRecordPaid(r.id, amountCollected, deductionReason);
-      // Sync occupancy so Dashboard counts stay consistent
-      syncOccupancyPaymentStatus(r.tenantId, 'Paid').catch(console.error);
-    } catch (err) {
-      console.error(err);
-      setRecords(rs => rs.map(x => x.id === r.id
-        ? { ...x, status: 'unpaid', paidAt: null, amountCollected: null, deductionReason: null }
-        : x));
+      const payment = await syncOccupancyPaymentStatus(record.tenantId, status);
+      if (payment) onPaymentChange?.(selectedPropertyId, record.tenantId, payment);
+    } catch {
+      toast.error('Rent was updated. The tenant status could not be synced.');
     }
   }
 
-  async function handleUnpaid(r) {
-    setRecords(rs => rs.map(x => x.id === r.id
-      ? { ...x, status: 'unpaid', paidAt: null, amountCollected: null, deductionReason: null }
-      : x));
+  async function confirmPaid(amountCollected, deductionReason) {
+    const record = collecting;
+    await markRecordPaid(record.id, amountCollected, deductionReason);
+    setRecords(rows => rows.map(row => row.id === record.id
+      ? { ...row, status: 'paid', paidAt: new Date().toISOString(), amountCollected, deductionReason }
+      : row));
+    setCollecting(null);
+    toast.success('Rent payment recorded');
+    void syncCurrentTenant(record, 'Paid');
+  }
+
+  async function handleUnpaid(record) {
     try {
-      await markRecordUnpaid(r.id);
-      syncOccupancyPaymentStatus(r.tenantId, 'Unpaid').catch(console.error);
+      await markRecordUnpaid(record.id);
+      setRecords(rows => rows.map(row => row.id === record.id
+        ? { ...row, status: 'unpaid', paidAt: null, amountCollected: null, deductionReason: null }
+        : row));
+      void syncCurrentTenant(record, 'Unpaid');
+      toast.success('Payment undone');
     } catch (err) {
-      console.error(err);
-      setRecords(rs => rs.map(x => x.id === r.id
-        ? { ...x, status: 'paid' }
-        : x));
+      toast.error(err.message || 'Could not undo payment.');
     }
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       <MonthNav ym={ym} onChange={setYm} />
-
-      <StatStrip stats={[
-        { label: 'Overdue',   value: overdue.length,   sub: overdue.length > 0 ? 'need collection' : 'none', color: overdue.length > 0 ? 'text-coral' : 'text-leaf' },
-        { label: 'Due Today', value: dueToday.length,  sub: dueToday.length > 0 ? 'collect today' : 'none', color: dueToday.length > 0 ? 'text-amber' : 'text-ink'  },
-        { label: 'Due Soon',  value: dueSoon.length,   sub: dueSoon.length > 0 ? 'due in 1–3 days' : 'none', color: dueSoon.length > 0 ? 'text-amber' : 'text-ink'  },
-        { label: 'Paid',      value: paid.length,      sub: fmt(collected),      color: paid.length > 0 ? 'text-leaf' : 'text-slate2' },
-      ]} />
-
-      {deductions > 0 && (
-        <div className="rounded-lg bg-white border border-border px-4 py-2.5 flex items-center justify-between">
-          <span className="text-xs text-slate2">Total deductions this month</span>
-          <span className="text-sm font-semibold text-coral tabular-nums">−{fmt(deductions)}</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex gap-1">
+          {[['unpaid', 'Unpaid'], ['paid', 'Paid']].map(([id, label]) => (
+            <Btn key={id} variant={tab === id ? 'secondary' : 'ghost'} aria-pressed={tab === id}
+              className="min-h-11" onClick={() => setTab(id)}>{label}</Btn>
+          ))}
         </div>
-      )}
-
-      {error && (
-        <div className="rounded-lg border border-coral/30 bg-coral/5 px-4 py-3 text-sm text-coral">{error}</div>
-      )}
-
-      {loading ? (
-        <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-slate2" /></div>
-      ) : records.length === 0 ? (
-        <Card><EmptyState icon={CreditCard} title="No records for this month" body="Records auto-create when you add tenants. Add your first tenant to start tracking rent." /></Card>
+        <input type="search" aria-label="Search rent by name, phone, or room" placeholder="Search rent"
+          value={query} onChange={event => { setQuery(event.target.value); setTenantFilter(null); }}
+          className="min-h-11 min-w-0 flex-1 basis-36 rounded-xl border border-border bg-white px-3 text-sm text-ink focus:ring-2 focus:ring-green/30" />
+      </div>
+      {error ? (
+        <div role="alert" className="rounded-xl border border-coral/30 bg-coral/5 p-4 text-sm text-coral">{error}</div>
+      ) : loading ? (
+        <div role="status" className="flex justify-center py-10">
+          <Loader2 className="h-5 w-5 animate-spin text-slate2" aria-label="Loading rent" />
+        </div>
+      ) : hasMatches ? (
+        sections.map(status => (
+          <RentSection key={status} title={STATUS_META[status].label} meta={STATUS_META[status]}
+            records={grouped[status]} ym={ym} propertyId={selectedPropertyId}
+            onMarkPaid={setCollecting} onMarkUnpaid={handleUnpaid} onViewTenant={onViewTenant} upiId={upiId} />
+        ))
       ) : (
-        <>
-          <RentSection title="Overdue"   meta={STATUS_META[STATUS.OVERDUE]}   records={overdue}   ym={ym} propertyId={selectedPropertyId} onMarkPaid={setCollecting} onMarkUnpaid={handleUnpaid} onViewTenant={onViewTenant} upiId={upiId} />
-          <RentSection title="Due Today" meta={STATUS_META[STATUS.DUE_TODAY]} records={dueToday}  ym={ym} propertyId={selectedPropertyId} onMarkPaid={setCollecting} onMarkUnpaid={handleUnpaid} onViewTenant={onViewTenant} upiId={upiId} />
-          <RentSection title="Due Soon"  meta={STATUS_META[STATUS.DUE_SOON]}  records={dueSoon}   ym={ym} propertyId={selectedPropertyId} onMarkPaid={setCollecting} onMarkUnpaid={handleUnpaid} onViewTenant={onViewTenant} upiId={upiId} />
-          <RentSection title="Paid"      meta={STATUS_META[STATUS.PAID]}      records={paid}      ym={ym} propertyId={selectedPropertyId} onMarkPaid={setCollecting} onMarkUnpaid={handleUnpaid} onViewTenant={onViewTenant} upiId={upiId} />
-          <RentSection title="New Tenants (Grace Period)" meta={STATUS_META[STATUS.UPCOMING]} records={grouped[STATUS.UPCOMING]} ym={ym} propertyId={selectedPropertyId} onMarkPaid={setCollecting} onMarkUnpaid={handleUnpaid} onViewTenant={onViewTenant} upiId={upiId} />
-        </>
+        <Card>
+          <EmptyState icon={CreditCard}
+            title={filter ? 'No matching rent records' : tab === 'paid' ? 'No payments recorded' : 'No unpaid rent records'} />
+        </Card>
       )}
-
       {collecting && (
         <CollectModal
-          record={collecting}
+          record={{ ...collecting, bookingAdvance: collecting.isMoveInMonth ? collecting.bookingAdvance : 0 }}
+          context={[propertyName, ymLabel(ym)].filter(Boolean).join(' · ')}
           onConfirm={confirmPaid}
           onCancel={() => setCollecting(null)}
         />
@@ -323,12 +354,18 @@ function RentTab({ selectedPropertyId, onViewTenant, upiId }) {
 
 // ─── Expenses Tab ─────────────────────────────────────────────────────────────
 
-const EMPTY_EXPENSE = {
-  category: 'building_rent',
-  amount: '5000',
-  description: '',
-  expenseDate: new Date().toISOString().slice(0, 10),
-};
+function expenseBusinessDate() {
+  return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
+}
+
+function newExpense() {
+  return {
+    category: '',
+    amount: '',
+    description: '',
+    expenseDate: expenseBusinessDate(),
+  };
+}
 
 function budgetKey(propertyId) { return `expense-budgets-${propertyId}`; }
 function loadBudgets(propertyId) {
@@ -338,14 +375,16 @@ function saveBudgets(propertyId, budgets) {
   localStorage.setItem(budgetKey(propertyId), JSON.stringify(budgets));
 }
 
-function ExpensesTab({ selectedPropertyId, canDelete = true }) {
+function ExpensesTab({ selectedPropertyId, propertyName, addRequest, canDelete = true }) {
   const toast = useToast();
   const [ym, setYm] = useState(ymNow);
   const [expenses, setExpenses] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState(EMPTY_EXPENSE);
-  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState(newExpense);
+  const [showForm, setShowForm] = useState(Boolean(addRequest));
+  const postingExpense = useRef(false);
+  const [error, setError] = useState('');
   const [deletingId, setDeletingId] = useState(null);
   const [budgets, setBudgets] = useState(() => loadBudgets(selectedPropertyId));
   const [editingBudget, setEditingBudget] = useState(null);
@@ -366,29 +405,52 @@ function ExpensesTab({ selectedPropertyId, canDelete = true }) {
   }
 
   useEffect(() => {
+    if (addRequest) setShowForm(true);
+  }, [addRequest]);
+
+  useEffect(() => {
+    let current = true;
     setLoading(true);
+    setError('');
+    setExpenses([]);
     fetchExpenses(selectedPropertyId, ym)
-      .then(setExpenses)
-      .catch(console.error)
-      .finally(() => setLoading(false));
+      .then(data => { if (current) setExpenses(data); })
+      .catch(err => { if (current) setError(err.message || 'Could not load expenses.'); })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
   }, [selectedPropertyId, ym]);
 
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const set = (key, value) => setForm(draft => ({ ...draft, [key]: value }));
 
-  async function handleAdd(e) {
-    e.preventDefault();
-    if (!form.category) { toast.error('Please select a category.'); return; }
-    if (!form.amount || Number(form.amount) <= 0) { toast.error('Enter an amount greater than 0.'); return; }
-    if (!form.expenseDate) { toast.error('Please select a date.'); return; }
+  function openForm() {
+    setForm(newExpense());
+    setShowForm(true);
+  }
+
+  async function handleAdd(event) {
+    event.preventDefault();
+    if (postingExpense.current) return;
+    const amount = Number(form.amount);
+    if (!form.category || !form.expenseDate || !Number.isFinite(amount) || amount <= 0) return;
+    postingExpense.current = true;
     setSaving(true);
     try {
-      const item = await addExpense(selectedPropertyId, { ...form, amount: Number(form.amount) });
-      setExpenses(prev => [item, ...prev].sort((a, b) => b.expenseDate.localeCompare(a.expenseDate)));
-      setForm(EMPTY_EXPENSE);
+      const item = await addExpense(selectedPropertyId, { ...form, amount });
+      const expenseMonth = item.expenseDate.slice(0, 7);
+      if (expenseMonth === ym) {
+        setExpenses(rows => [item, ...rows].sort((a, b) => b.expenseDate.localeCompare(a.expenseDate)));
+      } else {
+        setYm(expenseMonth);
+      }
+      setForm(newExpense());
       setShowForm(false);
-      toast.success('Expense added');
-    } catch (err) { toast.error(err.message); }
-    finally { setSaving(false); }
+      toast.success('Expense saved');
+    } catch (err) {
+      toast.error(err.message || 'Could not save expense.');
+    } finally {
+      postingExpense.current = false;
+      setSaving(false);
+    }
   }
 
   async function handleDelete(id) {
@@ -410,21 +472,68 @@ function ExpensesTab({ selectedPropertyId, canDelete = true }) {
 
   const catLabel = id => EXPENSE_CATEGORIES.find(c => c.id === id)?.label ?? id;
 
-  const inputCls = 'w-full rounded-lg border border-border px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ink/20 focus:border-ink bg-white';
+  const inputCls = 'mt-1.5 min-h-11 w-full min-w-0 rounded-xl border border-border bg-white px-3 text-base text-ink focus:ring-2 focus:ring-green/30';
 
   return (
-    <div className="flex flex-col gap-4">
-      <MonthNav ym={ym} onChange={setYm} />
+    <div className="flex flex-col gap-3">
+      {showForm ? (
+        <Card className="p-4">
+          <h2 className="text-base font-semibold text-ink">Add expense</h2>
+          {propertyName && <p className="mt-0.5 text-sm text-slate2">{propertyName}</p>}
+          <form onSubmit={handleAdd} className="mt-4 flex flex-col gap-3">
+            <fieldset disabled={saving} className="grid min-w-0 gap-3 sm:grid-cols-2">
+              <label className="block min-w-0 text-sm font-medium text-ink">
+                Amount (₹)
+                <input type="number" min="0.01" step="0.01" inputMode="decimal" value={form.amount}
+                  onChange={event => set('amount', event.target.value)} placeholder="0.00" required className={inputCls} />
+              </label>
+              <label className="block min-w-0 text-sm font-medium text-ink">
+                Category
+                <select value={form.category} onChange={event => set('category', event.target.value)} required className={inputCls}>
+                  <option value="">Choose a category</option>
+                  {EXPENSE_CATEGORIES.map(category => (
+                    <option key={category.id} value={category.id}>{category.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block min-w-0 text-sm font-medium text-ink">
+                Date paid
+                <input type="date" value={form.expenseDate} max={expenseBusinessDate()}
+                  onChange={event => set('expenseDate', event.target.value)} required className={inputCls} />
+              </label>
+              <label className="block min-w-0 text-sm font-medium text-ink">
+                Note <span className="font-normal text-slate2">(optional)</span>
+                <input type="text" value={form.description}
+                  onChange={event => set('description', event.target.value)} className={inputCls} />
+              </label>
+            </fieldset>
+            <div className="flex gap-2">
+              <Btn variant="secondary" disabled={saving} className="min-h-11 flex-1" onClick={() => setShowForm(false)}>Cancel</Btn>
+              <Btn type="submit" variant="primary" disabled={saving || !form.category || Number(form.amount) <= 0 || !form.expenseDate} className="min-h-11 flex-[2] disabled:opacity-50">
+                {saving ? 'Saving…' : 'Save expense'}
+              </Btn>
+            </div>
+          </form>
+        </Card>
+      ) : (
+        <Btn variant="primary" className="min-h-11 w-full" onClick={openForm}>
+          <Plus className="h-4 w-4" aria-hidden="true" /> Add expense
+        </Btn>
+      )}
+      <MonthNav ym={ym} onChange={setYm} disabled={saving} />
+      {error && <div role="alert" className="rounded-xl border border-coral/30 bg-coral/5 p-4 text-sm text-coral">{error}</div>}
 
       {/* Stats */}
       {(expenses.length > 0 || byCategory.length > 0) && (
         <Card className="overflow-hidden">
           <div className="px-4 py-3 flex items-center justify-between border-b border-border">
-            <Label>Total Expenses</Label>
-            <span className="text-xl font-bold tabular-nums text-coral">{fmt(total)}</span>
+            <Label>Total paid expenses</Label>
+            <span className="text-xl font-bold tabular-nums text-coral">{fmt(total, 2)}</span>
           </div>
           {byCategory.length > 0 && (
-            <div className="divide-y divide-border">
+            <details>
+              <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-slate2">Categories and budgets</summary>
+              <div className="divide-y divide-border border-t border-border">
               {byCategory.map(cat => {
                 const pct = cat.budget > 0 ? Math.min(100, Math.round((cat.total / cat.budget) * 100)) : Math.round((cat.total / total) * 100);
                 const overBudget = cat.budget > 0 && cat.total > cat.budget;
@@ -472,94 +581,22 @@ function ExpensesTab({ selectedPropertyId, canDelete = true }) {
                   </div>
                 );
               })}
-            </div>
-          )}
-        </Card>
-      )}
-
-      {/* Add button / form */}
-      {!showForm ? (
-        <Btn variant="secondary" className="w-full justify-center gap-2 py-3" onClick={() => setShowForm(true)}>
-          <Plus className="h-4 w-4" />
-          Add Expense
-        </Btn>
-      ) : (
-        <Card className="overflow-hidden">
-          <SectionHeader
-            title="Add Expense"
-            action={<IconBtn variant="ghost" onClick={() => setShowForm(false)}><ChevronLeft className="h-4 w-4" /></IconBtn>}
-          />
-          <form onSubmit={handleAdd} className="p-4 flex flex-col gap-3">
-            {/* Category chips */}
-            <div>
-              <Label>Category</Label>
-              <div className="mt-1.5 flex flex-wrap gap-2">
-                {EXPENSE_CATEGORIES.map(cat => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => set('category', cat.id)}
-                    className={`rounded-full px-3 py-1.5 text-xs font-semibold border transition-colors ${
-                      form.category === cat.id
-                        ? 'bg-ink text-white border-ink'
-                        : 'bg-white text-slate2 border-border hover:border-slate2/40'
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
               </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block">
-                <Label>Amount</Label>
-                <MoneyInput value={form.amount} onChange={v => set('amount', v)} className="mt-1.5" />
-              </label>
-              <label className="block">
-                <Label>Date</Label>
-                <input
-                  type="date"
-                  value={form.expenseDate}
-                  onChange={e => set('expenseDate', e.target.value)}
-                  className={`mt-1.5 ${inputCls}`}
-                  required
-                />
-              </label>
-            </div>
-
-            <label className="block">
-              <Label>Description <span className="font-normal text-slate2">(optional)</span></Label>
-              <input
-                type="text"
-                value={form.description}
-                onChange={e => set('description', e.target.value)}
-                placeholder="e.g. June rent to landlord"
-                className={`mt-1.5 ${inputCls}`}
-              />
-            </label>
-
-            <div className="flex gap-2">
-              <Btn variant="secondary" className="flex-1 justify-center" onClick={() => setShowForm(false)}>Cancel</Btn>
-              <Btn variant="primary" className="flex-1 justify-center" {...{ type: 'submit' }} disabled={saving}>
-                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-                Add
-              </Btn>
-            </div>
-          </form>
+            </details>
+          )}
         </Card>
       )}
 
       {/* Expense list */}
       <Card className="overflow-hidden">
-        <SectionHeader title="Expense Records" />
+        <SectionHeader title="Paid expenses" />
         {loading ? (
           <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-slate2" /></div>
         ) : expenses.length === 0 ? (
           <EmptyState
             icon={TrendingDown}
             title="No expenses recorded"
-            body="Add your first expense to start tracking profitability."
+            body="Paid expenses for this month will appear here."
           />
         ) : (
           <div className="divide-y divide-border">
@@ -569,10 +606,11 @@ function ExpensesTab({ selectedPropertyId, canDelete = true }) {
                   <p className="text-sm font-semibold text-ink">{catLabel(exp.category)}</p>
                   <p className="text-xs text-slate2">{exp.expenseDate}{exp.description ? ` · ${exp.description}` : ''}</p>
                 </div>
-                <span className="text-sm font-bold tabular-nums text-coral shrink-0">{fmt(exp.amount)}</span>
+                <span className="text-sm font-bold tabular-nums text-coral shrink-0">{fmt(exp.amount, 2)}</span>
                 {canDelete && (
                   <IconBtn
                     variant="ghost"
+                    aria-label={`Remove ${catLabel(exp.category)} expense`}
                     onClick={() => handleDelete(exp.id)}
                     disabled={deletingId === exp.id}
                     className="text-slate2 hover:text-coral"
@@ -1042,32 +1080,33 @@ function PLTab({ selectedPropertyId, tenants }) {
 
 // ─── Root ─────────────────────────────────────────────────────────────────────
 
-export default function FinancePage({ selectedPropertyId, organizationId, tenants, onViewTenant, upiId, openTabRequest, canDelete = true }) {
+export default function FinancePage({ selectedPropertyId, propertyName, organizationId, tenants, onViewTenant, onPaymentChange, upiId, openTabRequest, canDelete = true }) {
   const [tab, setTab] = useState(() => {
     const saved = localStorage.getItem('stayops_finance_tab');
-    return SUB_TABS.find(t => t.id === saved) ? saved : 'rent';
+    return openTabRequest?.tab ?? (SUB_TABS.some(item => item.id === saved) ? saved : 'rent');
   });
+  const [addRequest, setAddRequest] = useState(() => openTabRequest?.action === 'add' ? openTabRequest : null);
 
-  function changeTab(t) {
-    setTab(t);
-    localStorage.setItem('stayops_finance_tab', t);
+  function changeTab(nextTab) {
+    setTab(nextTab);
+    setAddRequest(null);
+    localStorage.setItem('stayops_finance_tab', nextTab);
   }
 
-  // Lets other pages (e.g. Overview's stat tiles) jump straight to a
-  // specific sub-tab — each request carries a fresh id so repeated
-  // clicks on the same tab still re-trigger even if already open.
   useEffect(() => {
-    if (openTabRequest?.tab) changeTab(openTabRequest.tab);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!openTabRequest) return;
+    setTab(openTabRequest.tab);
+    setAddRequest(openTabRequest.action === 'add' ? openTabRequest : null);
+    localStorage.setItem('stayops_finance_tab', openTabRequest.tab);
   }, [openTabRequest]);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       <SubNav active={tab} onChange={changeTab} />
-      {tab === 'rent'     && <RentTab     selectedPropertyId={selectedPropertyId} onViewTenant={onViewTenant} upiId={upiId} />}
-      {tab === 'income'   && <IncomeTab   selectedPropertyId={selectedPropertyId} organizationId={organizationId} tenants={tenants} />}
-      {tab === 'expenses' && <ExpensesTab selectedPropertyId={selectedPropertyId} canDelete={canDelete} />}
-      {tab === 'pl'       && <PLTab       selectedPropertyId={selectedPropertyId} tenants={tenants} />}
+      {tab === 'rent' && <RentTab selectedPropertyId={selectedPropertyId} propertyName={propertyName} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} upiId={upiId} checkRequest={openTabRequest?.action === 'check' ? openTabRequest : null} />}
+      {tab === 'expenses' && <ExpensesTab selectedPropertyId={selectedPropertyId} propertyName={propertyName} addRequest={addRequest} canDelete={canDelete} />}
+      {tab === 'income' && <IncomeTab selectedPropertyId={selectedPropertyId} organizationId={organizationId} tenants={tenants} />}
+      {tab === 'pl' && <PLTab selectedPropertyId={selectedPropertyId} tenants={tenants} />}
     </div>
   );
 }
