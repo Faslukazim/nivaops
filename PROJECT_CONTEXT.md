@@ -1,129 +1,25 @@
-# StayOps
+# NivaOps project context
 
-## Mission
+NivaOps supports accommodation operators. StayB is the primary production user targeted for a January 2027 cutover. The owner-manager will use the installed web app from a phone for rent, bed assignments, arrivals, departures and expenses.
 
-Build an accommodation operations platform for:
+## StayB setup
 
-- Hostels
-- PGs
-- Co-living spaces
-- Staff accommodations
+StayB operates two accommodation properties with 26 rooms and 103 rentable beds. The handover worksheet records 44 and 59 beds, with 42 and 58 occupied at the snapshot. Use those numbers to reconcile inventory and take a fresh occupancy count at cutover. The shared kitchen, dining and staff house has no rentable beds. Record shared costs once under shared scope.
 
-Primary goal:
+Use verified resident agreements, debit and credit entries, and supplier invoices as source records. Keep real records and opening figures in the private workspace. Set room rent, admission fee, deposit, advance and qualifying notice defaults from the approved StayB policies.
 
-Get Paying Customer #1.
+## Architecture
 
----
+React, Vite and Tailwind provide the responsive web app. Supabase provides authentication, PostgreSQL and private storage. The existing Home, Rooms, Tenants and Finance navigation and visual tokens apply to both operating modes.
 
-## Live Customer
+The StayB manager workspace uses the same organization, property, room, bed, resident, occupancy and booking records. Its dated rent bills, ledger and supplier records live in additive tables. A scoped database command applies each operation in a transaction and records the actor and request. Owners enable the mode per organization after reconciling opening records. Other organizations continue on their existing workflow.
 
-StayB
+## Operating priorities
 
-Additional Property:
+1. Collect and reconcile rent against explicit dated bills, including arrears and approved deductions. Send WhatsApp reminders manually and verify credits before recording them.
+2. Reserve and hand over beds, confirm physical departures and settle deposits with separate dates and decisions.
+3. Track paid expenses, shared costs, supplier statements and liabilities. Review cash movement and operating results separately.
+4. Follow up on enquiries and convert them into bookings without re-entering contact details.
+5. Review staff purchasing access, kitchen and cleaning routines, and maintenance contacts after core operations have passed the handover checks.
 
-StayB Elite
-
----
-
-## Current Scale
-
-StayB
-- 11 rooms
-- Mostly 4 beds per room
-- G3 has 3 beds
-
-StayB Elite
-- 15 rooms
-- 4 beds per room
-
-Total:
-- 26 rooms
-- 104 beds
-
----
-
-## Tech Stack
-
-- React
-- Vite
-- Tailwind
-- Supabase
-- PostgreSQL
-- Vercel
-
----
-
-## Current Architecture
-
-organizations
-properties
-rooms
-beds
-tenants
-occupancies
-
----
-
-## Implemented
-
-- Multi-property support
-- Property selector
-- Room management
-- Bed assignment
-- Occupancy tracking
-- Payment status tracking
-- Vacate workflow
-- Mobile navigation
-- Tablet room-detail layout
-
----
-
-## Current Priorities
-
-1. Occupancy visibility
-2. Room-first workflows
-3. Search
-4. Deposit tracking
-5. Tenant move workflow
-
----
-
-## Do Not Build Yet
-
-- AI features
-- Analytics
-- Reports
-- Accounting
-- Advanced billing
-- Mobile app
-
----
-
-## Product Philosophy
-
-Build for operators.
-
-Not guests.
-
-Not booking customers.
-
-Primary users:
-
-- Hostel owner
-- Manager
-- Reception staff
-- Warden
-
----
-
-## Success Metric
-
-A hostel owner should be able to:
-
-- Check vacancies
-- Assign beds
-- Track occupancy
-- Track rent status
-- Vacate tenants
-
-without using Excel.
+[Manager workflows, tests and cutover](docs/STAYB_MANAGER_WORKFLOWS.md)

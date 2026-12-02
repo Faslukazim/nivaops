@@ -58,19 +58,6 @@ export default function AuthPage({ onAuthed, onBack }) {
     }
   }
 
-  async function tryDemo() {
-    setError('');
-    setBusy(true);
-    try {
-      const session = await signIn('demo@stayops.com', 'demo2026');
-      onAuthed?.(session);
-    } catch {
-      setError('Demo unavailable right now.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <div className="min-h-screen bg-mist flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm">
@@ -147,14 +134,6 @@ export default function AuthPage({ onAuthed, onBack }) {
             >
               <GoogleIcon />
               Continue with Google
-            </button>
-            <button
-              type="button"
-              onClick={tryDemo}
-              disabled={busy}
-              className="w-full rounded-lg border border-border bg-mist px-3 py-2.5 text-sm font-semibold text-slate2 hover:bg-border hover:text-ink transition-colors disabled:opacity-50"
-            >
-              Try live demo instead
             </button>
           </div>
         </div>

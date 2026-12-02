@@ -1,4 +1,4 @@
-# StayOps — Project Context
+# NivaOps project guidance
 
 PG (paying guest) management SaaS for Indian operators. Built for StayB as the primary real-world user.
 
@@ -62,12 +62,12 @@ src/
 - `income_records` — type: `'extra_charge'` | `'day_guest'`, holds `category`, `amount`, `daily_rate`, `days`, `name`, `phone`, `id_photo_url`
 - `cash_flow_items` — recurring obligations (building rent, EMIs)
 
-RLS: all tables use `is_org_member(organization_id)` helper function.
+Legacy tables use organization membership policies. Manager commands verify the selected workspace and role, and manager ledger reads use scoped policies.
 
 ## Supabase Storage
 
 Bucket: `tenant-photos` (private). Path pattern: `{org_id}/{entity_id}.{ext}`  
-Access via signed URLs (1-year TTL for tenants, 1-hour for profiles).
+New signed links expire after five minutes. Keep stored object paths private and check organization membership.
 
 ## Key Patterns
 
@@ -83,19 +83,13 @@ Access via signed URLs (1-year TTL for tenants, 1-hour for profiles).
 
 **WhatsApp reminders** — `WhatsAppLink` in `components/ui.jsx` builds the message with name, room, rent amount, and GPay/UPI ID.
 
-## Demo Account
+## StayB manager operations
 
-- Email: `demo@stayops.com` / Password: `demo2026`
-- Seeded via `seedSampleWorkspace()` in seedService — real StayB tenant names
-- Seed/clear buttons visible on Dashboard for demo org
-
-## What NOT to build
-
-Do not add: authentication changes, org/user management, pricing pages, marketing pages, reports/analytics, accounting/invoices, RBAC, CSV export, PDF generation, push notifications, dark mode, multi-currency, tenant portal, maintenance tracking.
+Use `PROJECT_CONTEXT.md` and `docs/STAYB_MANAGER_WORKFLOWS.md` for the current business scope. Manager operations use the existing design system and an additive, organization-scoped ledger. StayB uses manual reminders and verified receipts. Keep committed examples synthetic. Optional staff and maintenance modules remain deferred.
 
 ## Git / Deploy
 
 - Always use local `git` commands — GitHub MCP `push_files` returns 403
 - `main` branch auto-deploys to Vercel
 - Force pushes need explicit user confirmation
-- Migrations go in `supabase/migrations/` and must also be applied via Supabase MCP `apply_migration`
+- Migrations go in `supabase/migrations/`. Verify on staging before an approved production release.

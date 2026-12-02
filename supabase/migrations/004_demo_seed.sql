@@ -62,12 +62,12 @@ begin
 
   for rec in
     select * from (values
-      ('Aarav Sharma',  '+919800000001', 'G1', '1', 7000, 5,  'Paid'),
-      ('Vivaan Patel',  '+919800000002', 'G1', '2', 6500, 3,  'Unpaid'),
-      ('Diya Nair',     '+919800000003', 'G1', '3', 7500, 10, 'Unpaid'),
-      ('Ananya Rao',    '+919800000004', 'G2', '1', 7000, 15, 'Paid'),
-      ('Kabir Singh',   '+919800000005', 'G2', '2', 6000, 22, 'Unpaid'),
-      ('Ishaan Gupta',  '+919800000006', 'G3', '1', 7200, 25, 'Unpaid')
+      ('Sample resident 01', '0000000001', 'G1', '1', 7000, 5,  'Paid'),
+      ('Sample resident 02', '0000000002', 'G1', '2', 6500, 3,  'Unpaid'),
+      ('Sample resident 03', '0000000003', 'G1', '3', 7500, 10, 'Unpaid'),
+      ('Sample resident 04', '0000000004', 'G2', '1', 7000, 15, 'Paid'),
+      ('Sample resident 05', '0000000005', 'G2', '2', 6000, 22, 'Unpaid'),
+      ('Sample resident 06', '0000000006', 'G3', '1', 7200, 25, 'Unpaid')
     ) as t(name, phone, room_number, bed_number, rent, due_day, pay_status)
   loop
     select b.id into v_bed

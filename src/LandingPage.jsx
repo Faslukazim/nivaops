@@ -426,7 +426,7 @@ export default function LandingPage({ onShowAuth, onTryDemo, demoLoading }) {
 
             {/* Right Column: Slender iPhone 16 Pro Mockup */}
             <div className="lg:col-span-5 flex justify-center">
-              <PhoneMockup onTryDemo={handleDemoClick} demoLoading={demoLoading} />
+              <PhoneMockup onTryDemo={onTryDemo ? handleDemoClick : undefined} demoLoading={demoLoading} />
             </div>
 
           </div>

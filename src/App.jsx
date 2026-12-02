@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useToast } from './lib/toast.jsx';
 import {
@@ -16,6 +16,8 @@ import { fetchBookings, convertBooking } from './services/bookingService';
 import { hasSupabaseConfig } from './lib/supabase';
 import { STATUS, computeTenantStatus } from './utils/paymentStatus';
 import { calculateMoveInFinancials } from './utils/financialEngine';
+import { fetchManagerSettings } from './manager/service';
+import ManagerSetup from './manager/Setup';
 import RoomsPage from './RoomsPage';
 import FinancePage from './FinancePage';
 import TenantProfile, { TenantRentStatus } from './TenantProfile';
@@ -27,6 +29,8 @@ import {
 } from './components/ui';
 
 
+
+const ManagerOperations = lazy(() => import('./manager/Operations'));
 
 function DeletePropertyModal({ propertyName, tenantCount, roomCount, onConfirm, onClose, busy }) {
   const hasContent = tenantCount > 0 || roomCount > 0;
@@ -172,14 +176,14 @@ function PropertyPill({ properties, selectedId, onChange, loading, canAddPropert
                 <Pencil className="h-3.5 w-3.5 text-slate2" />
                 Rename
               </button>
-              <button
+              {onDeleteProperty && <button
                 type="button"
                 onClick={() => { setShowMenu(false); onDeleteProperty(); }}
                 className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-coral hover:bg-coral/5 transition-colors text-left"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Delete property
-              </button>
+              </button>}
             </div>
           )}
         </div>
@@ -2173,9 +2177,7 @@ function SetupChecklist({ hasRooms, tenantCount, upiId, onGoToRooms, onAddTenant
 
 // ─── root ────────────────────────────────────────────────────────────────────
 
-export default function App({ session, organizationName, organizationId: orgIdProp, role = 'owner', plan = 'starter', onSignOut, isAdmin, onOpenAdmin } = {}) {
-  const isOwner = role === 'owner';
-  const canDelete = role !== 'staff';
+export default function App({ memberships = [], organizationId: orgIdProp, role = 'owner', plan = 'starter', onSignOut, isAdmin, onOpenAdmin } = {}) {
   const [page, setPage] = useState(() => {
     const saved = localStorage.getItem('stayops_page');
     // 'payments' is now 'finance' — migrate old saved value
@@ -2183,6 +2185,8 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     return ['dashboard','rooms','tenants','finance'].includes(saved) ? saved : 'dashboard';
   });
   const [properties, setProperties] = useState([]);
+  const [managerState, setManagerState] = useState(null);
+  const [managerRefresh, setManagerRefresh] = useState(0);
   const [selectedPropertyId, setSelectedPropertyId] = useState(
     () => localStorage.getItem('stayops_property') || ''
   );
@@ -2249,16 +2253,39 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   const activeProperty = properties.find(p => p.id === selectedPropertyId);
   const activePropertyId = activeProperty?.id;
   const upiId = activeProperty?.upi_id ?? '';
+  const managerOrg = activeProperty?.organization_id || orgIdProp;
+  const propertyRole = memberships.find(member => member.organizationId === managerOrg)?.role ?? role;
+  const isOwner = propertyRole === 'owner';
+  const canDelete = propertyRole !== 'staff';
+  const managerReady = !managerOrg || managerState?.organizationId === managerOrg;
+  const managerSettings = managerReady ? managerState?.settings : null;
+  const managerError = managerReady ? managerState?.error : '';
+  const managed = Boolean(managerSettings?.enabled);
+
+  const refreshManagerSettings = useCallback(async () => {
+    if (!managerOrg) return;
+    const settings = await fetchManagerSettings(managerOrg);
+    setManagerState({ organizationId:managerOrg,settings });
+  }, [managerOrg]);
 
   useEffect(() => {
-    if (hasSupabaseConfig && !activePropertyId) {
+    if (!managerOrg) return;
+    let current = true;
+    fetchManagerSettings(managerOrg)
+      .then(settings => { if (current) setManagerState({ organizationId:managerOrg,settings }); })
+      .catch(err => { if (current) setManagerState({ organizationId:managerOrg,error:err.message || 'Could not load workspace settings.' }); });
+    return () => { current = false; };
+  }, [managerOrg]);
+
+  useEffect(() => {
+    if (activePropertyId) localStorage.setItem('stayops_property', activePropertyId);
+    if (!managerReady || managerError || managed || (hasSupabaseConfig && !activePropertyId)) {
       setLoading(false);
       return;
     }
 
     let current = true;
     setLoading(true);
-    if (activePropertyId) localStorage.setItem('stayops_property', activePropertyId);
     fetchTenants(activePropertyId || null)
       .then(data => { if (current) setTenants(data); })
       .catch(e => { if (current) setError(e.message); })
@@ -2269,7 +2296,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     }
 
     return () => { current = false; };
-  }, [activePropertyId]);
+  }, [activePropertyId,managerReady,managerError,managed]);
 
   function changeProperty(id) {
     if (id === selectedPropertyId) return;
@@ -2637,10 +2664,13 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       setRefreshing(true);
       setPullY(0);
       try {
-        await Promise.all([
-          fetchTenants(selectedPropertyId || null).then(setTenants),
-          selectedPropertyId ? fetchBookings(selectedPropertyId).then(setPendingBookings) : Promise.resolve(),
-        ]);
+        if (managed) setManagerRefresh(value => value + 1);
+        else if (managerReady && !managerError) {
+          await Promise.all([
+            fetchTenants(selectedPropertyId || null).then(setTenants),
+            selectedPropertyId ? fetchBookings(selectedPropertyId).then(setPendingBookings) : Promise.resolve(),
+          ]);
+        }
       } catch { /* silent */ }
       setRefreshing(false);
     } else {
@@ -2712,7 +2742,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         onOpenAdmin={onOpenAdmin}
         canAddProperty={canAddProperty}
         onAddProperty={() => setShowAddProperty(true)}
-        onDeleteProperty={() => setShowDeleteProperty(true)}
+        onDeleteProperty={managed ? undefined : () => setShowDeleteProperty(true)}
         onRenameProperty={handleRenameProperty}
         onGoHome={() => navigateTo('dashboard')}
         isOwner={isOwner}
@@ -2738,10 +2768,35 @@ export default function App({ session, organizationName, organizationId: orgIdPr
           </div>
         )}
 
-        {loading || loadingProperties
+        {!managerReady || loading || loadingProperties
           ? <PageLoader />
+          : managerError
+          ? (
+            <Card className="space-y-3 p-4">
+              <p role="alert" className="text-sm text-coral">{managerError}</p>
+              <Btn variant="secondary" onClick={() => refreshManagerSettings().catch(err => setManagerState({ organizationId:managerOrg,error:err.message }))}>Retry</Btn>
+            </Card>
+          )
+          : managed && !['owner','manager'].includes(propertyRole)
+          ? <Card className="p-4"><h1 className="font-semibold">Manager workspace</h1><p className="mt-1 text-sm text-slate2">Ask the workspace owner for manager access to these operations.</p></Card>
+          : managed && activeProperty
+          ? (
+            <Suspense fallback={<PageLoader />}>
+              <ManagerOperations key={activeProperty.id} page={page} goToPage={navigateTo}
+                organizationId={managerOrg} property={activeProperty} properties={properties.filter(item => item.organization_id === managerOrg)}
+                settings={managerSettings} refreshSettings={refreshManagerSettings} canConfigure={isOwner} refreshSignal={managerRefresh}
+                settingsControls={<>
+                  <UpiSettings propertyId={activeProperty.id} upiId={upiId} onSave={handleSaveUpi} />
+                  {isOwner && <details className="rounded-xl border border-border bg-white p-3">
+                    <summary className="cursor-pointer text-sm font-medium">Workspace and listing</summary>
+                    <div className="mt-3 space-y-3"><TeamSettings organizationId={managerOrg} /><ListingSettings property={activeProperty} /></div>
+                  </details>}
+                </>}
+              />
+            </Suspense>
+          )
           : properties.length === 0 && hasSupabaseConfig
-          ? <EmptyWorkspace onSeed={handleSeed} seeding={seeding} onAddProperty={() => setShowAddProperty(true)} showDemo={session?.user?.email === 'demo@stayops.com'} />
+          ? <EmptyWorkspace onSeed={handleSeed} seeding={seeding} onAddProperty={() => setShowAddProperty(true)} showDemo={isOwner && managerSettings?.available} />
           : (
             <>
               {isDemoProperty && (
@@ -2830,6 +2885,13 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                       <summary className="cursor-pointer px-4 py-3.5 text-sm font-medium text-slate2">Settings</summary>
                       <div className="flex flex-col gap-4 border-t border-border p-3 sm:p-4">
                         <UpiSettings propertyId={selectedPropertyId} upiId={upiId} onSave={handleSaveUpi} />
+                        {isOwner && managerSettings?.available && activeProperty && (
+                          <details className="rounded-xl border border-border bg-white p-3">
+                            <summary className="cursor-pointer text-sm font-medium">Manager setup and opening balances</summary>
+                            <div className="mt-3"><ManagerSetup organizationId={managerOrg} property={activeProperty}
+                              settings={managerSettings} refreshSettings={refreshManagerSettings} canConfigure={isOwner} /></div>
+                          </details>
+                        )}
                         {isOwner && (
                           <>
                             <RazorpaySettings organizationId={organizationId} />

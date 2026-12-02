@@ -37,18 +37,14 @@ export async function uploadIdPhoto(orgId, entityId, file) {
   const path = `${orgId}/${entityId}.${ext}`;
   const { error } = await supabase.storage.from('tenant-photos').upload(path, file, { upsert: true });
   if (error) throw error;
-  const { data: signed, error: signErr } = await supabase.storage
-    .from('tenant-photos')
-    .createSignedUrl(path, 60 * 60 * 24 * 365);
-  if (signErr) throw signErr;
-  return { path, signedUrl: signed.signedUrl };
+  return { path };
 }
 
 export async function getIdPhotoUrl(path) {
   if (!path) return null;
   const { data, error } = await supabase.storage
     .from('tenant-photos')
-    .createSignedUrl(path, 60 * 60);
+    .createSignedUrl(path, 5 * 60);
   if (error) return null;
   return data.signedUrl;
 }

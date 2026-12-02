@@ -28,3 +28,7 @@ Run the Phase 1 Supabase migration in `supabase/migrations` to create:
 The app keeps the current UI shape, but Supabase persistence now stores tenants through the normalized multi-property schema. Payment status remains on `occupancies` for this phase so the existing paid/unpaid workflow continues to work.
 
 The app falls back to browser local storage when Supabase keys are not configured.
+
+## StayB manager operations
+
+See the [manager workflows and cutover checks](docs/STAYB_MANAGER_WORKFLOWS.md) for the phone navigation, opening CSV, release order and synthetic test commands.

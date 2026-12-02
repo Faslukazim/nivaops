@@ -54,7 +54,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: record, error: recordErr } = await supabase
       .from('payment_records')
-      .select('id, tenant_id, amount, status, payment_link_id, properties(organization_id)')
+      .select('id, property_id, tenant_id, amount, status, payment_link_id, properties(organization_id, is_demo)')
       .eq('payment_link_id', linkId)
       .maybeSingle();
 
@@ -123,6 +123,15 @@ Deno.serve(async (req: Request) => {
       return new Response('Unexpected payment currency', { status: 409 });
     }
 
+    if (!orgId) return new Response('Missing organization', { status: 409 });
+    const { data: settings, error: settingsError } = await supabase.from('manager_settings').select('enabled')
+      .eq('organization_id', orgId).maybeSingle();
+    if (settingsError) return new Response('Could not verify payment settings', { status: 503 });
+    if (settings?.enabled || (record as any)?.properties?.is_demo) {
+      // Pre-cutover links are reconciled against the credit in the manager ledger.
+      return new Response('ok');
+    }
+
     // Idempotency: Razorpay can retry webhook delivery. Once this invoice is
     // paid, a duplicate event must be harmless and must not create a second
     // financial transition.
@@ -152,6 +161,7 @@ Deno.serve(async (req: Request) => {
           payment_date: paidAt.slice(0, 10),
         })
         .eq('tenant_id', record.tenant_id)
+        .eq('property_id', record.property_id)
         .eq('status', 'active');
 
       if (occErr) {

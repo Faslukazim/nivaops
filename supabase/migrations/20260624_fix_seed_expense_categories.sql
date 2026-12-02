@@ -62,16 +62,16 @@ begin
   -- Active tenants (8 paid, 2 unpaid for clear profit in demo)
   for rec in
     select * from (values
-      ('Bimal Nair',     '+919800000001', 'G1', '1', 7500,  3, 'Paid'),
-      ('Krishna Prasad', '+919800000002', 'G1', '2', 7000,  5, 'Unpaid'),
-      ('Prithwi Das',    '+919800000003', 'G1', '3', 7500,  1, 'Paid'),
-      ('Akshay Kumar',   '+919800000004', 'G2', '1', 8000,  7, 'Paid'),
-      ('Shabeeb Ali',    '+919800000005', 'G2', '2', 7500, 10, 'Paid'),
-      ('Madhav Menon',   '+919800000006', 'G2', '3', 7000, 15, 'Paid'),
-      ('Rahul Sharma',   '+919800000007', 'F1', '1', 8500,  2, 'Paid'),
-      ('Ankit Verma',    '+919800000008', 'F1', '2', 8500, 20, 'Unpaid'),
-      ('Suresh Pillai',  '+919800000009', 'F1', '3', 8000,  8, 'Paid'),
-      ('Deepak Nambiar', '+919800000010', 'F2', '1', 9000, 12, 'Paid')
+      ('Sample resident 01', '0000000001', 'G1', '1', 7500,  3, 'Paid'),
+      ('Sample resident 02', '0000000002', 'G1', '2', 7000,  5, 'Unpaid'),
+      ('Sample resident 03', '0000000003', 'G1', '3', 7500,  1, 'Paid'),
+      ('Sample resident 04', '0000000004', 'G2', '1', 8000,  7, 'Paid'),
+      ('Sample resident 05', '0000000005', 'G2', '2', 7500, 10, 'Paid'),
+      ('Sample resident 06', '0000000006', 'G2', '3', 7000, 15, 'Paid'),
+      ('Sample resident 07', '0000000007', 'F1', '1', 8500,  2, 'Paid'),
+      ('Sample resident 08', '0000000008', 'F1', '2', 8500, 20, 'Unpaid'),
+      ('Sample resident 09', '0000000009', 'F1', '3', 8000,  8, 'Paid'),
+      ('Sample resident 10', '0000000010', 'F2', '1', 9000, 12, 'Paid')
     ) as t(name, phone, room_number, bed_number, rent, due_day, pay_status)
   loop
     select b.id into v_bed
@@ -135,7 +135,7 @@ begin
   where r.property_id = v_prop and r.room_number = 'F2' and b.bed_number = '2';
 
   insert into public.tenants (organization_id, property_id, name, phone, join_date, status)
-  values (v_org, v_prop, 'Sanjay Reddy', '+919800000011',
+  values (v_org, v_prop, 'Sample resident 11', '0000000011',
           v_month_start - interval '5 months', 'archived')
   returning id into v_ten;
   insert into public.occupancies (
@@ -154,7 +154,7 @@ begin
   where r.property_id = v_prop and r.room_number = 'F2' and b.bed_number = '3';
 
   insert into public.tenants (organization_id, property_id, name, phone, join_date, status)
-  values (v_org, v_prop, 'Meera Krishnan', '+919800000012',
+  values (v_org, v_prop, 'Sample resident 12', '0000000012',
           v_month_start - interval '4 months', 'archived')
   returning id into v_ten;
   insert into public.occupancies (
@@ -200,9 +200,9 @@ begin
   -- Extra income records
   insert into public.income_records (property_id, organization_id, type, category, amount, date, name, phone)
   values
-    (v_prop, v_org, 'extra_charge', 'AC Charge', 500, current_date - 4, 'Rahul Sharma',  '+919800000007'),
-    (v_prop, v_org, 'extra_charge', 'Laundry',   200, current_date - 2, 'Akshay Kumar',  '+919800000004'),
-    (v_prop, v_org, 'day_guest',    'Day Stay',  400, current_date - 1, 'Vikram Shetty', '+919811000001');
+    (v_prop, v_org, 'extra_charge', 'AC Charge', 500, current_date - 4, 'Sample contact 01', '0000000101'),
+    (v_prop, v_org, 'extra_charge', 'Laundry',   200, current_date - 2, 'Sample contact 02', '0000000102'),
+    (v_prop, v_org, 'day_guest',    'Day Stay',  400, current_date - 1, 'Sample contact 03', '0000000103');
 
   return v_prop;
 end;

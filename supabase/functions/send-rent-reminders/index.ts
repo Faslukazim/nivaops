@@ -82,8 +82,16 @@ Deno.serve(async (req: Request) => {
     return resolved;
   }
 
-  const today = new Date();
-  const ym = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+  const { data: settings, error: settingsError } = await supabase
+    .from('manager_settings').select('organization_id').eq('enabled', true);
+  if (settingsError) return new Response('Could not verify reminder settings', { status: 503 });
+  const manualOrgs = new Set((settings ?? []).map(row => row.organization_id));
+
+  const date = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date());
+  const part = (type: string) => date.find(value => value.type === type)?.value;
+  const ym = `${part('year')}-${part('month')}`;
 
   // Fetch all unpaid records for current month with tenant + room info
   const { data: records, error } = await supabase
@@ -92,7 +100,7 @@ Deno.serve(async (req: Request) => {
       id, amount, due_day, payment_link,
       tenant:tenants(name, phone),
       occupancy:occupancies(
-        property:properties(name, organization_id),
+        property:properties(name, organization_id, is_demo),
         room:rooms(room_number),
         bed:beds(bed_number)
       )
@@ -105,7 +113,11 @@ Deno.serve(async (req: Request) => {
   }
 
   // Only remind tenants whose due day has passed (overdue) or is today
-  const dueToday = (records ?? []).filter(r => today.getDate() >= (r.due_day ?? 1));
+  const dueToday = (records ?? []).filter(r => {
+    const property = (r.occupancy as any)?.property;
+    return property?.organization_id && !property.is_demo && !manualOrgs.has(property.organization_id)
+      && Number(part('day')) >= (r.due_day ?? 1);
+  });
 
   const results: string[] = [];
 
@@ -142,10 +154,9 @@ Deno.serve(async (req: Request) => {
 
     if (fast2smsKey) {
       const status = await sendSms(fast2smsKey, tenant.phone, msg);
-      results.push(`${tenant.name} (${tenant.phone}): ${status}${link ? ' + link' : ' (no link — Razorpay not configured)'}`);
+      results.push(`record ${r.id}: ${status}`);
     } else {
-      console.log(`[reminder] ${tenant.phone} — ${msg}`);
-      results.push(`${tenant.name}: logged only (no FAST2SMS_API_KEY)`);
+      results.push(`record ${r.id}: skipped (no FAST2SMS_API_KEY)`);
     }
   }
 

@@ -32,7 +32,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: record, error: recordErr } = await supabaseAdmin
     .from('payment_records')
-    .select('id, property_id, tenant_id, amount, status, payment_link_id, properties(organization_id)')
+    .select('id, property_id, tenant_id, amount, status, payment_link_id, properties(organization_id, is_demo)')
     .eq('id', paymentRecordId)
     .maybeSingle();
 
@@ -40,10 +40,20 @@ Deno.serve(async (req: Request) => {
     return new Response(JSON.stringify({ error: 'Payment record not found' }), { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
   }
 
-  const orgId = (record as any)?.properties?.organization_id;
+  const property = (record as any)?.properties;
+  const orgId = property?.organization_id;
   if (!orgId) {
     return new Response(JSON.stringify({ error: 'Payment record is not associated with an organization' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
   }
+
+  const { data: membership, error: membershipError } = await supabaseAdmin.from('memberships').select('role')
+    .eq('organization_id', orgId).eq('user_id', user.id).in('role', ['owner', 'manager']).maybeSingle();
+  if (membershipError) return new Response('Could not verify workspace access', { status: 503 });
+  if (!membership) return new Response('Payment record not found', { status: 404 });
+  const { data: settings, error: settingsError } = await supabaseAdmin.from('manager_settings').select('enabled')
+    .eq('organization_id', orgId).maybeSingle();
+  if (settingsError) return new Response('Could not verify payment settings', { status: 503 });
+  if (property.is_demo || settings?.enabled) return new Response('Use verified receipts for this workspace', { status: 409 });
 
   // Rent must be collected into the property's own Razorpay account.
   // Never fall back to NivaOps's platform account: doing so would make

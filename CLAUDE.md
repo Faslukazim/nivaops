@@ -152,7 +152,6 @@ RLS: all tables use `is_org_member(organization_id)` / `is_property_member(prope
 
 ## Demo Account
 
-- Email: `demo@stayops.com` / Password: `demo2026`
 - Seeded via `seedSampleWorkspace()` in seedService — real StayB tenant names
 - Seed/clear buttons visible on Dashboard for demo org
 
