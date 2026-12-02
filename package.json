@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:whatsapp": "node --test scripts/test-whatsapp-webhook.mjs",
+    "check:whatsapp:test": "node scripts/check-whatsapp-test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.4",
