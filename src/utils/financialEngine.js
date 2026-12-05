@@ -262,6 +262,6 @@ export function reconcileMonthlyAccounts({
       totalExpenses,
     },
     netCashflow,
-    netProfit: netCashflow,
+    netProfit: totalInflow - depositsCollected - bookingAdvancesCollected - operationalExpenses,
   };
 }

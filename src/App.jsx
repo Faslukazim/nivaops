@@ -884,6 +884,16 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
         </div>
 
         {!initialTenant && (() => {
+          const currentMonth = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
+          if (form.joinDate && form.joinDate.slice(0, 7) < currentMonth) {
+            return (
+              <div className="rounded-xl border border-border bg-mist p-4">
+                <Label>Monthly rent</Label>
+                <p className="text-lg font-bold text-ink">{fmt(Number(form.monthlyRent) || 0)}</p>
+                <p className="mt-1 text-xs text-slate2">Existing tenant. Record this month’s rent when paid. Admission and deposit belong to the original move-in.</p>
+              </div>
+            );
+          }
           const fin = calculateMoveInFinancials({
             monthlyRent: form.monthlyRent,
             admissionFee: form.admissionFee,
@@ -1147,7 +1157,7 @@ function MoveInHealth({ tenants }) {
     <StatStrip stats={[
       { label: 'Move-In Total Charges', value: fmt(moveInTotal), sub: `${newThisMonth.length} new tenant${newThisMonth.length !== 1 ? 's' : ''}${advanceTotal > 0 ? ` · ${fmt(advanceTotal)} advance paid` : ''}`, color: moveInTotal > 0 ? 'text-success' : 'text-slate2' },
       { label: 'Admission Revenue',  value: fmt(admissionTotal), sub: 'non-refundable fees',  color: admissionTotal > 0 ? 'text-ink' : 'text-slate2' },
-      { label: 'Deposits Collected', value: fmt(depositsCollected), sub: 'counted in P&L this month', color: depositsCollected > 0 ? 'text-ink' : 'text-slate2' },
+      { label: 'Deposits Collected', value: fmt(depositsCollected), sub: 'refundable balance held', color: depositsCollected > 0 ? 'text-ink' : 'text-slate2' },
     ]} />
   );
 }
