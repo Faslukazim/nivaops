@@ -982,7 +982,8 @@ function PLTab({ financeIds }) {
         <>
           {/* Net result — big call-out */}
           <div className={`rounded-xl border-2 px-5 py-4 text-center ${netProfit >= 0 ? 'border-leaf/30 bg-leaf/5' : 'border-coral/30 bg-coral/5'}`}>
-            <Label>{profitLabel}</Label>
+            <Label>{profitLabel}{ym === ymNow() ? " so far" : ""}</Label>
+            <p className="mt-1 text-xs text-slate2">Based on recorded transactions</p>
             <p className={`mt-1 text-4xl font-bold tabular-nums ${profitColor}`}>{fmt(Math.abs(netProfit))}</p>
             <p className="mt-1 text-xs text-slate2">{ymLabel(ym)}</p>
           </div>
@@ -997,7 +998,7 @@ function PLTab({ financeIds }) {
               <div className="flex items-center justify-between px-4 py-3">
                 <div>
                   <p className="text-sm text-ink">Rent Collected</p>
-                  <p className="text-xs text-slate2">{paidRecords.length} tenants paid</p>
+                  <p className="text-xs text-slate2">{paidRecords.length} {paidRecords.length === 1 ? "tenant" : "tenants"} paid</p>
                 </div>
                 <span className="text-sm font-semibold tabular-nums text-ink">{fmt(rentCollected)}</span>
               </div>
@@ -1119,8 +1120,8 @@ export default function FinancePage({ properties, selectedPropertyId, propertyNa
       {tab === 'rent' && <RentTab selectedPropertyId={selectedPropertyId} propertyName={propertyName} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} upiId={upiId} checkRequest={openTabRequest?.action === 'check' ? openTabRequest : null} />}
       {['expenses', 'income', 'pl'].includes(tab) && buildings.length > 1 && (
         <div className="flex flex-wrap gap-3 text-sm">
-          <label>Show <select value={scope} onChange={e => setScope(e.target.value)}>
-            <option value="all">All StayB</option>
+          <label className="flex w-full flex-col gap-1 font-semibold text-slate2">Finance scope <select className="min-h-11 w-full rounded-xl border border-border bg-white px-3 text-ink" value={scope} onChange={e => setScope(e.target.value)}>
+            <option value="all">All StayB · Both properties</option>
             {buildings.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select></label>
           {scope === 'all' && tab !== 'pl' && <label>Record new entries under <select value={entryId} onChange={e => setEntryProperty(e.target.value)}>
