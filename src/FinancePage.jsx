@@ -26,7 +26,7 @@ import {
 import {
   INCOME_CATEGORIES, fetchIncomeRecords, addIncomeRecord, deleteIncomeRecord, uploadIdPhoto,
 } from './services/incomeService';
-import { fetchDepositSettlementsForMonth } from './services/tenantService';
+import { fetchTenants, fetchDepositSettlementsForMonth } from './services/tenantService';
 import { fetchBookingsForMonth } from './services/bookingService';
 import { reconcileMonthlyAccounts } from './utils/financialEngine';
 
@@ -375,7 +375,7 @@ function saveBudgets(propertyId, budgets) {
   localStorage.setItem(budgetKey(propertyId), JSON.stringify(budgets));
 }
 
-function ExpensesTab({ selectedPropertyId, propertyName, addRequest, canDelete = true }) {
+function ExpensesTab({ financeIds, selectedPropertyId, propertyName, addRequest, canDelete = true }) {
   const toast = useToast();
   const [ym, setYm] = useState(ymNow);
   const [expenses, setExpenses] = useState([]);
@@ -413,12 +413,12 @@ function ExpensesTab({ selectedPropertyId, propertyName, addRequest, canDelete =
     setLoading(true);
     setError('');
     setExpenses([]);
-    fetchExpenses(selectedPropertyId, ym)
+    Promise.all(financeIds.map(id => fetchExpenses(id, ym))).then(results => results.flat())
       .then(data => { if (current) setExpenses(data); })
       .catch(err => { if (current) setError(err.message || 'Could not load expenses.'); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [selectedPropertyId, ym]);
+  }, [financeIds, ym]);
 
   const set = (key, value) => setForm(draft => ({ ...draft, [key]: value }));
 
@@ -644,7 +644,7 @@ const emptyIncomeForm = () => ({
   name: '', phone: '', daily_rate: '', days: '1',
 });
 
-function IncomeTab({ selectedPropertyId, organizationId, tenants }) {
+function IncomeTab({ financeIds, selectedPropertyId, organizationId, tenants }) {
   const toast = useToast();
   const [ym, setYm] = useState(ymNow);
   const [records, setRecords] = useState([]);
@@ -663,9 +663,9 @@ function IncomeTab({ selectedPropertyId, organizationId, tenants }) {
   useEffect(() => {
     if (!selectedPropertyId) return;
     setLoading(true);
-    fetchIncomeRecords(selectedPropertyId, ym)
+    Promise.all(financeIds.map(id => fetchIncomeRecords(id, ym))).then(results => results.flat())
       .then(setRecords).catch(console.error).finally(() => setLoading(false));
-  }, [selectedPropertyId, ym]);
+  }, [financeIds, ym]);
 
   const total = records.reduce((s, r) => s + Number(r.amount), 0);
   const byType = [
@@ -895,26 +895,31 @@ function IncomeTab({ selectedPropertyId, organizationId, tenants }) {
   );
 }
 
-function PLTab({ selectedPropertyId, tenants }) {
+function PLTab({ financeIds }) {
   const [ym, setYm] = useState(ymNow);
   const [records, setRecords] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [incomeRecs, setIncomeRecs] = useState([]);
   const [depositSettlements, setDepositSettlements] = useState([]);
+  const [tenants, setTenants] = useState([]);
   const [monthlyBookings, setMonthlyBookings] = useState([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!selectedPropertyId) return;
+    if (!financeIds.length) return;
+    let active = true;
     setLoading(true);
     Promise.all([
-      fetchPaymentRecords(selectedPropertyId, ym),
-      fetchExpenses(selectedPropertyId, ym),
-      fetchIncomeRecords(selectedPropertyId, ym),
-      fetchDepositSettlementsForMonth(selectedPropertyId, ym),
-      fetchBookingsForMonth(selectedPropertyId, ym),
-    ])
-      .then(([recs, exps, incs, deposits, bks]) => {
+      id => fetchPaymentRecords(id, ym),
+      id => fetchExpenses(id, ym),
+      id => fetchIncomeRecords(id, ym),
+      id => fetchDepositSettlementsForMonth(id, ym),
+      id => fetchBookingsForMonth(id, ym),
+      id => fetchTenants(id),
+    ].map(read => Promise.all(financeIds.map(read)).then(results => results.flat())))
+      .then(([recs, exps, incs, deposits, bks, occupants]) => {
+        if (!active) return;
+        setTenants(occupants);
         setRecords(recs);
         setExpenses(exps);
         setIncomeRecs(incs);
@@ -922,8 +927,9 @@ function PLTab({ selectedPropertyId, tenants }) {
         setMonthlyBookings(bks || []);
       })
       .catch(console.error)
-      .finally(() => setLoading(false));
-  }, [selectedPropertyId, ym]);
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [financeIds, ym]);
 
   const recon = useMemo(() => {
     return reconcileMonthlyAccounts({
@@ -1081,7 +1087,13 @@ function PLTab({ selectedPropertyId, tenants }) {
 
 // ─── Root ─────────────────────────────────────────────────────────────────────
 
-export default function FinancePage({ selectedPropertyId, propertyName, organizationId, tenants, onViewTenant, onPaymentChange, upiId, openTabRequest, canDelete = true }) {
+export default function FinancePage({ properties, selectedPropertyId, propertyName, organizationId, tenants, onViewTenant, onPaymentChange, upiId, openTabRequest, canDelete = true }) {
+  const [scope, setScope] = useState('all');
+  const [entryProperty, setEntryProperty] = useState('');
+  const buildings = useMemo(() => (properties ?? []).filter(p => p.organization_id === organizationId && !p.is_demo), [properties, organizationId]);
+  const financeIds = useMemo(() => scope === 'all' && buildings.length ? buildings.map(p => p.id)
+    : [buildings.find(p => p.id === scope)?.id ?? selectedPropertyId].filter(Boolean), [scope, buildings, selectedPropertyId]);
+  const entryId = scope === 'all' && financeIds.includes(entryProperty) ? entryProperty : financeIds[0];
   const [tab, setTab] = useState(() => {
     const saved = localStorage.getItem('stayops_finance_tab');
     return openTabRequest?.tab ?? (SUB_TABS.some(item => item.id === saved) ? saved : 'rent');
@@ -1105,9 +1117,20 @@ export default function FinancePage({ selectedPropertyId, propertyName, organiza
     <div className="flex flex-col gap-3">
       <SubNav active={tab} onChange={changeTab} />
       {tab === 'rent' && <RentTab selectedPropertyId={selectedPropertyId} propertyName={propertyName} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} upiId={upiId} checkRequest={openTabRequest?.action === 'check' ? openTabRequest : null} />}
-      {tab === 'expenses' && <ExpensesTab selectedPropertyId={selectedPropertyId} propertyName={propertyName} addRequest={addRequest} canDelete={canDelete} />}
-      {tab === 'income' && <IncomeTab key={selectedPropertyId} selectedPropertyId={selectedPropertyId} organizationId={organizationId} tenants={tenants} />}
-      {tab === 'pl' && <PLTab selectedPropertyId={selectedPropertyId} tenants={tenants} />}
+      {['expenses', 'income', 'pl'].includes(tab) && buildings.length > 1 && (
+        <div className="flex flex-wrap gap-3 text-sm">
+          <label>Show <select value={scope} onChange={e => setScope(e.target.value)}>
+            <option value="all">All StayB</option>
+            {buildings.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select></label>
+          {scope === 'all' && tab !== 'pl' && <label>Record new entries under <select value={entryId} onChange={e => setEntryProperty(e.target.value)}>
+            {buildings.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select></label>}
+        </div>
+      )}
+      {tab === 'expenses'  && <ExpensesTab key={entryId} financeIds={financeIds} selectedPropertyId={entryId} propertyName={scope === "all" && buildings.length > 1 ? "All StayB" : buildings.find(p => p.id === entryId)?.name ?? propertyName} addRequest={addRequest} canDelete={canDelete} />}
+      {tab === 'income' && <IncomeTab key={entryId} financeIds={financeIds} selectedPropertyId={entryId} organizationId={organizationId} tenants={tenants} />}
+      {tab === 'pl' && <PLTab key={financeIds.join(",")} financeIds={financeIds} />}
     </div>
   );
 }

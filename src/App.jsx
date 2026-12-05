@@ -2823,6 +2823,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                 {mountedPages.has('finance') && (
                   <>
                     <FinancePage
+                      properties={properties}
                       key={selectedPropertyId}
                       selectedPropertyId={selectedPropertyId}
                       propertyName={activeProperty?.name}
