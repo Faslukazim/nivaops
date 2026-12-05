@@ -5,7 +5,7 @@ export const INCOME_CATEGORIES = ['Food', 'Laundry', 'Guest Stay', 'Parking', 'M
 export async function fetchIncomeRecords(propertyId, month) {
   const start = `${month}-01`;
   const [y, m] = month.split('-').map(Number);
-  const end = new Date(y, m, 0).toISOString().slice(0, 10);
+  const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
   const { data, error } = await supabase
     .from('income_records')
     .select('*')

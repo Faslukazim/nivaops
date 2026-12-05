@@ -638,11 +638,11 @@ const INCOME_TYPE_CHIPS = [
   { id: 'Day Guest', label: 'Day Guest', type: 'day_guest' },
 ];
 
-const EMPTY_INCOME_FORM = {
+const emptyIncomeForm = () => ({
   typeChip: 'Food',
-  amount: '', date: new Date().toISOString().slice(0, 10), note: '', tenant_id: '',
+  amount: '', date: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }), note: '', tenant_id: '',
   name: '', phone: '', daily_rate: '', days: '1',
-};
+});
 
 function IncomeTab({ selectedPropertyId, organizationId, tenants }) {
   const toast = useToast();
@@ -650,7 +650,7 @@ function IncomeTab({ selectedPropertyId, organizationId, tenants }) {
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(false);
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState(EMPTY_INCOME_FORM);
+  const [form, setForm] = useState(emptyIncomeForm);
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -681,7 +681,7 @@ function IncomeTab({ selectedPropertyId, organizationId, tenants }) {
     if (isDayGuest) {
       if (!form.name?.trim()) { toast.error('Please enter the guest\'s name.'); return; }
       if (!form.daily_rate || Number(form.daily_rate) <= 0) { toast.error('Enter a daily rate greater than 0.'); return; }
-      if (!form.days || Number(form.days) <= 0) { toast.error('Enter the number of days.'); return; }
+      if (!Number.isSafeInteger(Number(form.days)) || Number(form.days) <= 0) { toast.error('Enter the number of days.'); return; }
     } else {
       if (!form.typeChip) { toast.error('Please select a category.'); return; }
       if (!form.amount || Number(form.amount) <= 0) { toast.error('Enter an amount greater than 0.'); return; }
@@ -711,8 +711,9 @@ function IncomeTab({ selectedPropertyId, organizationId, tenants }) {
           note: form.note || null, tenant_id: form.tenant_id || null,
         });
       }
-      setRecords(prev => [rec, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
-      setForm(EMPTY_INCOME_FORM); setPhotoFile(null); setPhotoPreview(null); setShowForm(false);
+      if (rec.date.slice(0, 7) === ym) setRecords(prev => [rec, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
+      else setYm(rec.date.slice(0, 7));
+      setForm(emptyIncomeForm()); setPhotoFile(null); setPhotoPreview(null); setShowForm(false);
       toast.success('Income recorded');
     } catch (err) { toast.error(err.message); }
     finally { setSaving(false); }
@@ -765,7 +766,7 @@ function IncomeTab({ selectedPropertyId, organizationId, tenants }) {
         </Btn>
       ) : (
         <Card className="overflow-hidden">
-          <SectionHeader title="Add Income" action={<IconBtn variant="ghost" onClick={() => { setShowForm(false); setForm(EMPTY_INCOME_FORM); setPhotoFile(null); setPhotoPreview(null); }}><ChevronLeft className="h-4 w-4" /></IconBtn>} />
+          <SectionHeader title="Add Income" action={<IconBtn variant="ghost" onClick={() => { setShowForm(false); setForm(emptyIncomeForm()); setPhotoFile(null); setPhotoPreview(null); }}><ChevronLeft className="h-4 w-4" /></IconBtn>} />
           <form onSubmit={handleAdd} className="p-4 flex flex-col gap-3">
             {/* Type chips */}
             <div>
@@ -845,7 +846,7 @@ function IncomeTab({ selectedPropertyId, organizationId, tenants }) {
             )}
 
             <div className="flex gap-2">
-              <Btn variant="secondary" className="flex-1 justify-center" onClick={() => { setShowForm(false); setForm(EMPTY_INCOME_FORM); setPhotoFile(null); setPhotoPreview(null); }}>Cancel</Btn>
+              <Btn variant="secondary" className="flex-1 justify-center" onClick={() => { setShowForm(false); setForm(emptyIncomeForm()); setPhotoFile(null); setPhotoPreview(null); }}>Cancel</Btn>
               <Btn variant="primary" className="flex-1 justify-center" {...{ type: 'submit' }} disabled={saving}>
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
                 Add
@@ -1105,7 +1106,7 @@ export default function FinancePage({ selectedPropertyId, propertyName, organiza
       <SubNav active={tab} onChange={changeTab} />
       {tab === 'rent' && <RentTab selectedPropertyId={selectedPropertyId} propertyName={propertyName} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} upiId={upiId} checkRequest={openTabRequest?.action === 'check' ? openTabRequest : null} />}
       {tab === 'expenses' && <ExpensesTab selectedPropertyId={selectedPropertyId} propertyName={propertyName} addRequest={addRequest} canDelete={canDelete} />}
-      {tab === 'income' && <IncomeTab selectedPropertyId={selectedPropertyId} organizationId={organizationId} tenants={tenants} />}
+      {tab === 'income' && <IncomeTab key={selectedPropertyId} selectedPropertyId={selectedPropertyId} organizationId={organizationId} tenants={tenants} />}
       {tab === 'pl' && <PLTab selectedPropertyId={selectedPropertyId} tenants={tenants} />}
     </div>
   );
