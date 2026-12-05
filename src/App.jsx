@@ -265,9 +265,7 @@ function AppLogo({ onClick, compact = false }) {
 
 function Header({ properties, selectedPropertyId, onPropertyChange, loadingProperties, onSignOut, isAdmin, onOpenAdmin, canAddProperty, onAddProperty, onDeleteProperty, onRenameProperty, onGoHome, isOwner = true }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  // For the super-admin viewing their own workspace, the logo's "home" is
-  // the admin panel they came from, not this workspace's Dashboard.
-  const handleLogoClick = isAdmin ? onOpenAdmin : onGoHome;
+  const handleLogoClick = onGoHome;
 
   const actions = (
     <>

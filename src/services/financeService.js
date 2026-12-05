@@ -40,7 +40,7 @@ export async function fetchExpenses(propertyId, yearMonth) {
   if (propertyId) q.eq('property_id', propertyId);
   if (yearMonth) {
     const [y, m] = yearMonth.split('-').map(Number);
-    const end = new Date(y, m, 1).toISOString().slice(0, 10);
+    const end = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
     q.gte('expense_date', `${yearMonth}-01`).lt('expense_date', end);
   }
   const { data, error } = await q;
