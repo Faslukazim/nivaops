@@ -566,7 +566,7 @@ export function MoneyInput({ value, onChange, min = 0, className = '' }) {
     <div className={`flex items-center rounded-lg border border-border bg-white overflow-hidden ${className}`}>
       <button
         type="button"
-        onClick={() => onChange(String(Math.max(min, num - 500)))}
+        onClick={() => onChange(String(Math.max(min, num - 100)))}
         className="flex items-center justify-center w-12 self-stretch text-2xl font-light text-slate2 hover:bg-mist active:bg-border transition-colors shrink-0 select-none"
       >
         −
@@ -580,7 +580,7 @@ export function MoneyInput({ value, onChange, min = 0, className = '' }) {
       />
       <button
         type="button"
-        onClick={() => onChange(String(num + 500))}
+        onClick={() => onChange(String(num + 100))}
         className="flex items-center justify-center w-12 self-stretch text-2xl font-light text-slate2 hover:bg-mist active:bg-border transition-colors shrink-0 select-none"
       >
         +
