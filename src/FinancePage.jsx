@@ -3,6 +3,7 @@
 // This is the primary decision-making module for hostel operators.
 
 import { useState, useEffect, useMemo, useRef } from 'react';
+import UpcomingPayments from './UpcomingPayments';
 import { useToast } from './lib/toast.jsx';
 import {
   ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, Plus, Trash2,
@@ -73,13 +74,14 @@ function MonthNav({ ym, onChange, disabled = false }) {
 const SUB_TABS = [
   { id: 'rent', label: 'Rent' },
   { id: 'expenses', label: 'Expenses' },
+  { id: 'upcoming', label: 'Upcoming' },
   { id: 'income', label: 'Income' },
   { id: 'pl', label: 'P&L' },
 ];
 
 function SubNav({ active, onChange }) {
   const moreMenu = useRef(null);
-  const report = SUB_TABS.slice(2).find(tab => tab.id === active);
+  const report = SUB_TABS.slice(3).find(tab => tab.id === active);
 
   function select(tab) {
     if (moreMenu.current) moreMenu.current.open = false;
@@ -88,10 +90,10 @@ function SubNav({ active, onChange }) {
 
   return (
     <nav aria-label="Finance" className="flex items-stretch gap-1 rounded-2xl bg-border/50 p-1 sm:w-fit">
-      {SUB_TABS.slice(0, 2).map(tab => (
+      {SUB_TABS.slice(0, 3).map(tab => (
         <button key={tab.id} type="button" aria-current={active === tab.id ? 'page' : undefined}
           onClick={() => select(tab.id)}
-          className={`min-h-11 flex-1 rounded-xl px-4 text-sm font-semibold ${active === tab.id ? 'bg-white text-ink shadow-sm' : 'text-slate2 hover:bg-white/60'}`}>
+          className={`min-h-11 flex-1 rounded-xl px-2 sm:px-4 text-sm font-semibold ${active === tab.id ? 'bg-white text-ink shadow-sm' : 'text-slate2 hover:bg-white/60'}`}>
           {tab.label}
         </button>
       ))}
@@ -101,7 +103,7 @@ function SubNav({ active, onChange }) {
           <ChevronDown className="h-4 w-4" aria-hidden="true" />
         </summary>
         <div className="absolute right-0 top-full z-20 mt-2 w-36 rounded-xl border border-border bg-white p-1 shadow-lift">
-          {SUB_TABS.slice(2).map(tab => (
+          {SUB_TABS.slice(3).map(tab => (
             <button key={tab.id} type="button" aria-current={active === tab.id ? 'page' : undefined}
               onClick={() => select(tab.id)}
               className="block min-h-11 w-full rounded-lg px-3 text-left text-sm font-medium text-ink hover:bg-mist">
@@ -375,7 +377,7 @@ function saveBudgets(propertyId, budgets) {
   localStorage.setItem(budgetKey(propertyId), JSON.stringify(budgets));
 }
 
-function ExpensesTab({ financeIds, selectedPropertyId, propertyName, addRequest, canDelete = true }) {
+function ExpensesTab({ financeIds, selectedPropertyId, propertyName, addRequest, canDelete = true, includeShared = true }) {
   const toast = useToast();
   const [ym, setYm] = useState(ymNow);
   const [expenses, setExpenses] = useState([]);
@@ -414,11 +416,11 @@ function ExpensesTab({ financeIds, selectedPropertyId, propertyName, addRequest,
     setError('');
     setExpenses([]);
     Promise.all(financeIds.map(id => fetchExpenses(id, ym))).then(results => results.flat())
-      .then(data => { if (current) setExpenses(data); })
+      .then(data => { if (current) setExpenses(data.filter(e => includeShared || !e.shared)); })
       .catch(err => { if (current) setError(err.message || 'Could not load expenses.'); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [financeIds, ym]);
+  }, [financeIds, ym, includeShared]);
 
   const set = (key, value) => setForm(draft => ({ ...draft, [key]: value }));
 
@@ -604,10 +606,10 @@ function ExpensesTab({ financeIds, selectedPropertyId, propertyName, addRequest,
               <div key={exp.id} className="flex items-center gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-ink">{catLabel(exp.category)}</p>
-                  <p className="text-xs text-slate2">{exp.expenseDate}{exp.description ? ` · ${exp.description}` : ''}</p>
+                  <p className="text-xs text-slate2">{exp.shared ? "Shared · " : ""}{exp.expenseDate}{exp.description ? ` · ${exp.description}` : ''}</p>
                 </div>
                 <span className="text-sm font-bold tabular-nums text-coral shrink-0">{fmt(exp.amount, 2)}</span>
-                {canDelete && (
+                {canDelete && !exp.scheduled && (
                   <IconBtn
                     variant="ghost"
                     aria-label={`Remove ${catLabel(exp.category)} expense`}
@@ -895,7 +897,7 @@ function IncomeTab({ financeIds, selectedPropertyId, organizationId, tenants }) 
   );
 }
 
-function PLTab({ financeIds }) {
+function PLTab({ financeIds, includeShared }) {
   const [ym, setYm] = useState(ymNow);
   const [records, setRecords] = useState([]);
   const [expenses, setExpenses] = useState([]);
@@ -921,7 +923,7 @@ function PLTab({ financeIds }) {
         if (!active) return;
         setTenants(occupants);
         setRecords(recs);
-        setExpenses(exps);
+        setExpenses(exps.filter(e => includeShared || !e.shared));
         setIncomeRecs(incs);
         setDepositSettlements(deposits);
         setMonthlyBookings(bks || []);
@@ -929,7 +931,7 @@ function PLTab({ financeIds }) {
       .catch(console.error)
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [financeIds, ym]);
+  }, [financeIds, ym, includeShared]);
 
   const recon = useMemo(() => {
     return reconcileMonthlyAccounts({
@@ -1088,7 +1090,7 @@ function PLTab({ financeIds }) {
 
 // ─── Root ─────────────────────────────────────────────────────────────────────
 
-export default function FinancePage({ properties, selectedPropertyId, propertyName, organizationId, tenants, onViewTenant, onPaymentChange, upiId, openTabRequest, canDelete = true }) {
+export default function FinancePage({ properties, selectedPropertyId, propertyName, organizationId, tenants, onViewTenant, onPaymentChange, upiId, openTabRequest, canDelete = true, canManageBills = false }) {
   const [scope, setScope] = useState('all');
   const [entryProperty, setEntryProperty] = useState('');
   const buildings = useMemo(() => (properties ?? []).filter(p => p.organization_id === organizationId && !p.is_demo), [properties, organizationId]);
@@ -1118,20 +1120,21 @@ export default function FinancePage({ properties, selectedPropertyId, propertyNa
     <div className="flex flex-col gap-3">
       <SubNav active={tab} onChange={changeTab} />
       {tab === 'rent' && <RentTab selectedPropertyId={selectedPropertyId} propertyName={propertyName} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} upiId={upiId} checkRequest={openTabRequest?.action === 'check' ? openTabRequest : null} />}
-      {['expenses', 'income', 'pl'].includes(tab) && buildings.length > 1 && (
+      {['expenses', 'income', 'pl', 'upcoming'].includes(tab) && buildings.length > 1 && (
         <div className="flex flex-wrap gap-3 text-sm">
           <label className="flex w-full flex-col gap-1 font-semibold text-slate2">Finance scope <select className="min-h-11 w-full rounded-xl border border-border bg-white px-3 text-ink" value={scope} onChange={e => setScope(e.target.value)}>
             <option value="all">All StayB · Both properties</option>
             {buildings.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select></label>
-          {scope === 'all' && tab !== 'pl' && <label>Record new entries under <select value={entryId} onChange={e => setEntryProperty(e.target.value)}>
+          {scope === 'all' && ['expenses', 'income'].includes(tab) && <label>Record new entries under <select value={entryId} onChange={e => setEntryProperty(e.target.value)}>
             {buildings.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select></label>}
         </div>
       )}
-      {tab === 'expenses'  && <ExpensesTab key={entryId} financeIds={financeIds} selectedPropertyId={entryId} propertyName={scope === "all" && buildings.length > 1 ? "All StayB" : buildings.find(p => p.id === entryId)?.name ?? propertyName} addRequest={addRequest} canDelete={canDelete} />}
+      {tab === 'expenses'  && <ExpensesTab key={entryId} financeIds={financeIds} selectedPropertyId={entryId} propertyName={scope === "all" && buildings.length > 1 ? "All StayB" : buildings.find(p => p.id === entryId)?.name ?? propertyName} addRequest={addRequest} canDelete={canDelete} includeShared={scope === 'all'} />}
       {tab === 'income' && <IncomeTab key={entryId} financeIds={financeIds} selectedPropertyId={entryId} organizationId={organizationId} tenants={tenants} />}
-      {tab === 'pl' && <PLTab key={financeIds.join(",")} financeIds={financeIds} />}
+      {tab === 'upcoming' && <UpcomingPayments key={organizationId} organizationId={organizationId} buildings={buildings} propertyFilter={scope === 'all' ? null : entryId} canManage={canManageBills} />}
+      {tab === 'pl' && <PLTab key={financeIds.join(",")} financeIds={financeIds} includeShared={scope === 'all'} />}
     </div>
   );
 }

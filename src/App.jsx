@@ -2833,6 +2833,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                       onPaymentChange={handlePaymentChange}
                       upiId={upiId}
                       openTabRequest={financeOpenRequest}
+                      canManageBills={role === "owner" || role === "manager"}
                       canDelete={canDelete}
                     />
                     <details ref={financeSettings} className="mt-4 scroll-mt-24 rounded-2xl border border-border bg-white">
