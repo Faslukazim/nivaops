@@ -1379,12 +1379,18 @@ function HomeScope({ properties, selectedPropertyId, active, onPropertyChange, o
         <h1 className="text-xl font-semibold text-ink">All StayB</h1>
         {totals ? <StatStrip stats={[
           { label: 'Rooms', value: totals.rooms },
-          { label: 'Occupancy', value: totals.beds ? `${Math.round(totals.occupied / totals.beds * 100)}%` : '—', sub: `${totals.occupied} of ${totals.beds} beds` },
-          { label: 'Vacant beds', value: totals.vacant },
-          { label: 'Reserved beds', value: totals.reserved },
+          { label: 'Occupancy', color: 'text-leaf', value: totals.beds ? `${Math.round(totals.occupied / totals.beds * 100)}%` : '—', sub: `${totals.occupied} of ${totals.beds} beds` },
+          { label: 'Vacant beds', value: totals.vacant, color: totals.vacant ? 'text-amber' : 'text-slate2' },
+          { label: 'Reserved beds', value: totals.reserved, color: totals.reserved ? 'text-amber' : 'text-slate2' },
         ]} /> : snapshot?.error ? <div role="alert" className="mt-3 text-sm text-coral">
           Could not load both properties. <button type="button" className="underline" onClick={() => setRetry(value => value + 1)}>Retry</button>
         </div> : <p role="status" className="mt-3 text-sm text-slate2">Loading both properties…</p>}
+        {totals && <div className="mt-3">
+          {totals.beds > 0 && <div role="progressbar" aria-label="Recorded occupancy" aria-valuemin={0} aria-valuemax={totals.beds} aria-valuenow={totals.occupied} className="h-1.5 overflow-hidden rounded-full bg-mist">
+            <div className="h-full rounded-full bg-leaf" style={{ width: `${totals.occupied / totals.beds * 100}%` }} />
+          </div>}
+          <p className="mt-2 text-xs text-slate2">Based on beds and tenants recorded in NivaOps.</p>
+        </div>}
       </Card>
       <Card className="divide-y divide-border">
         {buildings.map(property => {
@@ -1392,12 +1398,12 @@ function HomeScope({ properties, selectedPropertyId, active, onPropertyChange, o
           return <button type="button" key={property.id} className="flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left hover:bg-mist"
             onClick={() => onRooms(property.id)}>
             <span className="flex-1 font-semibold text-ink">{property.name}</span>
-            {row && <span className="text-xs text-slate2">{row.occupied} occupied · {row.vacant} vacant</span>}
+            {row && <span className="text-xs text-slate2"><span className="font-semibold text-leaf">{row.occupied} occupied</span> · <span className="font-semibold text-amber">{row.vacant} vacant</span></span>}
             <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
           </button>;
         })}
       </Card>
-      <Btn variant="secondary" onClick={onFinance}>View Finance</Btn>
+      <Btn variant="primary" onClick={onFinance}>View Finance</Btn>
     </>}
   </div>;
 }
