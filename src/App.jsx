@@ -2597,7 +2597,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     // reserved in database until createTenant() successfully completes on submit.
     setRoomPrefill({
       bookingId: booking.id,
-      propertyId: selectedPropertyId,
+      propertyId: booking.property_id ?? selectedPropertyId,
       roomId: booking.room_id,
       bedId: booking.bed_id,
       prefillName: booking.name,
@@ -2900,8 +2900,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   <RoomsPage
                     key={selectedPropertyId}
                     selectedPropertyId={selectedPropertyId}
-                    organizationId={organizationId}
-                    upiId={upiId}
+                    properties={businessProperties}
                     roomsVersion={roomsVersion}
                     onAssignBed={prefill => { setRoomPrefill(prefill); navigateTo('tenants'); }}
                     onViewTenant={setViewingTenantId}

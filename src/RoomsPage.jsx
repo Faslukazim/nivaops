@@ -645,7 +645,7 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
               </div>
             )}
           </div>
-          <p className="mt-1 text-sm text-slate2">{occupied} occupied · {vacant} vacant{reserved > 0 ? ` · ${reserved} reserved` : ''}</p>
+          <p className="mt-1 text-sm text-slate2">{room.property?.name} · {occupied} occupied · {vacant} vacant{reserved > 0 ? ` · ${reserved} reserved` : ''}</p>
           <div className="mt-3 flex flex-wrap gap-2 text-xs font-medium tabular-nums">
             {revenue > 0 && <span className="rounded-md border border-border bg-white px-2 py-1">{fmt(revenue)} / month</span>}
             {unpaid > 0 && <span className="rounded-md bg-coral/10 px-2 py-1 text-coral">{fmt(pendingAmt)} unpaid</span>}
@@ -739,7 +739,8 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
 
 // ─── Add room sheet ───────────────────────────────────────────────────────────
 
-function AddRoomSheet({ onSave, onCancel, existingRoomNumbers = [] }) {
+function AddRoomSheet({ onSave, onCancel, rooms, properties, defaultPropertyId }) {
+  const [propertyId, setPropertyId] = useState(defaultPropertyId);
   const [roomNumber, setRoomNumber] = useState('');
   const [beds, setBeds] = useState('2');
   const [saving, setSaving] = useState(false);
@@ -751,13 +752,13 @@ function AddRoomSheet({ onSave, onCancel, existingRoomNumbers = [] }) {
     const trimmed = roomNumber.trim();
     if (!trimmed) { setErr('Room number is required.'); return; }
     if (!/^[a-zA-Z0-9\-]+$/.test(trimmed)) { setErr('Room number can only contain letters, numbers, and hyphens.'); return; }
-    if (existingRoomNumbers.includes(trimmed)) { setErr(`Room ${trimmed} already exists.`); return; }
+    if (rooms.some(room => room.property.id === propertyId && room.room_number === trimmed)) { setErr(`Room ${trimmed} already exists.`); return; }
     const n = parseInt(beds, 10);
     if (!n || n < 1 || n > 20) { setErr('Beds must be 1–20.'); return; }
     setErr('');
     setSaving(true);
     try {
-      await onSave({ roomNumber: trimmed, beds: n });
+      await onSave({ propertyId, roomNumber: trimmed, beds: n });
     } catch (ex) {
       setErr(ex.message);
       setSaving(false);
@@ -776,6 +777,14 @@ function AddRoomSheet({ onSave, onCancel, existingRoomNumbers = [] }) {
         </div>
         {err && <p className="mb-3 text-sm text-coral">{err}</p>}
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          {properties.length > 1 && (
+            <label className="block">
+              <Label>Property</Label>
+              <select className={`mt-1.5 ${inputCls}`} value={propertyId} onChange={event => setPropertyId(event.target.value)}>
+                {properties.map(property => <option key={property.id} value={property.id}>{property.name}</option>)}
+              </select>
+            </label>
+          )}
           <label className="block">
             <Label>Room number</Label>
             <input autoFocus value={roomNumber} onChange={e => setRoomNumber(e.target.value)} className={`mt-1.5 ${inputCls}`} placeholder="e.g. G1, 101, A2" />
@@ -800,7 +809,7 @@ function AddRoomSheet({ onSave, onCancel, existingRoomNumbers = [] }) {
 
 // ─── Rooms page ───────────────────────────────────────────────────────────────
 
-export default function RoomsPage({ selectedPropertyId, organizationId, upiId, onAssignBed, onViewTenant, onConvertBooking, roomsVersion, onBookingsChange }) {
+export default function RoomsPage({ selectedPropertyId, properties, onAssignBed, onViewTenant, onConvertBooking, roomsVersion, onBookingsChange }) {
   const toast = useToast();
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -814,11 +823,28 @@ export default function RoomsPage({ selectedPropertyId, organizationId, upiId, o
     || room.beds.some(bed => bed.tenant?.name?.toLowerCase().includes(search))
   );
 
+  const roomSections = properties.map(property => {
+    const matches = visibleRooms.filter(room => room.property.id === property.id);
+    return matches.length > 0 && (
+      <section key={property.id} className="space-y-1">
+        <h2 className="px-3 pb-1 pt-3 text-xs font-semibold text-slate2">{property.name}</h2>
+        {matches.map(room => (
+          <RoomCard key={room.id} room={room} isSelected={selectedRoom?.id === room.id}
+            onClick={() => setSelectedRoom(room)} />
+        ))}
+      </section>
+    );
+  });
+
   async function load() {
     if (!selectedPropertyId) return;
     setLoading(true);
+    setError('');
     try {
-      const data = await fetchRoomsWithOccupants(selectedPropertyId);
+      const groups = await Promise.all(properties.map(async property =>
+        (await fetchRoomsWithOccupants(property.id)).map(room => ({ ...room, property }))
+      ));
+      const data = groups.flat();
       setRooms(data);
       const isMobile = window.innerWidth < 640;
       if (selectedRoom) {
@@ -837,7 +863,7 @@ export default function RoomsPage({ selectedPropertyId, organizationId, upiId, o
     setSelectedRoom(null);
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPropertyId]);
+  }, [selectedPropertyId, properties]);
 
   // Refresh room/bed/tenant data after an add/vacate/delete elsewhere in the
   // app — without remounting this page, so the expanded room and scroll
@@ -870,12 +896,12 @@ export default function RoomsPage({ selectedPropertyId, organizationId, upiId, o
 
   function handleAssign(room) {
     const availableBed = room.beds.find(b => !b.tenant && !b.booking);
-    onAssignBed({ propertyId: selectedPropertyId, roomId: room.id, bedId: availableBed?.id ?? '' });
+    onAssignBed({ propertyId: room.property.id, roomId: room.id, bedId: availableBed?.id ?? '' });
   }
 
-  async function handleAddRoom({ roomNumber, beds }) {
+  async function handleAddRoom({ propertyId, roomNumber, beds }) {
     try {
-      await createRoom(selectedPropertyId, { roomNumber, beds });
+      await createRoom(propertyId, { roomNumber, beds });
       setAddingRoom(false);
       toast.success(`Room ${roomNumber} added`);
       await load();
@@ -960,6 +986,7 @@ export default function RoomsPage({ selectedPropertyId, organizationId, upiId, o
               <button
                 type="button"
                 onClick={() => onConvertBooking({
+                  property_id: room.property.id,
                   ...booking,
                   room_id: room.id,
                   bed_id: bed.id,
@@ -1002,17 +1029,17 @@ export default function RoomsPage({ selectedPropertyId, organizationId, upiId, o
           <RoomDetail
             key={selectedRoom.id}
             room={selectedRoom}
-            rooms={rooms}
-            selectedPropertyId={selectedPropertyId}
-            organizationId={organizationId}
-            upiId={upiId}
+            rooms={rooms.filter(room => room.property.id === selectedRoom.property.id)}
+            selectedPropertyId={selectedRoom.property.id}
+            organizationId={selectedRoom.property.organization_id}
+            upiId={selectedRoom.property.upi_id}
             onClose={() => setSelectedRoom(null)}
             onAssign={handleAssign}
             onAssignBed={onAssignBed}
             onRoomUpdate={load}
             onDeleteRoom={handleDeleteRoom}
             onViewTenant={onViewTenant}
-            onConvertBooking={onConvertBooking}
+            onConvertBooking={booking => onConvertBooking({ ...booking, property_id: selectedRoom.property.id })}
             onBookingsChange={onBookingsChange}
           />
         </Card>
@@ -1048,14 +1075,7 @@ export default function RoomsPage({ selectedPropertyId, organizationId, upiId, o
                 </button>
               </div>
             </Card>
-          ) : visibleRooms.length === 0 ? <p className="p-3 text-sm text-slate2">No matching rooms</p> : visibleRooms.map(room => (
-            <RoomCard
-              key={room.id}
-              room={room}
-              isSelected={selectedRoom?.id === room.id}
-              onClick={() => setSelectedRoom(room)}
-            />
-          ))}
+          ) : visibleRooms.length === 0 ? <p className="p-3 text-sm text-slate2">No matching rooms</p> : roomSections}
         </div>
 
         <Card className="min-w-0 overflow-hidden flex flex-col">
@@ -1063,17 +1083,17 @@ export default function RoomsPage({ selectedPropertyId, organizationId, upiId, o
             <RoomDetail
               key={selectedRoom.id}
               room={selectedRoom}
-              rooms={rooms}
-              selectedPropertyId={selectedPropertyId}
-              organizationId={organizationId}
-              upiId={upiId}
+              rooms={rooms.filter(room => room.property.id === selectedRoom.property.id)}
+              selectedPropertyId={selectedRoom.property.id}
+              organizationId={selectedRoom.property.organization_id}
+              upiId={selectedRoom.property.upi_id}
               onClose={() => setSelectedRoom(null)}
               onAssign={handleAssign}
               onAssignBed={onAssignBed}
               onRoomUpdate={load}
               onDeleteRoom={handleDeleteRoom}
               onViewTenant={onViewTenant}
-              onConvertBooking={onConvertBooking}
+              onConvertBooking={booking => onConvertBooking({ ...booking, property_id: selectedRoom.property.id })}
               onBookingsChange={onBookingsChange}
             />
           ) : (
@@ -1100,21 +1120,16 @@ export default function RoomsPage({ selectedPropertyId, organizationId, upiId, o
               </button>
             </div>
           </Card>
-        ) : visibleRooms.length === 0 ? <p className="p-3 text-sm text-slate2">No matching rooms</p> : visibleRooms.map(room => (
-          <RoomCard
-            key={room.id}
-            room={room}
-            isSelected={false}
-            onClick={() => setSelectedRoom(room)}
-          />
-        ))}
+        ) : visibleRooms.length === 0 ? <p className="p-3 text-sm text-slate2">No matching rooms</p> : roomSections}
       </div>
 
       {addingRoom && (
         <AddRoomSheet
           onSave={handleAddRoom}
           onCancel={() => setAddingRoom(false)}
-          existingRoomNumbers={rooms.map(r => r.room_number)}
+          rooms={rooms}
+          properties={properties}
+          defaultPropertyId={selectedRoom?.property.id ?? selectedPropertyId}
         />
       )}
     </div>
