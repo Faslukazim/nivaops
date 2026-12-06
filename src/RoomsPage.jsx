@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useToast } from './lib/toast.jsx';
 import { ArrowLeft, ArrowRightLeft, BedDouble, Bookmark, Check, ChevronDown, ChevronRight, Loader2, Search, Pencil, Plus, Trash2, UserPlus, X } from 'lucide-react';
@@ -851,43 +851,35 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
     );
   });
 
-  async function load() {
-    if (!selectedPropertyId) return;
-    setLoading(true);
+  const requestVersion = useRef(0);
+  const load = useCallback(async () => {
+    const version = ++requestVersion.current;
     setError('');
     try {
       const groups = await Promise.all(properties.map(async property =>
         (await fetchRoomsWithOccupants(property.id)).map(room => ({ ...room, property }))
       ));
+      if (version !== requestVersion.current) return;
       const data = groups.flat();
       setRooms(data);
-      const isMobile = window.innerWidth < 640;
-      if (selectedRoom) {
-        setSelectedRoom(data.find(r => r.id === selectedRoom.id) ?? null);
-      } else if (!isMobile) {
-        setSelectedRoom(data[0] ?? null);
-      }
-    } catch (e) {
-      setError(e.message);
+      setSelectedRoom(current => {
+        if (current) {
+          const refreshed = data.find(room => room.id === current.id);
+          if (refreshed) return refreshed;
+        }
+        return window.innerWidth < 640 ? null : data[0] ?? null;
+      });
+    } catch (error) {
+      if (version === requestVersion.current) setError(error.message);
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
-  }
+  }, [properties]);
 
   useEffect(() => {
-    setSelectedRoom(null);
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPropertyId, properties]);
-
-  // Refresh room/bed/tenant data after an add/vacate/delete elsewhere in the
-  // app — without remounting this page, so the expanded room and scroll
-  // position survive (a full remount here previously reset the view to the
-  // top, which could land a subsequent "assign" click on the wrong room).
-  useEffect(() => {
-    if (roomsVersion) load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomsVersion]);
+    void load();
+    return () => { requestVersion.current += 1; };
+  }, [load, roomsVersion]);
 
   const stats = useMemo(() => {
     const totalBeds = rooms.reduce((s, r) => s + r.beds.length, 0);
@@ -934,13 +926,20 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
 
   if (loading) return <PageLoader />;
 
-  if (error) {
+  if (error && rooms.length === 0) {
     return (
       <div className="rounded-lg border border-coral/30 bg-coral/5 px-4 py-3 text-sm text-coral">
         {error}
       </div>
     );
   }
+
+  const refreshError = error && (
+    <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-coral/30 p-3 text-sm">
+      <span>Could not refresh rooms. {error}</span>
+      <Btn variant="secondary" size="sm" onClick={() => void load()}>Retry</Btn>
+    </div>
+  );
 
   const summaryStrip = (
     <div className="mb-5 space-y-3">
@@ -1040,6 +1039,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>All Rooms</span>
         </button>
+        {refreshError}
         <Card className="flex-1 rounded-xl overflow-hidden">
           <RoomDetail
             key={selectedRoom.id}
@@ -1064,6 +1064,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
 
   return (
     <div>
+      {refreshError}
       {summaryStrip}
       {bookedBedsSection}
 
