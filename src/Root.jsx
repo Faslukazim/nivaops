@@ -201,7 +201,7 @@ export default function Root() {
 
   const signOut = () => { setSession(null); setMemberships(undefined); setShowAuth(true); setAdminMode(false); };
 
-  if (tenantId) return <TenantIdLinkPage key={session.user.id + tenantId} tenantId={tenantId} memberships={memberships} />;
+  if (tenantId) return <TenantIdLinkPage key={session.user.id + tenantId} tenantId={tenantId} userId={session.user.id} />;
 
   // ── Admin (check before org — admin has no org membership) ────────────────
   if (session.user?.id === ADMIN_UID && (adminMode || (memberships.length === 0 && !membershipError))) {

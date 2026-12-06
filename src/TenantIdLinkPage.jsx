@@ -6,13 +6,16 @@ export const linkedTenantId = (search = window.location.search) => {
   return /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value ?? '') ? value.toLowerCase() : null;
 };
 
-export default function TenantIdLinkPage({ tenantId, memberships }) {
+export default function TenantIdLinkPage({ tenantId, userId }) {
   const [result, setResult] = useState(null);
   useEffect(() => {
     let active = true;
-    const orgs = memberships.filter(m => m.approved && ['owner','manager'].includes(m.role)).map(m => m.organizationId);
     async function load() {
-      if (!orgs.length) return null;
+      const membership = await supabase.from('memberships')
+        .select('organization_id,organization:organizations!inner(approved)')
+        .eq('user_id',userId).eq('organization.approved',true).in('role',['owner','manager']);
+      const orgs = (membership.data ?? []).map(m => m.organization_id);
+      if (membership.error || !orgs.length) return null;
       const { data, error } = await supabase.from('tenants')
         .select('id,organization_id,name,id_photo_url').eq('id', tenantId).in('organization_id', orgs).maybeSingle();
       if (error || !data?.id_photo_url || data.id_photo_url.split('/')[0] !== data.organization_id) return null;
@@ -27,7 +30,7 @@ export default function TenantIdLinkPage({ tenantId, memberships }) {
       setResult(doc ? { name:doc.name, url:objectUrl } : {});
     }).catch(() => { if (active) setResult({}); });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [tenantId, memberships]);
+  }, [tenantId, userId]);
   return (
     <main className="min-h-screen bg-mist px-4 py-8">
       <section className="mx-auto max-w-xl rounded-2xl border border-border bg-white p-5">
