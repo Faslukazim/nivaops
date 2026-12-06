@@ -19,6 +19,7 @@ import { calculateMoveInFinancials } from './utils/financialEngine';
 import RoomsPage from './RoomsPage';
 import FinancePage from './FinancePage';
 import TenantProfile, { TenantRentStatus } from './TenantProfile';
+import StaybMirrorSettings from './components/StaybMirrorSettings.jsx';
 import { NivaLogo } from './components/NivaLogo';
 import {
   fmt, Label, Card, SectionHeader, Btn, IconBtn,
@@ -2839,6 +2840,8 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                       <summary className="cursor-pointer px-4 py-3.5 text-sm font-medium text-slate2">Settings</summary>
                       <div className="flex flex-col gap-4 border-t border-border p-3 sm:p-4">
                         <UpiSettings propertyId={selectedPropertyId} upiId={upiId} onSave={handleSaveUpi} />
+                        {['owner', 'manager'].includes(role) && orgIdProp &&
+                          orgIdProp === import.meta.env.VITE_STAYB_MIRROR_ORG_ID && <StaybMirrorSettings />}
                         {isOwner && (
                           <>
                             <RazorpaySettings organizationId={organizationId} />

@@ -9,6 +9,7 @@ import LandingPage from './LandingPage.jsx';
 import WaitlistPage from './WaitlistPage.jsx';
 import AdminPage from './AdminPage.jsx';
 import ListingPage from './ListingPage.jsx';
+import TenantIdLinkPage, { linkedTenantId } from './TenantIdLinkPage.jsx';
 
 function InstallBanner() {
   const [state, setState] = useState(null); // 'android' | 'ios' | null
@@ -118,6 +119,7 @@ function usePgListingRoute() {
 
 export default function Root() {
   const pgCity = usePgListingRoute();
+  const tenantId = linkedTenantId();
   const [session, setSession] = useState(undefined);
   const [memberships, setMemberships] = useState(undefined);
   const [membershipError, setMembershipError] = useState('');
@@ -198,6 +200,8 @@ export default function Root() {
   if (memberships === undefined) return <FullScreenLoader />;
 
   const signOut = () => { setSession(null); setMemberships(undefined); setShowAuth(true); setAdminMode(false); };
+
+  if (tenantId) return <TenantIdLinkPage key={session.user.id + tenantId} tenantId={tenantId} memberships={memberships} />;
 
   // ── Admin (check before org — admin has no org membership) ────────────────
   if (session.user?.id === ADMIN_UID && (adminMode || (memberships.length === 0 && !membershipError))) {
