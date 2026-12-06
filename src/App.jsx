@@ -549,9 +549,9 @@ function BedSelector({ properties, propertyId, roomId, bedId, onPropertyChange, 
   ];
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       {fields.map(field => (
-        <label key={field.label} className="block">
+        <label key={field.label} className={field.label === 'Property' ? 'min-w-0 sm:col-span-2' : 'min-w-0'}>
           <Label>{field.label}</Label>
           <div className="relative mt-1.5">
             <select
@@ -707,20 +707,23 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
     const dep = Number(form.depositAmount || 0);
     const totalCharges = rent + fee + dep;
     setPhoneError('');
-    await onSubmit({
-      ...form,
-      phone: normalizePhone(form.phone),
-      monthlyRent: rent,
-      rentDueDay: dueDay,
-      admissionFee: fee,
-      depositAmount: dep,
-      moveInCollection: totalCharges,
-      advanceAmount: advanceAlreadyPaid,
-      bookingAdvance: advanceAlreadyPaid,
-      bookingId: form.bookingId || prefill?.bookingId || null,
-      _photoFile: photoFile,
-    });
-    if (!initialTenant) { setForm({ ...emptyForm, propertyId: defaultPropertyId ?? '' }); setPhotoFile(null); setPhotoPreview(null); }
+    try {
+      await onSubmit({
+        ...form,
+        phone: normalizePhone(form.phone),
+        monthlyRent: rent,
+        rentDueDay: dueDay,
+        admissionFee: fee,
+        depositAmount: dep,
+        moveInCollection: totalCharges,
+        advanceAmount: advanceAlreadyPaid,
+        bookingAdvance: advanceAlreadyPaid,
+        bookingId: form.bookingId || prefill?.bookingId || null,
+        _photoFile: photoFile,
+      });
+    } catch {
+      // The save handler reports the error. Keep the draft available for retry.
+    }
   }
 
   const inputCls = 'mt-1.5 w-full rounded-lg border border-border px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ink/20 focus:border-ink';
@@ -729,13 +732,13 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
 
   return (
     <Card className="overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
-        <h2 className="font-semibold text-ink">{initialTenant ? 'Edit tenant' : 'Add tenant'}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-green/5 px-4 py-4 sm:px-6">
+        <h2 className="text-lg font-semibold text-ink">{initialTenant ? 'Edit tenant' : 'Add tenant'}</h2>
         <div className="flex items-center gap-2">
           {!initialTenant && (
             <div className="flex rounded-lg border border-border overflow-hidden text-xs font-semibold">
-              <button type="button" onClick={() => setDayGuestMode(false)} className={`px-3 py-1.5 transition-colors ${!dayGuestMode ? 'bg-ink text-white' : 'text-slate2 hover:bg-mist'}`}>Monthly</button>
-              <button type="button" onClick={() => setDayGuestMode(true)}  className={`px-3 py-1.5 transition-colors ${dayGuestMode  ? 'bg-ink text-white' : 'text-slate2 hover:bg-mist'}`}>Day Guest</button>
+              <button type="button" aria-pressed={!dayGuestMode} onClick={() => setDayGuestMode(false)} className={`px-3 py-1.5 transition-colors ${!dayGuestMode ? 'bg-green-hover text-white' : 'text-slate2 hover:bg-mist'}`}>Monthly</button>
+              <button type="button" aria-pressed={dayGuestMode} onClick={() => setDayGuestMode(true)}  className={`px-3 py-1.5 transition-colors ${dayGuestMode  ? 'bg-green-hover text-white' : 'text-slate2 hover:bg-mist'}`}>Day Guest</button>
             </div>
           )}
           <IconBtn variant="ghost" onClick={onCancel} title="Close"><X className="h-4 w-4" /></IconBtn>
@@ -743,7 +746,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
       </div>
 
       {dayGuestMode && !initialTenant ? (
-        <form onSubmit={handleAddDayGuest} className="p-4 flex flex-col gap-4">
+        <form onSubmit={handleAddDayGuest} className="flex flex-col gap-5 p-4 sm:p-6">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block">
               <Label>Name</Label>
@@ -792,7 +795,8 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
           </Btn>
         </form>
       ) : (
-      <form onSubmit={handleSubmit} className="p-4 flex flex-col gap-4">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-5 p-4 sm:p-6">
+        <h3 className="border-b border-border pb-2 text-sm font-semibold text-ink">Contact details</h3>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="block">
             <Label>Name</Label>
@@ -820,6 +824,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
           </label>
         </div>
 
+        <h3 className="border-b border-border pb-2 text-sm font-semibold text-ink">Room assignment</h3>
         <BedSelector
           properties={properties}
           propertyId={form.propertyId}
@@ -832,6 +837,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
           reservedBedId={prefill?.bedId}
         />
 
+        <h3 className="border-b border-border pb-2 text-sm font-semibold text-ink">Rent and fees</h3>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="block">
             <Label>Monthly rent</Label>
@@ -902,15 +908,15 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
             bookingAdvance: advanceAlreadyPaid,
           });
           return (
-            <div className="rounded-xl border border-border bg-mist p-4 flex flex-col gap-3">
-              <div className="flex items-center justify-between">
+            <div className="rounded-xl border border-green/20 bg-green/5 p-4 flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-4">
                 <div>
-                  <Label>Total Charges</Label>
+                  <Label>Move-in total</Label>
                   <p className="text-xs text-slate2 mt-0.5">
                     Rent ({fmt(fin.breakdown.rent)}) + Admission ({fmt(fin.breakdown.admissionFee)}) + Deposit ({fmt(fin.breakdown.depositAmount)})
                   </p>
                 </div>
-                <p className="text-lg font-bold text-ink tabular-nums">
+                <p className="shrink-0 text-lg font-bold text-ink tabular-nums">
                   {fmt(fin.totalCharges)}
                 </p>
               </div>
@@ -2024,7 +2030,7 @@ function TenantsPage({
   }
 
   return (
-    <div className={`grid min-w-0 grid-cols-1 gap-4 ${showForm ? 'lg:grid-cols-[380px_minmax(0,1fr)]' : ''}`}>
+    <div className={`grid min-w-0 grid-cols-1 gap-4 ${showForm ? 'xl:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]' : ''}`}>
       {showForm && (
         <div className="min-w-0">
           <TenantForm
@@ -2495,11 +2501,13 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         paymentStatus: 'Unpaid',
         paymentDate: '',
       });
-      if (_photoFile && c.id) {
-        const orgId = properties.find(p => p.id === selectedPropertyId)?.organization_id;
-        if (orgId) {
-          const { path } = await uploadIdPhoto(orgId, c.id, _photoFile);
+      const property = properties.find(p => p.id === tenant.propertyId);
+      if (_photoFile && c.id && property?.organization_id) {
+        try {
+          const { path } = await uploadIdPhoto(property.organization_id, c.id, _photoFile);
           await saveTenantIdPhoto(c.id, path);
+        } catch {
+          toast.error('Tenant added, but the ID photo could not be saved.');
         }
       }
       // If converted from a booking, mark the booking converted only after tenant/occupancy creation succeeded
@@ -2511,11 +2519,14 @@ export default function App({ session, organizationName, organizationId: orgIdPr
           toast.error(`Tenant created, but booking status could not be updated: ${bookingErr.message}`);
         }
       }
-      setTenants(cur => [c, ...cur]);
+      if (tenant.propertyId === selectedPropertyId) {
+        setTenants(cur => [c, ...cur]);
+        setViewingTenantId(c.id);
+      }
       setRoomsVersion(v => v + 1);
       fetchBookings(selectedPropertyId).then(setPendingBookings).catch(() => {});
-      logActivity(selectedPropertyId, properties.find(p=>p.id===selectedPropertyId)?.organization_id, 'tenant_assigned', `${c.name} assigned to Room ${c.roomNumber} Bed ${c.bedNumber}`);
-      toast.success(`${c.name} added`);
+      logActivity(tenant.propertyId, property?.organization_id, 'tenant_assigned', `${c.name} assigned to Room ${c.roomNumber} Bed ${c.bedNumber}`);
+      toast.success(`${c.name} added to ${property?.name ?? 'the selected property'}`);
     } catch (e) { toast.error(e.message); throw e; }
     finally { setSaving(false); }
   }
