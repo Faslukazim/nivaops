@@ -2413,11 +2413,18 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         paymentStatus: 'Unpaid',
         paymentDate: '',
       });
+      let idUploadFailed = false;
       if (_photoFile && c.id) {
-        const orgId = properties.find(p => p.id === selectedPropertyId)?.organization_id;
-        if (orgId) {
+        const orgId = properties.find(p => p.id === c.propertyId)?.organization_id;
+        try {
+          if (!orgId) throw new Error('Tenant property is unavailable');
           const { path } = await uploadIdPhoto(orgId, c.id, _photoFile);
           await saveTenantIdPhoto(c.id, path);
+          c.id_photo_url = path;
+        } catch {
+          // The tenant and bed assignment are already saved. Keep the tenant
+          // visible so retrying a photo never means re-adding the resident.
+          idUploadFailed = true;
         }
       }
       // If converted from a booking, mark the booking converted only after tenant/occupancy creation succeeded
@@ -2433,7 +2440,8 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       setRoomsVersion(v => v + 1);
       fetchBookings(selectedPropertyId).then(setPendingBookings).catch(() => {});
       logActivity(selectedPropertyId, properties.find(p=>p.id===selectedPropertyId)?.organization_id, 'tenant_assigned', `${c.name} assigned to Room ${c.roomNumber} Bed ${c.bedNumber}`);
-      toast.success(`${c.name} added`);
+      if (idUploadFailed) toast.error('Tenant added. To retry the ID upload, open the tenant and tap Edit tenant.');
+      else toast.success(`${c.name} added`);
     } catch (e) { toast.error(e.message); throw e; }
     finally { setSaving(false); }
   }

@@ -1,0 +1,11 @@
+# Google Sheets tenant intake: manual pilot
+
+The outgoing Operations Mirror is independent of this pilot. NivaOps stays the source of truth. The importer does not run on a schedule, alter sharing, import ID links, or update previously imported tenants.
+
+1. Apply `20261206_sheet_tenant_intake.sql` to a staging Supabase project. Use a signed-in owner or manager with access to the correct organization. Use the public Supabase key, never a service-role key.
+2. In the restricted workbook, keep the existing **Add Tenants** headers and add **Ready to import** in L1. Add checkbox validation below it. Format Phone, Room, Bed and the original joining date as plain text, with dates entered in `YYYY-MM-DD`. Leave ID document links blank and upload documents privately in NivaOps.
+3. Make the following available as environment variables for the session only: `NIVAOPS_SHEET_ID`, `NIVAOPS_ORG_ID`, `NIVAOPS_SHEET_ALLOWED_EMAILS` (two comma-separated approved emails), and `GOOGLE_ACCESS_TOKEN` for an already-approved Google user, with Sheets access and Drive permission metadata read access. For apply mode additionally set `NIVAOPS_SUPABASE_URL`, `NIVAOPS_SUPABASE_PUBLISHABLE_KEY` and `NIVAOPS_USER_ACCESS_TOKEN`. Never put tokens in the repo, sheet, or logs.
+4. Run `node scripts/sheet-tenant-intake.js` for a read-only review. It checks only approved addresses can access the workbook and only prints row numbers and outcomes. With one approved test row in staging, run `node scripts/sheet-tenant-intake.js --apply-one`. Do not edit, sort, or move intake rows while the pilot runs.
+5. Check that the expected bed is occupied once, the existing joining day is used, current rent is unpaid, and the verified NivaOps ID appears in the sheet. Retry the same source inputs after clearing the status/ID in staging only; the database returns the same tenant. Test an occupied bed separately. If status writeback fails, check the original row and retry without changing the phone or join date.
+
+The deposit column is for a deposit already held, not a payment received during import. Imported rows do not record cash or an admission fee. Sheet edits after import are not mirrored back as tenant updates. Production rollout requires a staging pass with staging credentials.
