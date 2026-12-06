@@ -47,9 +47,12 @@ export async function signIn(email, password) {
 
 export async function signInWithGoogle() {
   if (!hasSupabaseConfig) throw new Error('Supabase is not configured');
+  const redirectTo = new URL('/', window.location.origin);
+  const tenantId = new URLSearchParams(window.location.search).get('tenant-id');
+  if (/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(tenantId ?? '')) redirectTo.searchParams.set('tenant-id', tenantId);
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: window.location.origin },
+    options: { redirectTo: redirectTo.search ? redirectTo.href : window.location.origin },
   });
   if (error) throw error;
 }
