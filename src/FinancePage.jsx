@@ -27,8 +27,6 @@ import {
 import {
   INCOME_CATEGORIES, fetchIncomeRecords, addIncomeRecord, deleteIncomeRecord, uploadIdPhoto,
 } from './services/incomeService';
-import { fetchTenants, fetchDepositSettlementsForMonth } from './services/tenantService';
-import { fetchBookingsForMonth } from './services/bookingService';
 import { reconcileMonthlyAccounts } from './utils/financialEngine';
 
 // ─── Shared helpers ───────────────────────────────────────────────────────────
@@ -906,9 +904,6 @@ function PLTab({ financeIds, includeShared }) {
   const [records, setRecords] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [incomeRecs, setIncomeRecs] = useState([]);
-  const [depositSettlements, setDepositSettlements] = useState([]);
-  const [tenants, setTenants] = useState([]);
-  const [monthlyBookings, setMonthlyBookings] = useState([]);
   const [loadedKey, setLoadedKey] = useState('');
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -924,19 +919,13 @@ function PLTab({ financeIds, includeShared }) {
       id => fetchPaymentRecords(id, ym, { includeFormer: true }),
       id => fetchExpenses(id, ym),
       id => fetchIncomeRecords(id, ym),
-      id => fetchDepositSettlementsForMonth(id, ym),
-      id => fetchBookingsForMonth(id, ym),
-      id => fetchTenants(id),
     ].map(read => Promise.all(financeIds.map(read)).then(results => results.flat())))
-      .then(([recs, billed, exps, incs, deposits, bks, occupants]) => {
+      .then(([recs, billed, exps, incs]) => {
         if (!active) return;
-        setTenants(occupants);
         setRecords(recs);
         setRentBilled(billed.reduce((sum, record) => sum + record.amount, 0));
         setExpenses(exps.filter(e => includeShared || !e.shared));
         setIncomeRecs(incs);
-        setDepositSettlements(deposits);
-        setMonthlyBookings(bks || []);
       })
       .catch(() => { if (active) setError('Could not load the figures for this month and scope.'); })
       .finally(() => { if (active) setLoadedKey(requestKey); });
@@ -948,30 +937,21 @@ function PLTab({ financeIds, includeShared }) {
       paymentRecords: records,
       expenses,
       incomeRecords: incomeRecs,
-      bookings: monthlyBookings,
-      tenants,
-      depositSettlements,
       yearMonth: ym,
     });
-  }, [records, expenses, incomeRecs, monthlyBookings, tenants, depositSettlements, ym]);
+  }, [records, expenses, incomeRecs, ym]);
 
   const paidRecords = records.filter(r => r.status === 'paid');
   const rentCollected = recon.inflow.rentCollected;
   const rentDeductions = recon.inflow.rentDeductions;
-  const bookingAdvanceIncome = recon.inflow.bookingAdvancesCollected;
-  const admissionIncome = recon.inflow.admissionCollected;
   const otherIncome = recon.inflow.otherIncome;
-  const depositCollected = recon.inflow.depositsCollected;
-  const depositForfeited = recon.inflow.forfeitedDeposits;
 
-  const totalIncome = recon.inflow.totalInflow;
-  const totalExpenses = recon.outflow.totalExpenses;
-  const netProfit = recon.netProfit;
+  const totalIncome = rentCollected + otherIncome;
+  const totalExpenses = recon.outflow.operationalExpenses;
+  const netProfit = totalIncome - totalExpenses;
 
-  const newThisMonth = tenants.filter(t => t.joinDate?.startsWith(ym));
-  const pendingReservationsThisMonth = monthlyBookings.filter(b => (!b.status || b.status === 'pending'));
 
-  const byCategory = EXPENSE_CATEGORIES.map(cat => ({
+  const byCategory = EXPENSE_CATEGORIES.filter(cat => cat.id !== 'deposit_refund').map(cat => ({
     ...cat,
     total: expenses.filter(e => e.category === cat.id).reduce((s, e) => s + e.amount, 0),
   })).filter(c => c.total > 0);
@@ -1000,7 +980,7 @@ function PLTab({ financeIds, includeShared }) {
           {/* Net result — big call-out */}
           <div className={`rounded-xl border-2 px-5 py-4 text-center ${netProfit >= 0 ? 'border-leaf/30 bg-leaf/5' : 'border-coral/30 bg-coral/5'}`}>
             <Label>{profitLabel}{ym === ymNow() ? " so far" : ""}</Label>
-            <p className="mt-1 text-xs text-slate2">Based on recorded transactions</p>
+            <p className="mt-1 text-xs text-slate2">Recorded income minus operating expenses</p>
             <p className={`mt-1 text-4xl font-bold tabular-nums ${profitColor}`}>{fmt(Math.abs(netProfit))}</p>
             <p className="mt-1 text-xs text-slate2">{ymLabel(ym)}</p>
           </div>
@@ -1016,7 +996,7 @@ function PLTab({ financeIds, includeShared }) {
           {/* Income section */}
           <Card className="overflow-hidden">
             <div className="px-4 py-2.5 border-b border-border flex items-center justify-between">
-              <Label>Recorded inflows</Label>
+              <Label>Recorded income</Label>
               <span className="text-sm font-bold text-leaf tabular-nums">{fmt(totalIncome)}</span>
             </div>
             <div className="divide-y divide-border">
@@ -1036,24 +1016,6 @@ function PLTab({ financeIds, includeShared }) {
                   <span className="text-sm font-semibold tabular-nums text-coral">−{fmt(rentDeductions)}</span>
                 </div>
               )}
-              {bookingAdvanceIncome > 0 && (
-                <div className="flex items-center justify-between px-4 py-3">
-                  <div>
-                    <p className="text-sm text-ink">Booking Advances</p>
-                    <p className="text-xs text-slate2">{pendingReservationsThisMonth.length} pending reservation{pendingReservationsThisMonth.length !== 1 ? 's' : ''}</p>
-                  </div>
-                  <span className="text-sm font-semibold tabular-nums text-ink">{fmt(bookingAdvanceIncome)}</span>
-                </div>
-              )}
-              {admissionIncome > 0 && (
-                <div className="flex items-center justify-between px-4 py-3">
-                  <div>
-                    <p className="text-sm text-ink">Admission Fees</p>
-                    <p className="text-xs text-slate2">Based on {newThisMonth.length} new tenant{newThisMonth.length !== 1 ? 's' : ''}</p>
-                  </div>
-                  <span className="text-sm font-semibold tabular-nums text-ink">{fmt(admissionIncome)}</span>
-                </div>
-              )}
               {otherIncome > 0 && (
                 <div className="flex items-center justify-between px-4 py-3">
                   <div>
@@ -1063,31 +1025,13 @@ function PLTab({ financeIds, includeShared }) {
                   <span className="text-sm font-semibold tabular-nums text-ink">{fmt(otherIncome)}</span>
                 </div>
               )}
-              {depositCollected > 0 && (
-                <div className="flex items-center justify-between px-4 py-3">
-                  <div>
-                    <p className="text-sm text-ink">Deposits Collected</p>
-                    <p className="text-xs text-slate2">based on new tenant records · excluded from profit</p>
-                  </div>
-                  <span className="text-sm font-semibold tabular-nums text-ink">{fmt(depositCollected)}</span>
-                </div>
-              )}
-              {depositForfeited > 0 && (
-                <div className="flex items-center justify-between px-4 py-3">
-                  <div>
-                    <p className="text-sm text-ink">Deposits Forfeited</p>
-                    <p className="text-xs text-slate2">kept from tenants who moved out</p>
-                  </div>
-                  <span className="text-sm font-semibold tabular-nums text-ink">{fmt(depositForfeited)}</span>
-                </div>
-              )}
             </div>
           </Card>
 
           {/* Expenses section */}
           <Card className="overflow-hidden">
             <div className="px-4 py-2.5 border-b border-border flex items-center justify-between">
-              <Label>Expenses</Label>
+              <Label>Operating expenses</Label>
               <span className="text-sm font-bold text-coral tabular-nums">{fmt(totalExpenses)}</span>
             </div>
             {totalExpenses === 0 ? (
