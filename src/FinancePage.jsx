@@ -1090,7 +1090,7 @@ function PLTab({ financeIds, includeShared }) {
 
 // ─── Root ─────────────────────────────────────────────────────────────────────
 
-export default function FinancePage({ properties, selectedPropertyId, propertyName, organizationId, tenants, onViewTenant, onPaymentChange, upiId, openTabRequest, canDelete = true, canManageBills = false }) {
+export default function FinancePage({ properties, selectedPropertyId, propertyName, organizationId, tenants, onViewTenant, onPaymentChange, upiId, openTabRequest, onTabChange, canDelete = true, canManageBills = false }) {
   const [scope, setScope] = useState('all');
   const [entryProperty, setEntryProperty] = useState('');
   const buildings = useMemo(() => (properties ?? []).filter(p => p.organization_id === organizationId && !p.is_demo), [properties, organizationId]);
@@ -1105,6 +1105,7 @@ export default function FinancePage({ properties, selectedPropertyId, propertyNa
 
   function changeTab(nextTab) {
     setTab(nextTab);
+    onTabChange?.(nextTab);
     setAddRequest(null);
     localStorage.setItem('stayops_finance_tab', nextTab);
   }

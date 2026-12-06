@@ -263,13 +263,13 @@ function AppLogo({ onClick, compact = false }) {
   );
 }
 
-function Header({ properties, selectedPropertyId, onPropertyChange, loadingProperties, onSignOut, isAdmin, onOpenAdmin, canAddProperty, onAddProperty, onDeleteProperty, onRenameProperty, onGoHome, isOwner = true }) {
+function Header({ properties, selectedPropertyId, onPropertyChange, loadingProperties, onSignOut, isAdmin, onOpenAdmin, canAddProperty, onAddProperty, onDeleteProperty, onRenameProperty, onGoHome, showProperty = true, isOwner = true }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const handleLogoClick = onGoHome;
 
   const actions = (
     <>
-      <PropertyPill
+      {showProperty && <PropertyPill
         properties={properties}
         selectedId={selectedPropertyId}
         onChange={onPropertyChange}
@@ -279,7 +279,7 @@ function Header({ properties, selectedPropertyId, onPropertyChange, loadingPrope
         onDeleteProperty={onDeleteProperty}
         onRenameProperty={onRenameProperty}
         isOwner={isOwner}
-      />
+      />}
       {isAdmin && (
         <button
           type="button"
@@ -301,6 +301,7 @@ function Header({ properties, selectedPropertyId, onPropertyChange, loadingPrope
           <div className="lg:hidden"><AppLogo onClick={handleLogoClick} compact={properties.length > 0} /></div>
           <div className="hidden sm:flex items-center gap-2 lg:ml-auto">{actions}</div>
           <div className="min-w-0 max-w-64 flex-1 sm:hidden">
+            {showProperty && (
             <PropertyPill
               properties={properties}
               selectedId={selectedPropertyId}
@@ -308,7 +309,7 @@ function Header({ properties, selectedPropertyId, onPropertyChange, loadingPrope
               loading={loadingProperties}
               fullWidth
               compact
-            />
+            />)}
           </div>
           <button
             type="button"
@@ -2284,6 +2285,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   const [mountedPages, setMountedPages] = useState(() => new Set([page]));
   const [enteringPage, setEnteringPage] = useState(page);
   const [roomsVersion, setRoomsVersion] = useState(0);
+  const [financeTab, setFinanceTab] = useState(() => localStorage.getItem("stayops_finance_tab") ?? "rent");
   const [financeOpenRequest, setFinanceOpenRequest] = useState(null);
   const financeSettings = useRef(null);
   const [hasRooms, setHasRooms] = useState(false);
@@ -2791,6 +2793,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         />
       )}
       <Header
+        showProperty={page !== "dashboard" && (page !== "finance" || (financeOpenRequest?.tab ?? financeTab) === "rent") || (page === "dashboard" && properties.filter(p => !p.is_demo && p.organization_id === activeProperty?.organization_id).length < 2)}
         properties={properties}
         selectedPropertyId={selectedPropertyId}
         onPropertyChange={changeProperty}
@@ -2918,6 +2921,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                       onPaymentChange={handlePaymentChange}
                       upiId={upiId}
                       openTabRequest={financeOpenRequest}
+                      onTabChange={tab => { setFinanceTab(tab); setFinanceOpenRequest(null); }}
                       canManageBills={role === "owner" || role === "manager"}
                       canDelete={canDelete}
                     />
