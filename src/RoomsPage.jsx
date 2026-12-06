@@ -10,7 +10,7 @@ import { logActivity } from './services/activityService';
 import { calculateMoveInFinancials } from './utils/financialEngine';
 import {
   fmt, Label, Card, SectionHeader, Btn, IconBtn,
-  StatusBadge, PaymentToggleBtn, WhatsAppLink, PaymentLinkBtn,
+  StatusBadge, WhatsAppLink, PaymentLinkBtn,
   PageLoader, StatStrip, ConfirmInline, EmptyState, CollectModal, VacateModal,
 } from './components/ui';
 
@@ -347,29 +347,27 @@ function BedRow({ bed, roomNumber, roomId, rooms, propertyId, upiId, onMarkPaid,
           )}
         </div>
 
-        <span className={`rounded-full px-2 py-1 text-xs font-medium ${isPaid ? 'bg-green/10 text-green-hover' : 'bg-amber/10 text-ink'}`}>{isPaid ? 'Paid' : 'Unpaid'}</span>
-        {(() => {
-          const fin = roomRentFinancials(occ, tenant.bookingAdvance);
-          return (
-            <PaymentToggleBtn
-              isPaid={isPaid}
-              onMarkPaid={() => onMarkPaid({
-                tenantId: tenant.id,
-                name: tenant.name,
-                roomNumber,
-                bedNumber: bed.bed_number,
-                monthlyRent: fin.breakdown.rent,
-                bookingAdvance: fin.bookingAdvance,
-                moveInCollection: fin.totalCharges,
-                admissionFee: fin.breakdown.admissionFee,
-                depositAmount: fin.breakdown.depositAmount,
-                paymentStatus: occ.payment_status,
-                balance: fin.balance,
-              })}
-              onMarkUnpaid={() => onMarkUnpaid(tenant.id)}
-            />
-          );
-        })()}
+        {isPaid ? (
+          <div className="flex shrink-0 flex-col items-end">
+            <span className="text-xs font-semibold text-green-hover">Paid</span>
+            <button type="button" className="min-h-8 text-xs text-slate2 underline"
+              onClick={() => onMarkUnpaid(tenant.id)}>Undo</button>
+          </div>
+        ) : (
+          <Btn variant="primary" size="sm" className="min-h-10 shrink-0 whitespace-nowrap" onClick={() => {
+            const fin = roomRentFinancials(occ, tenant.bookingAdvance);
+            onMarkPaid({
+              tenantId: tenant.id,
+              name: tenant.name,
+              roomNumber,
+              bedNumber: bed.bed_number,
+              monthlyRent: fin.breakdown.rent,
+              bookingAdvance: fin.bookingAdvance,
+              moveInCollection: fin.totalCharges,
+              balance: fin.balance,
+            });
+          }}>Record payment</Btn>
+        )}
       </div>
 
       {/* Bottom row: secondary actions aligned under name */}
@@ -723,40 +721,6 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
           />
         ))}
       </div>
-
-      {unpaid > 0 && (
-        <div className="border-t border-border px-4 py-3">
-          <p className="text-xs text-slate2 mb-2">
-            {unpaid} tenant{unpaid > 1 ? 's' : ''} unpaid in this room
-          </p>
-          <div className="flex flex-col gap-1.5">
-            {room.beds
-              .filter(b => b.occupancy?.payment_status === 'Unpaid' && b.tenant)
-              .map(b => {
-                const phone = String(b.tenant.phone).replace(/\D/g, '');
-                const fin = roomRentFinancials(b.occupancy, b.tenant.bookingAdvance);
-                const dueAmt = fin.balance > 0 ? fin.balance : fin.breakdown.rent;
-                const msg = `Hi ${b.tenant.name}, rent reminder for Room ${room.room_number} Bed ${b.bed_number}. ${fin.bookingAdvance > 0 ? `Remaining balance of ${fmt(dueAmt)} (after ${fmt(fin.bookingAdvance)} booking advance)` : `Monthly rent ${fmt(b.occupancy.monthly_rent)}`} is unpaid. Please pay at your earliest.`;
-                const href = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
-                return (
-                  <a
-                    key={b.id}
-                    href={href}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center gap-2 border border-border bg-white rounded-lg px-3 py-2.5 text-sm font-medium text-ink hover:bg-mist transition-colors"
-                  >
-                    <svg className="h-4 w-4 text-slate2 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                    <span>{b.tenant.name.split(' ')[0]}</span>
-                    <span className="text-slate2">·</span>
-                    <span className="text-xs text-slate2">Bed {b.bed_number}</span>
-                    <span className="ml-auto text-xs font-semibold text-coral tabular-nums">{fmt(dueAmt)}</span>
-                  </a>
-                );
-              })}
-          </div>
-        </div>
-      )}
 
       {collectingBed && (
           <CollectModal
