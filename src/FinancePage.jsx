@@ -277,6 +277,7 @@ function RentTab({ rentProperties, onViewTenant, onPaymentChange, checkRequest }
     }
   }
   grouped[STATUS.OVERDUE]?.sort((a, b) => recordDaysOverdue(b, ym) - recordDaysOverdue(a, ym));
+  grouped[STATUS.DUE_SOON]?.sort((a, b) => recordDaysUntilDue(a) - recordDaysUntilDue(b));
   const hasMatches = sections.some(status => grouped[status].length > 0);
 
   async function syncCurrentTenant(record, status) {
