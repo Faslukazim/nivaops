@@ -1328,6 +1328,80 @@ function MovedOutThisMonth({ tenants }) {
   );
 }
 
+function HomeScope({ properties, selectedPropertyId, active, onPropertyChange, onRooms, onFinance, children }) {
+  const [combined, setCombined] = useState(true);
+  const [result, setResult] = useState(null);
+  const [retry, setRetry] = useState(0);
+  const selected = properties.find(property => property.id === selectedPropertyId);
+  const buildings = properties.filter(property => !property.is_demo && property.organization_id === selected?.organization_id);
+  const ids = buildings.map(property => property.id).join(',');
+  const showCombined = combined && buildings.length > 1 && !selected?.is_demo;
+
+  useEffect(() => {
+    if (!active || !showCombined) return;
+    let current = true;
+    setResult(null);
+    Promise.all(ids.split(',').map(async id => {
+      const rooms = await fetchRoomsWithBeds(id);
+      const beds = rooms.flatMap(room => room.beds ?? []);
+      return { id, rooms: rooms.length, beds: beds.length,
+        occupied: beds.filter(bed => bed.status === 'occupied').length,
+        vacant: beds.filter(bed => bed.status === 'available').length,
+        reserved: beds.filter(bed => bed.status === 'reserved').length };
+    })).then(rows => { if (current) setResult({ ids, rows }); })
+      .catch(() => { if (current) setResult({ ids, error: true }); });
+    return () => { current = false; };
+  }, [active, showCombined, ids, retry]);
+
+  if (buildings.length < 2 || selected?.is_demo) return children;
+  const snapshot = result?.ids === ids ? result : null;
+  const totals = snapshot?.rows?.reduce((sum, row) => ({
+    rooms: sum.rooms + row.rooms, beds: sum.beds + row.beds,
+    occupied: sum.occupied + row.occupied, vacant: sum.vacant + row.vacant,
+    reserved: sum.reserved + row.reserved,
+  }), { rooms: 0, beds: 0, occupied: 0, vacant: 0, reserved: 0 });
+
+  return <div className="flex flex-col gap-4">
+    <label className="flex flex-col gap-1 text-sm font-semibold text-slate2">
+      Home scope
+      <select className="min-h-11 rounded-xl border border-border bg-white px-3 text-ink"
+        value={showCombined ? 'all' : selectedPropertyId}
+        onChange={event => {
+          setCombined(event.target.value === 'all');
+          if (event.target.value !== 'all') onPropertyChange(event.target.value);
+        }}>
+        <option value="all">All StayB · Both properties</option>
+        {buildings.map(property => <option key={property.id} value={property.id}>{property.name}</option>)}
+      </select>
+    </label>
+    {!showCombined ? children : <>
+      <Card className="p-4 sm:p-5">
+        <h1 className="text-xl font-semibold text-ink">All StayB</h1>
+        {totals ? <StatStrip stats={[
+          { label: 'Rooms', value: totals.rooms },
+          { label: 'Occupancy', value: totals.beds ? `${Math.round(totals.occupied / totals.beds * 100)}%` : '—', sub: `${totals.occupied} of ${totals.beds} beds` },
+          { label: 'Vacant beds', value: totals.vacant },
+          { label: 'Reserved beds', value: totals.reserved },
+        ]} /> : snapshot?.error ? <div role="alert" className="mt-3 text-sm text-coral">
+          Could not load both properties. <button type="button" className="underline" onClick={() => setRetry(value => value + 1)}>Retry</button>
+        </div> : <p role="status" className="mt-3 text-sm text-slate2">Loading both properties…</p>}
+      </Card>
+      <Card className="divide-y divide-border">
+        {buildings.map(property => {
+          const row = snapshot?.rows?.find(item => item.id === property.id);
+          return <button type="button" key={property.id} className="flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left hover:bg-mist"
+            onClick={() => onRooms(property.id)}>
+            <span className="flex-1 font-semibold text-ink">{property.name}</span>
+            {row && <span className="text-xs text-slate2">{row.occupied} occupied · {row.vacant} vacant</span>}
+            <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+          </button>;
+        })}
+      </Card>
+      <Btn variant="secondary" onClick={onFinance}>View Finance</Btn>
+    </>}
+  </div>;
+}
+
 function DashboardPage({ tenants, totalBeds, hasRooms, selectedPropertyId, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onOpenFinanceTab, onAddTenant, onConvertBooking }) {
   const [showDetails, setShowDetails] = useState(false);
   const roomSummary = [
@@ -2765,7 +2839,12 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                 </div>
               )}
               <div className={page !== 'dashboard' ? 'hidden' : enteringPage === 'dashboard' ? 'page-enter' : undefined}>
-                {mountedPages.has('dashboard') && <DashboardPage
+                {mountedPages.has('dashboard') && <HomeScope
+                  properties={properties} selectedPropertyId={selectedPropertyId} active={page === 'dashboard'}
+                  onPropertyChange={changeProperty}
+                  onRooms={id => { changeProperty(id); navigateTo('rooms'); }}
+                  onFinance={() => openFinanceTab('pl')}
+                ><DashboardPage
                   tenants={tenants}
                   totalBeds={totalBeds}
                   hasRooms={hasRooms}
@@ -2781,7 +2860,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                     setRoomPrefill({ propertyId: selectedPropertyId });
                     navigateTo('tenants');
                   }}
-                />}
+                /></HomeScope>}
               </div>
               <div className={page !== 'rooms' ? 'hidden' : enteringPage === 'rooms' ? 'page-enter' : undefined}>
                 {mountedPages.has('rooms') && (
