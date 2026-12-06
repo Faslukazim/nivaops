@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useToast } from './lib/toast.jsx';
-import { ArrowLeft, ArrowRightLeft, BedDouble, Bookmark, Check, ChevronDown, Loader2, Pencil, Plus, Trash2, UserPlus, X } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, BedDouble, Bookmark, Check, ChevronDown, ChevronRight, Loader2, Search, Pencil, Plus, Trash2, UserPlus, X } from 'lucide-react';
 import { fetchRoomsWithOccupants, createRoom, deleteRoom, deleteBed, updateRoomNumber } from './services/propertyService';
 import { vacateTenant, giveVacateNotice, moveTenant, updateTenant } from './services/tenantService';
 import { createBooking, cancelBooking, convertBooking } from './services/bookingService';
@@ -29,15 +29,6 @@ function roomRentFinancials(occupancy, bookingAdvance) {
   });
 }
 
-function OccBar({ occupied, capacity }) {
-  const pct = capacity ? Math.round((occupied / capacity) * 100) : 0;
-  return (
-    <div className="mt-2.5 h-1.5 w-full rounded-full bg-black/[0.06] overflow-hidden">
-      <div className="h-full rounded-full bg-green transition-all" style={{ width: `${pct}%` }} />
-    </div>
-  );
-}
-
 function formatJoinDate(dateStr) {
   if (!dateStr) return '';
   try {
@@ -59,87 +50,35 @@ function formatJoinDate(dateStr) {
 function RoomCard({ room, isSelected, onClick }) {
   const occupied = room.beds.filter(b => b.tenant).length;
   const reserved = room.beds.filter(b => !b.tenant && b.booking).length;
-  const capacity = room.beds.length;
-  const vacant = capacity - occupied - reserved;
+  const vacant = room.beds.length - occupied - reserved;
   const unpaid = room.beds.filter(b => b.occupancy?.payment_status === 'Unpaid').length;
   const isEmpty = occupied === 0 && reserved === 0;
-  const isFull = (occupied + reserved) === capacity;
-
-  const badgeStatus = unpaid > 0
-    ? 'unpaid'
-    : reserved > 0
-    ? 'warning'
-    : isFull
-    ? 'paid'
-    : isEmpty
-    ? 'empty'
-    : null;
-  const badgeLabel = unpaid > 0
-    ? `${unpaid} unpaid`
-    : reserved > 0
-    ? `${reserved} booked`
-    : isFull
-    ? 'All paid'
-    : isEmpty
-    ? 'Empty'
-    : null;
-
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`w-full text-left rounded-2xl border p-4 transition-all active:scale-[0.98] ${
-        isSelected
-          ? 'border-green bg-green/5 shadow-[0_4px_16px_rgba(22,163,74,0.12)]'
-          : 'border-black/[0.06] bg-white hover:border-black/[0.15] shadow-[0_1px_3px_rgba(15,23,42,0.04)]'
+      aria-pressed={isSelected}
+      className={`w-full rounded-xl border px-3.5 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green ${
+        isSelected ? 'border-green/40 bg-green/5' : 'border-transparent bg-white hover:border-border hover:bg-mist'
       }`}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="text-base font-semibold text-charcoal">Room {room.room_number}</p>
-          {isSelected && (
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-green">Selected</span>
-          )}
-        </div>
-        {badgeStatus && <StatusBadge status={badgeStatus} label={badgeLabel} />}
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-semibold text-ink">Room {room.room_number}</span>
+        <span className="flex items-center gap-2">
+          {unpaid > 0 ? <StatusBadge status="unpaid" label={`${unpaid} unpaid`} />
+            : reserved > 0 ? <StatusBadge status="warning" label={`${reserved} booked`} />
+            : isEmpty ? <StatusBadge status="empty" label="Empty" /> : null}
+          <ChevronRight className={`h-4 w-4 ${isSelected ? 'text-green' : 'text-slate2'}`} aria-hidden="true" />
+        </span>
       </div>
-
-      <p className="mt-1 text-slate text-sm">
-        {occupied} Occupied · {vacant} Vacant{reserved > 0 ? ` · ${reserved} Reserved` : ''}
-      </p>
-
-      <OccBar occupied={occupied} capacity={capacity} />
-
-      <div className="mt-3 flex gap-2">
-        {room.beds.map(b => {
-          const isOcc = !!b.tenant;
-          const isRes = !b.tenant && !!b.booking;
-          return (
-            <div
-              key={b.id}
-              title={`Bed ${b.bed_number}: ${isOcc ? b.tenant.name : isRes ? `Booked (${b.booking.name})` : 'Available'}`}
-              className={`h-4 w-4 rounded-sm transition-colors ${
-                isOcc
-                  ? 'bg-green'
-                  : isRes
-                  ? 'bg-amber ring-1 ring-amber/50'
-                  : isSelected
-                  ? 'bg-green/25 border border-green/40'
-                  : 'bg-border'
-              }`}
-            />
-          );
-        })}
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-slate2">
+        <span>{occupied} occupied · {vacant} vacant{reserved > 0 ? ` · ${reserved} reserved` : ''}</span>
+        <span className="flex flex-wrap gap-1" aria-hidden="true">
+          {room.beds.map(bed => (
+            <span key={bed.id} className={`h-2 w-2 rounded-full ${bed.tenant ? 'bg-green' : bed.booking ? 'bg-amber' : 'bg-border'}`} />
+          ))}
+        </span>
       </div>
-
-      {(occupied > 0 || reserved > 0) && (
-        <p className="mt-2 text-xs text-slate2 truncate">
-          {[
-            ...room.beds.filter(b => b.tenant).map(b => b.tenant.name.split(' ')[0]),
-            ...room.beds.filter(b => !b.tenant && b.booking).map(b => `${b.booking.name.split(' ')[0]} (Booked)`)
-          ].join(' · ')}
-        </p>
-      )}
     </button>
   );
 }
@@ -408,6 +347,7 @@ function BedRow({ bed, roomNumber, roomId, rooms, propertyId, upiId, onMarkPaid,
           )}
         </div>
 
+        <span className={`rounded-full px-2 py-1 text-xs font-medium ${isPaid ? 'bg-green/10 text-green-hover' : 'bg-amber/10 text-ink'}`}>{isPaid ? 'Paid' : 'Unpaid'}</span>
         {(() => {
           const fin = roomRentFinancials(occ, tenant.bookingAdvance);
           return (
@@ -549,6 +489,7 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
   const [roomNumberDraft, setRoomNumberDraft] = useState(room.room_number);
   const [savingRoomNumber, setSavingRoomNumber] = useState(false);
   const [markingAllPaid, setMarkingAllPaid] = useState(false);
+  const [confirmMarkAll, setConfirmMarkAll] = useState(false);
 
   async function handleMarkAllPaid() {
     const unpaidBeds = room.beds.filter(b => b.occupancy?.payment_status === 'Unpaid' && b.tenant);
@@ -677,7 +618,7 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-start justify-between gap-3 p-4 border-b border-border">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border bg-mist/50 p-4 sm:p-5">
         <div>
           <div className="flex items-center gap-2">
             <IconBtn variant="ghost" onClick={onClose} className="sm:hidden">
@@ -700,21 +641,21 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
             ) : (
               <div className="flex items-center gap-1 group">
                 <h2 className="font-semibold text-ink text-lg">Room {room.room_number}</h2>
-                <IconBtn variant="ghost" onClick={() => { setRoomNumberDraft(room.room_number); setEditingRoomNumber(true); }} className="opacity-0 group-hover:opacity-100 transition-opacity" title="Rename room">
+                <IconBtn variant="ghost" onClick={() => { setRoomNumberDraft(room.room_number); setEditingRoomNumber(true); }} title="Rename room">
                   <Pencil className="h-3.5 w-3.5 text-slate2" />
                 </IconBtn>
               </div>
             )}
           </div>
-          <p className="mt-0.5 text-sm text-slate2 tabular-nums">
-            {occupied} occupied · {vacant} vacant{reserved > 0 ? ` · ${reserved} reserved` : ''}{capacity > 0 ? ` · ${Math.round((occupied / capacity) * 100)}% full` : ''}
-            {revenue > 0 && ` · ${fmt(revenue)}/mo`}
-            {unpaid > 0 && <> · <span className="text-coral">{fmt(pendingAmt)} pending</span></>}
-          </p>
+          <p className="mt-1 text-sm text-slate2">{occupied} occupied · {vacant} vacant{reserved > 0 ? ` · ${reserved} reserved` : ''}</p>
+          <div className="mt-3 flex flex-wrap gap-2 text-xs font-medium tabular-nums">
+            {revenue > 0 && <span className="rounded-md border border-border bg-white px-2 py-1">{fmt(revenue)} / month</span>}
+            {unpaid > 0 && <span className="rounded-md bg-coral/10 px-2 py-1 text-coral">{fmt(pendingAmt)} unpaid</span>}
+          </div>
         </div>
         <div className="flex items-center gap-2">
           {unpaid > 0 && (
-            <Btn variant="filled-success" size="sm" onClick={handleMarkAllPaid} disabled={markingAllPaid}>
+            <Btn variant="secondary" size="sm" onClick={() => setConfirmMarkAll(true)} disabled={markingAllPaid}>
               {markingAllPaid ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
               Mark all paid
             </Btn>
@@ -722,7 +663,7 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
           {hasAvailable && (
             <Btn variant="primary" size="sm" onClick={() => onAssign(room)}>
               <Plus className="h-4 w-4" />
-              Assign
+              Assign bed
             </Btn>
           )}
           {occupied === 0 && (
@@ -752,7 +693,14 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto divide-y divide-border pb-20 sm:pb-0">
+      {confirmMarkAll && unpaid > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-amber/5 p-4">
+          <p className="flex-1 text-sm text-ink">Record {fmt(pendingAmt)} for {unpaid} unpaid {unpaid === 1 ? 'bed' : 'beds'} in this room?</p>
+          <Btn variant="secondary" size="sm" onClick={() => setConfirmMarkAll(false)}>Cancel</Btn>
+          <Btn size="sm" variant="primary" onClick={() => { setConfirmMarkAll(false); void handleMarkAllPaid(); }}>Record payments</Btn>
+        </div>
+      )}
+      <div className="divide-y divide-border">
         {room.beds.map(bed => (
           <BedRow
             key={bed.id}
@@ -895,6 +843,12 @@ export default function RoomsPage({ selectedPropertyId, organizationId, upiId, o
   const [selectedRoom, setSelectedRoom] = useState(null);
   const [error, setError] = useState('');
   const [addingRoom, setAddingRoom] = useState(false);
+  const [roomQuery, setRoomQuery] = useState('');
+  const search = roomQuery.trim().toLowerCase();
+  const visibleRooms = rooms.filter(room =>
+    `room ${room.room_number}`.toLowerCase().includes(search)
+    || room.beds.some(bed => bed.tenant?.name?.toLowerCase().includes(search))
+  );
 
   async function load() {
     if (!selectedPropertyId) return;
@@ -984,19 +938,20 @@ export default function RoomsPage({ selectedPropertyId, organizationId, upiId, o
   }
 
   const summaryStrip = (
-    <div className="mb-4 flex items-start gap-3">
-      <div className="flex-1">
+    <div className="mb-5 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Rooms</h1>
+        <Btn variant="primary" onClick={() => setAddingRoom(true)}>
+          <Plus className="h-4 w-4" /> Add room
+        </Btn>
+      </div>
       <StatStrip stats={[
         { label: 'Total rooms',     value: rooms.length,                          color: 'text-ink' },
         { label: 'Occupancy',       value: `${Math.round((stats.occupied / (stats.totalBeds || 1)) * 100)}%` },
         { label: 'Vacant beds',     value: stats.totalBeds - stats.occupied - stats.reserved,      color: (stats.totalBeds - stats.occupied - stats.reserved) > 0 ? 'text-amber' : 'text-success' },
         { label: 'Reserved / Booked', value: stats.reserved,                     color: stats.reserved > 0 ? 'text-amber' : 'text-slate2' },
       ]} />
-      </div>
-      <Btn variant="ghost" className="shrink-0 mt-0.5" onClick={() => setAddingRoom(true)}>
-        <Plus className="h-4 w-4" />
-        Add Room
-      </Btn>
+
     </div>
   );
 
@@ -1081,6 +1036,7 @@ export default function RoomsPage({ selectedPropertyId, organizationId, upiId, o
         </button>
         <Card className="flex-1 rounded-xl overflow-hidden">
           <RoomDetail
+            key={selectedRoom.id}
             room={selectedRoom}
             rooms={rooms}
             selectedPropertyId={selectedPropertyId}
@@ -1105,8 +1061,16 @@ export default function RoomsPage({ selectedPropertyId, organizationId, upiId, o
       {summaryStrip}
       {bookedBedsSection}
 
-      <div className="hidden sm:grid sm:grid-cols-[300px_1fr] lg:grid-cols-[340px_1fr] gap-4">
-        <div className="flex flex-col gap-2 max-h-[calc(100vh-220px)] overflow-y-auto pr-1">
+      {rooms.length > 0 && (
+        <label className="mb-3 flex max-w-sm items-center gap-2 rounded-xl border border-border bg-white px-3 focus-within:border-green">
+          <Search className="h-4 w-4 text-slate2" aria-hidden="true" />
+          <input type="search" aria-label="Find a room or tenant" placeholder="Find a room or tenant"
+            value={roomQuery} onChange={event => setRoomQuery(event.target.value)}
+            className="min-h-11 w-full bg-transparent text-sm outline-none" />
+        </label>
+      )}
+      <div className="hidden sm:grid sm:grid-cols-[minmax(190px,1fr)_minmax(0,2.2fr)] items-start gap-4">
+        <div className="flex max-h-[65vh] min-w-0 flex-col gap-1 overflow-y-auto rounded-2xl border border-border bg-white p-1.5">
           {rooms.length === 0 ? (
             <Card>
               <div className="flex flex-col items-center gap-3 py-8 px-4 text-center">
@@ -1120,7 +1084,7 @@ export default function RoomsPage({ selectedPropertyId, organizationId, upiId, o
                 </button>
               </div>
             </Card>
-          ) : rooms.map(room => (
+          ) : visibleRooms.length === 0 ? <p className="p-3 text-sm text-slate2">No matching rooms</p> : visibleRooms.map(room => (
             <RoomCard
               key={room.id}
               room={room}
@@ -1130,9 +1094,10 @@ export default function RoomsPage({ selectedPropertyId, organizationId, upiId, o
           ))}
         </div>
 
-        <Card className="overflow-hidden max-h-[calc(100vh-220px)] flex flex-col">
+        <Card className="min-w-0 overflow-hidden flex flex-col">
           {selectedRoom ? (
             <RoomDetail
+              key={selectedRoom.id}
               room={selectedRoom}
               rooms={rooms}
               selectedPropertyId={selectedPropertyId}
@@ -1171,7 +1136,7 @@ export default function RoomsPage({ selectedPropertyId, organizationId, upiId, o
               </button>
             </div>
           </Card>
-        ) : rooms.map(room => (
+        ) : visibleRooms.length === 0 ? <p className="p-3 text-sm text-slate2">No matching rooms</p> : visibleRooms.map(room => (
           <RoomCard
             key={room.id}
             room={room}
