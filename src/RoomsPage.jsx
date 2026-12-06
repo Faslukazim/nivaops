@@ -16,6 +16,19 @@ import {
 
 // ─── Occupancy bar ────────────────────────────────────────────────────────────
 
+
+function roomRentFinancials(occupancy, bookingAdvance) {
+  const month = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
+  const isMoveInMonth = occupancy.start_date?.startsWith(month);
+  return calculateMoveInFinancials({
+    monthlyRent: occupancy.monthly_rent,
+    admissionFee: isMoveInMonth ? occupancy.admission_fee : 0,
+    depositAmount: isMoveInMonth && !occupancy.deposit_pre_accounted ? occupancy.deposit_amount : 0,
+    bookingAdvance: isMoveInMonth ? bookingAdvance : 0,
+    paymentStatus: occupancy.payment_status,
+  });
+}
+
 function OccBar({ occupied, capacity }) {
   const pct = capacity ? Math.round((occupied / capacity) * 100) : 0;
   return (
@@ -396,13 +409,7 @@ function BedRow({ bed, roomNumber, roomId, rooms, propertyId, upiId, onMarkPaid,
         </div>
 
         {(() => {
-          const fin = calculateMoveInFinancials({
-            monthlyRent: occ.monthly_rent,
-            admissionFee: occ.admission_fee,
-            depositAmount: occ.deposit_amount,
-            bookingAdvance: tenant.bookingAdvance,
-            paymentStatus: occ.payment_status,
-          });
+          const fin = roomRentFinancials(occ, tenant.bookingAdvance);
           return (
             <PaymentToggleBtn
               isPaid={isPaid}
@@ -428,13 +435,7 @@ function BedRow({ bed, roomNumber, roomId, rooms, propertyId, upiId, onMarkPaid,
       {/* Bottom row: secondary actions aligned under name */}
       <div className="flex flex-wrap items-center gap-1 mt-1.5 pl-11">
         {(() => {
-          const fin = calculateMoveInFinancials({
-            monthlyRent: occ.monthly_rent,
-            admissionFee: occ.admission_fee,
-            depositAmount: occ.deposit_amount,
-            bookingAdvance: tenant.bookingAdvance,
-            paymentStatus: occ.payment_status,
-          });
+          const fin = roomRentFinancials(occ, tenant.bookingAdvance);
           const rentDue = fin.balance > 0 ? fin.balance : fin.breakdown.rent;
           return (
             <>
@@ -446,7 +447,7 @@ function BedRow({ bed, roomNumber, roomId, rooms, propertyId, upiId, onMarkPaid,
                 rent={rentDue}
                 label="Remind"
                 upiId={upiId}
-                advance={tenant.bookingAdvance}
+                advance={fin.bookingAdvance}
               />
               <PaymentLinkBtn propertyId={propertyId} tenantId={tenant.id} phone={tenant.phone} name={tenant.name} amount={rentDue} label="Pay Link" />
             </>
@@ -538,13 +539,7 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
   const pendingAmt = room.beds
     .filter(b => b.occupancy?.payment_status === 'Unpaid')
     .reduce((s, b) => {
-      const fin = calculateMoveInFinancials({
-        monthlyRent: b.occupancy?.monthly_rent,
-        admissionFee: b.occupancy?.admission_fee,
-        depositAmount: b.occupancy?.deposit_amount,
-        bookingAdvance: b.tenant?.bookingAdvance,
-        paymentStatus: b.occupancy?.payment_status,
-      });
+      const fin = roomRentFinancials(b.occupancy, b.tenant?.bookingAdvance);
       return s + (fin.balance > 0 ? fin.balance : fin.breakdown.rent);
     }, 0);
   const [collectingBed, setCollectingBed] = useState(null);
@@ -563,13 +558,7 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
     const today = new Date().toISOString().slice(0, 10);
     try {
       await Promise.all(unpaidBeds.map(async bed => {
-        const fin = calculateMoveInFinancials({
-          monthlyRent: bed.occupancy?.monthly_rent,
-          admissionFee: bed.occupancy?.admission_fee,
-          depositAmount: bed.occupancy?.deposit_amount,
-          bookingAdvance: bed.tenant?.bookingAdvance,
-          paymentStatus: bed.occupancy?.payment_status,
-        });
+        const fin = roomRentFinancials(bed.occupancy, bed.tenant?.bookingAdvance);
         const amountToCollect = fin.balance > 0 ? fin.balance : fin.breakdown.rent;
         await updateTenant(bed.tenant.id, { paymentStatus: 'Paid', paymentDate: today });
         await markTenantRecordPaid(bed.tenant.id, currentYM, amountToCollect, null).catch(() => {});
@@ -797,13 +786,7 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
               .filter(b => b.occupancy?.payment_status === 'Unpaid' && b.tenant)
               .map(b => {
                 const phone = String(b.tenant.phone).replace(/\D/g, '');
-                const fin = calculateMoveInFinancials({
-                  monthlyRent: b.occupancy.monthly_rent,
-                  admissionFee: b.occupancy.admission_fee,
-                  depositAmount: b.occupancy.deposit_amount,
-                  bookingAdvance: b.tenant.bookingAdvance,
-                  paymentStatus: b.occupancy.payment_status,
-                });
+                const fin = roomRentFinancials(b.occupancy, b.tenant.bookingAdvance);
                 const dueAmt = fin.balance > 0 ? fin.balance : fin.breakdown.rent;
                 const msg = `Hi ${b.tenant.name}, rent reminder for Room ${room.room_number} Bed ${b.bed_number}. ${fin.bookingAdvance > 0 ? `Remaining balance of ${fmt(dueAmt)} (after ${fmt(fin.bookingAdvance)} booking advance)` : `Monthly rent ${fmt(b.occupancy.monthly_rent)}`} is unpaid. Please pay at your earliest.`;
                 const href = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
@@ -827,29 +810,18 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
         </div>
       )}
 
-      {collectingBed && (() => {
-        const fin = calculateMoveInFinancials({
-          monthlyRent: collectingBed.monthlyRent,
-          admissionFee: collectingBed.admissionFee,
-          depositAmount: collectingBed.depositAmount,
-          bookingAdvance: collectingBed.bookingAdvance,
-          paymentStatus: collectingBed.paymentStatus,
-        });
-        return (
+      {collectingBed && (
           <CollectModal
             record={{
-              amount: fin.balance > 0 ? fin.balance : fin.breakdown.rent,
-              name: collectingBed.name,
-              roomNumber: collectingBed.roomNumber,
-              bedNumber: collectingBed.bedNumber,
-              bookingAdvance: collectingBed.paymentStatus !== 'Paid' ? fin.bookingAdvance : 0,
-              totalCharges: fin.totalCharges,
+              ...collectingBed,
+              amount: collectingBed.balance > 0 ? collectingBed.balance : collectingBed.monthlyRent,
+              totalCharges: collectingBed.moveInCollection,
             }}
             onConfirm={handleConfirmPaid}
             onCancel={() => setCollectingBed(null)}
           />
         );
-      })()}
+      )}
     </div>
   );
 }

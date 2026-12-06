@@ -166,6 +166,7 @@ export async function fetchRoomsWithOccupants(propertyId) {
           status,
           notice_end_date,
           deposit_amount,
+          deposit_pre_accounted,
           deposit_status,
           tenant:tenants (
             id,
