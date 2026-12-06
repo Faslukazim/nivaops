@@ -1,0 +1,156 @@
+import { useEffect, useRef, useState } from 'react';
+import { Card, fmt } from './components/ui';
+import { supabase } from './lib/supabase';
+import { EXPENSE_CATEGORIES } from './services/financeService';
+import { billsForMonth, kolkataToday, unpaidTotal } from './utils/upcomingBills';
+
+const field = 'min-h-11 w-full rounded-xl border border-border bg-white px-3 text-sm';
+const button = 'min-h-11 rounded-xl px-3 text-sm font-semibold disabled:opacity-50';
+const primary = button + ' bg-ink text-white';
+const secondary = button + ' border border-border';
+const categories = EXPENSE_CATEGORIES.filter(c => c.id !== 'deposit_refund');
+
+function FormField({ label, children }) {
+  return <label className="grid gap-1 text-xs font-semibold text-slate2">{label}{children}</label>;
+}
+
+export default function UpcomingPayments({ organizationId, buildings, propertyFilter, canManage }) {
+  const today = kolkataToday();
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const [data, setData] = useState(null);
+  const [refresh, reload] = useState(0);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState(null);
+  const request = useRef(null);
+  const inFlight = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!supabase || !organizationId) return;
+    const [y, m] = month.split('-').map(Number);
+    const end = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+    supabase.from('upcoming_bills')
+      .select('*,upcoming_bill_payments(due_on,paid_on,amount)')
+      .eq('organization_id', organizationId)
+      .lt('first_due', end)
+      .or(`end_before.is.null,end_before.gt.${month}-01`)
+      .gte('upcoming_bill_payments.due_on', month + '-01')
+      .lt('upcoming_bill_payments.due_on', end)
+      .then(({ data: result, error: failed }) => {
+        if (!active) return;
+        if (failed) setError('Could not load payments. Try again.');
+        else setData({ month, organizationId, bills: result });
+      });
+    return () => { active = false; };
+  }, [organizationId, month, refresh]);
+
+  function navigate(delta) {
+    const [year, m] = month.split('-').map(Number);
+    changeForm(null);
+    setMonth(new Date(Date.UTC(year, m - 1 + delta, 1)).toISOString().slice(0, 7));
+  }
+
+  function changeForm(next) {
+    setError('');
+    setForm(next);
+    request.current = next?.type === 'new' ? crypto.randomUUID() : null;
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    if (inFlight.current) return;
+    const values = new FormData(event.currentTarget);
+    setBusy(true);
+    inFlight.current = true;
+    setError('');
+    try {
+      const [name, args] = form.type === 'new' ? ['create_upcoming_bill', {
+        p_id: request.current, p_org: organizationId, p_property: values.get('property') || null,
+        p_shared: !values.get('property'), p_label: values.get('label'), p_category: values.get('category'),
+        p_amount: Number(values.get('amount')), p_first_due: values.get('date'), p_monthly: values.get('repeat') === 'monthly',
+      }] : form.type === 'pay' ? ['record_upcoming_bill_payment', {
+        p_bill: form.bill.id, p_due: form.bill.due, p_paid: values.get('date'), p_amount: Number(values.get('amount')),
+      }] : ['end_upcoming_bill', { p_bill: form.bill.id, p_before: values.get('date') }];
+      const { error: failed } = await supabase.rpc(name, args);
+      if (failed) throw failed;
+      if (form.type === 'new') setMonth(String(values.get('date')).slice(0, 7));
+      setData(null);
+      changeForm(null);
+      reload(n => n + 1);
+    } catch (failed) {
+      setError(failed.message || 'Could not save. Try again.');
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  if (!supabase || !organizationId) return <Card className="p-4 text-sm">Connect your workspace to track upcoming payments.</Card>;
+  const ready = data?.month === month && data?.organizationId === organizationId;
+  const items = ready ? billsForMonth(data.bills, month, propertyFilter) : [];
+  const fiscalLabel = new Date(month + '-02T00:00:00Z').toLocaleDateString('en-IN', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+  return <div className="grid gap-3">
+    <Card className="grid gap-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold text-ink">Upcoming Payments</h2>
+        {canManage && <button type="button" disabled={busy} className={primary} onClick={() => changeForm({ type: 'new' })}>Add bill</button>}
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <button type="button" className={secondary} disabled={busy} onClick={() => navigate(-1)} aria-label="Previous month">‹</button>
+        <span className="text-sm font-semibold">{fiscalLabel}</span>
+        <button type="button" className={secondary} disabled={busy} onClick={() => navigate(1)} aria-label="Next month">›</button>
+      </div>
+      {ready && <p className="text-sm text-slate2"><strong className="text-ink">{fmt(unpaidTotal(items), 2)}</strong> left to record for this month</p>}
+    </Card>
+
+    {error && <div role="alert" className="rounded-xl bg-coral/10 p-3 text-sm text-coral">{error}
+      {!form && <button className={button} onClick={() => { setError(''); reload(n => n + 1); }}>Retry</button>}
+    </div>}
+    {form && <Card className="p-4">
+      <form key={form.type + (form.bill?.id ?? '')} onSubmit={submit} className="grid gap-3">
+        <h3 className="font-semibold">{form.type === 'new' ? 'Add a bill' : form.type === 'pay' ? `Record payment: ${form.bill.label}` : `Stop scheduling: ${form.bill.label}`}</h3>
+        {form.type === 'new' && <>
+          <FormField label="Bill name"><input className={field} name="label" required maxLength="120" placeholder="Building rent, breakfast or Wi-Fi" /></FormField>
+          <FormField label="Expense category"><select name="category" className={field}>{categories.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></FormField>
+          <FormField label="Applies to"><select name="property" className={field} defaultValue={propertyFilter ?? ''}>
+            <option value="">Shared</option>{buildings.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select></FormField>
+          <FormField label="Repeat"><select className={field} name="repeat"><option value="once">One time</option><option value="monthly">Every month</option></select></FormField>
+        </>}
+        {form.type === 'pay' && <p className="text-xs text-slate2">This records an expense. It does not send money. Don’t use this if the payment is already in Expenses.</p>}
+        {form.type !== 'end' && <FormField label={form.type === 'pay' ? 'Amount paid (₹)' : 'Expected amount (₹)'}>
+          <input className={field} name="amount" type="number" required min="0.01" max="9999999999.99" step="0.01" defaultValue={form.bill?.amount} />
+        </FormField>}
+        <FormField label={form.type === 'new' ? 'First due date' : form.type === 'pay' ? 'Paid on' : 'Stop on or after this date'}>
+          <input className={field} name="date" type="date" required min={form.type === 'end' ? today : '2000-01-01'}
+            max={form.type === 'pay' ? today : '2100-12-31'} defaultValue={form.type === 'new' && month !== today.slice(0, 7) ? month + '-01' : today} />
+        </FormField>
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" className={primary} disabled={busy}>{busy ? 'Saving…' : form.type === 'pay' ? 'Record payment' : 'Save'}</button>
+          <button type="button" className={secondary} disabled={busy} onClick={() => changeForm(null)}>Cancel</button>
+        </div>
+      </form>
+    </Card>}
+
+    {!ready ? !error && <p role="status" className="p-3 text-sm text-slate2">Loading bills…</p> :
+      !items.length ? <Card className="p-4 text-sm text-slate2">No bills scheduled for this month in this view.</Card> :
+      <Card className="divide-y divide-border">
+        {items.map(b => <div key={b.id} className="grid gap-2 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div><p className="font-semibold text-ink">{b.label}</p>
+              <p className="text-xs text-slate2">{b.is_shared ? 'Shared' : buildings.find(p => p.id === b.property_id)?.name ?? 'Building'} · {b.monthly ? 'Monthly' : 'One time'}</p></div>
+            <span className="font-semibold tabular-nums">{fmt(b.payment?.amount ?? b.amount, 2)}</span>
+          </div>
+          <p className={`text-xs ${b.payment ? 'text-leaf' : b.due < today ? 'text-coral' : 'text-slate2'}`}>
+            {b.payment ? `Paid ${b.payment.paid_on}` : b.due < today ? `Overdue since ${b.due}` : b.due === today ? 'Due today' : `Due ${b.due}`}
+          </p>
+          {canManage && <div className="flex flex-wrap gap-2">
+            {!b.payment && <button type="button" className={secondary} disabled={busy} onClick={() => changeForm({ type: 'pay', bill: b })}>Mark paid</button>}
+            {(b.monthly || (!b.payment && b.due >= today)) && !b.end_before &&
+              <button type="button" className={button + ' text-slate2'} disabled={busy} onClick={() => changeForm({ type: 'end', bill: b })}>{b.monthly ? 'Stop repeats' : 'Cancel bill'}</button>}
+          </div>}
+        </div>)}
+      </Card>}
+  </div>;
+}

@@ -53,6 +53,8 @@ function toUiExpense(r) {
     id: r.id,
     propertyId: r.property_id,
     category: r.category,
+    shared: r.is_shared === true,
+    scheduled: r.is_scheduled_payment === true,
     amount: Number(r.amount),
     description: r.description ?? '',
     expenseDate: r.expense_date,
