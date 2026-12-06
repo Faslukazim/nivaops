@@ -38,7 +38,16 @@ export default async function handler(req,res) {
   if (!token) return res.status(401).json({error:'Sign in to NivaOps first.'});
   const { VITE_SUPABASE_URL:url,VITE_SUPABASE_ANON_KEY:key,
     STAYB_MIRROR_ORG_ID:org,STAYB_MIRROR_SHEET_ID:file,
-    STAYB_MIRROR_GOOGLE_EMAIL:email,STAYB_MIRROR_GOOGLE_PRIVATE_KEY:secret } = process.env;
+    STAYB_MIRROR_GOOGLE_SERVICE_ACCOUNT_JSON:googleConfig } = process.env;
+  let email, secret;
+  try {
+    const google = JSON.parse(googleConfig ?? '{}');
+    if (google.type === 'service_account' && typeof google.client_email === 'string'
+      && google.client_email.endsWith('.iam.gserviceaccount.com') && typeof google.private_key === 'string') {
+      email = google.client_email;
+      secret = google.private_key;
+    }
+  } catch { /* Fail closed below, without reflecting credentials. */ }
   const properties = (process.env.STAYB_MIRROR_PROPERTY_IDS ?? '').split(',').map(s => s.trim()).filter(Boolean);
   const people = (process.env.STAYB_MIRROR_APPROVED_EMAILS ?? '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
   if (!url || !key || !uuid(org) || !/^[A-Za-z0-9_-]+$/.test(file ?? '') || !email || !secret
