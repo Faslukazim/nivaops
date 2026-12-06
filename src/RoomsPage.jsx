@@ -17,6 +17,10 @@ import {
 // ─── Occupancy bar ────────────────────────────────────────────────────────────
 
 
+function formatRentMonth(month) {
+  return new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', timeZone: 'UTC' });
+}
+
 function roomRentFinancials(occupancy, bookingAdvance) {
   const month = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
   const isMoveInMonth = occupancy.start_date?.startsWith(month);
@@ -211,6 +215,9 @@ function BedRow({ bed, roomNumber, roomId, rooms, propertyId, upiId, onMarkPaid,
   const tenant = bed.tenant;
   const booking = bed.booking;
   const isPaid = occ?.payment_status === 'Paid';
+  const rentPayment = bed.rentPayment;
+  const received = rentPayment ? Number(rentPayment.amount_collected ?? rentPayment.amount) : null;
+  const paymentDifference = rentPayment ? Number(rentPayment.amount) - received : 0;
   const [vacating, setVacating] = useState(false);
   const [vacateSaving, setVacateSaving] = useState(false);
   const [moving, setMoving] = useState(false);
@@ -342,6 +349,14 @@ function BedRow({ bed, roomNumber, roomId, rooms, propertyId, upiId, onMarkPaid,
           <p className="text-xs text-slate2 tabular-nums truncate">
             {fmt(occ.monthly_rent)}/mo · since {occ.start_date}
           </p>
+          {received !== null && (
+            <p className="mt-1 text-xs tabular-nums text-slate2">
+              <span className="font-medium text-green-hover">{fmt(received)} received for {formatRentMonth(rentPayment.month)}</span>
+              {paymentDifference > 0 && (
+                <> · {fmt(paymentDifference)} {rentPayment.deduction_reason ? 'adjusted' : 'below billed rent'}</>
+              )}
+            </p>
+          )}
           {occ.notice_end_date && (
             <span className="mt-0.5 inline-block text-[10px] font-semibold text-amber bg-amber/10 rounded px-1.5 py-0.5">Vacating {occ.notice_end_date}</span>
           )}

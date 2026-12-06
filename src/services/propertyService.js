@@ -211,6 +211,16 @@ export async function fetchRoomsWithOccupants(propertyId) {
   const pendingByBed = Object.fromEntries((bookings ?? []).filter(b => b.status === 'pending').map(b => [b.bed_id, b]));
   const convertedByBed = Object.fromEntries((bookings ?? []).filter(b => b.status === 'converted').map(b => [b.bed_id, b]));
 
+  const month = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
+  const { data: payments, error: paymentError } = await supabase
+    .from('payment_records')
+    .select('occupancy_id, month, amount, amount_collected, deduction_reason')
+    .eq('property_id', propertyId)
+    .eq('month', month)
+    .eq('status', 'paid');
+  if (paymentError) throw paymentError;
+  const paymentByOccupancy = new Map(payments.map(payment => [payment.occupancy_id, payment]));
+
   // Normalize: attach active occupancy + booking directly to each bed
   return data.map(room => ({
     ...room,
@@ -240,6 +250,7 @@ export async function fetchRoomsWithOccupants(propertyId) {
         return {
           ...bed,
           occupancy: activeOcc ?? null,
+          rentPayment: paymentByOccupancy.get(activeOcc?.id) ?? null,
           tenant: activeOcc?.tenant ? {
             ...activeOcc.tenant,
             bookingAdvance: Number(converted?.advance_amount || 0),
