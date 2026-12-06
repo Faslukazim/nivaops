@@ -64,46 +64,6 @@
 
 .animate-drift { animation: drift 9s ease-in-out infinite; }
 
-/* ── Indian phone fields ────────────────────────────────────────────────── */
-
-label:has(> input[type="tel"]) { position: relative; }
-
-label:has(> input[type="tel"]) > input[type="tel"] {
-  padding-left: 58px;
-}
-
-label:has(> input[type="tel"]) > input[type="tel"]::placeholder {
-  color: transparent;
-}
-
-label:has(> input[type="tel"])::before {
-  content: "+91";
-  position: absolute;
-  left: 13px;
-  bottom: 11px;
-  pointer-events: none;
-  color: #475A72;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  font-weight: 600;
-}
-
-label:has(> input[type="tel"])::after {
-  content: "10-digit number";
-  position: absolute;
-  left: 58px;
-  bottom: 11px;
-  white-space: nowrap;
-  pointer-events: none;
-  color: #728198;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-}
-
-label:has(> input[type="tel"]:not(:placeholder-shown))::after {
-  opacity: 0;
-}
-
 @media (max-width: 639px) {
   label:has(> input[type="tel"]) > input[type="tel"] {
     min-height: 46px;

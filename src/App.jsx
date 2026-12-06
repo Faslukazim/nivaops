@@ -717,7 +717,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
       return;
     }
     if (!isValidPhone(form.phone)) {
-      setPhoneError('Enter a valid 10-digit mobile number');
+      setPhoneError('Enter a valid Indian mobile number or include the international country code.');
       return;
     }
     if (!form.propertyId || !form.roomId || !form.bedId) {
@@ -849,11 +849,13 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
               type="tel"
               value={form.phone}
               onChange={e => { set('phone', e.target.value); setPhoneError(''); }}
-              onBlur={() => form.phone && !isValidPhone(form.phone) && setPhoneError('Enter a valid 10-digit mobile number')}
+              onBlur={() => form.phone && !isValidPhone(form.phone) && setPhoneError('Enter a valid Indian mobile number or include the international country code.')}
               className={`${inputCls} ${phoneError ? 'border-coral focus:ring-coral/20 focus:border-coral' : ''}`}
-              placeholder="10-digit mobile number"
+              placeholder="+91 or another country code"
+              autoComplete="tel"
               inputMode="tel"
             />
+            <p className="mt-1 text-xs text-slate2">Indian numbers default to +91. For other countries, type + followed by the country code and number.</p>
             {phoneError && <p className="mt-1 text-xs text-coral">{phoneError}</p>}
           </label>
         </div>

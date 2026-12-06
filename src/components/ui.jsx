@@ -543,22 +543,23 @@ export function ConfirmInline({ message, onConfirm, onCancel, confirmLabel = 'Co
 }
 
 // ─── normalizePhone / isValidPhone ───────────────────────────────────────────
-// Always store as +91XXXXXXXXXX. Strip non-digits, prepend country code.
-
+// Store explicit international numbers as entered, and default local numbers to India.
 export function normalizePhone(raw) {
-  const digits = String(raw || '').replace(/\D/g, '');
-  if (digits.length === 10) return `+91${digits}`;
-  if (digits.length === 12 && digits.startsWith('91')) return `+${digits}`;
-  if (digits.length === 13 && digits.startsWith('91')) return `+${digits}`;
-  return `+${digits}`;
+  const phone = String(raw ?? '').trim().replace(/[\s()-]/g, '');
+  if (/^\+[1-9]\d*$/.test(phone)) return phone;
+  if (/^00[1-9]\d*$/.test(phone)) return `+${phone.slice(2)}`;
+  if (/^91\d{10}$/.test(phone)) return `+${phone}`;
+  return /^\d{10}$/.test(phone) ? `+91${phone}` : '';
 }
 
 export function isValidPhone(raw) {
-  return /^\+91[6-9]\d{9}$/.test(normalizePhone(raw));
+  const phone = normalizePhone(raw);
+  if (phone.startsWith('+91')) return /^\+91[6-9]\d{9}$/.test(phone);
+  return /^\+[1-9]\d{6,14}$/.test(phone);
 }
 
 // ─── MoneyInput ───────────────────────────────────────────────────────────────
-// [-] value [+] with ₹500 step. Hides native spinners. Large touch targets.
+// [-] value [+] with ₹100 step. Hides native spinners. Large touch targets.
 
 export function MoneyInput({ value, onChange, min = 0, className = '' }) {
   const num = Number(value) || 0;
