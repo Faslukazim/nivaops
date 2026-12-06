@@ -252,61 +252,20 @@ export async function createTenant(tenant) {
     return newTenant;
   }
 
-  const { data: property, error: propError } = await supabase
-    .from('properties')
-    .select('id, organization_id')
-    .eq('id', tenant.propertyId)
-    .single();
-  if (propError) throw propError;
-
-  const { data: createdTenant, error: tenantError } = await supabase
-    .from('tenants')
-    .insert({
-      organization_id: property.organization_id,
-      property_id: tenant.propertyId,
-      name: tenant.name,
-      phone: tenant.phone,
-      join_date: tenant.joinDate,
-      status: 'active',
-    })
-    .select()
-    .single();
-  if (tenantError) throw tenantError;
-
-  const depositAmt = tenant.depositAmount ?? 0;
-
-  // rent_due_day defaults to the day from joinDate — operator can correct it later
-  const rentDueDay = tenant.rentDueDay
-    ?? (tenant.joinDate ? Number(tenant.joinDate.slice(8, 10)) : 1);
-
-  const { data: occupancy, error: occupancyError } = await supabase
-    .from('occupancies')
-    .insert({
-      tenant_id: createdTenant.id,
-      property_id: tenant.propertyId,
-      room_id: tenant.roomId,
-      bed_id: tenant.bedId,
-      monthly_rent: tenant.monthlyRent,
-      payment_status: tenant.paymentStatus ?? 'Unpaid',
-      payment_date: tenant.paymentDate || null,
-      start_date: tenant.joinDate,
-      rent_due_day: rentDueDay,
-      status: 'active',
-      deposit_amount: depositAmt,
-      deposit_status: depositAmt > 0 ? 'held' : 'none',
-      admission_fee: tenant.admissionFee ?? 0,
-      move_in_collection: tenant.moveInCollection ?? (tenant.monthlyRent + (tenant.admissionFee ?? 0) + depositAmt),
-    })
-    .select(`
-      *,
-      tenant:tenants(*),
-      room:rooms(room_number),
-      bed:beds(bed_number)
-    `)
-    .single();
-  if (occupancyError) throw occupancyError;
-
-  await setBedStatus(tenant.bedId, 'occupied');
+  const { requestId = crypto.randomUUID(), ...input } = tenant;
+  const depositAmount = Number(input.depositAmount ?? 0);
+  const admissionFee = Number(input.admissionFee ?? 0);
+  const { data: occupancy, error } = await supabase.rpc('admit_tenant', {
+    p_request: requestId,
+    p_input: {
+      ...input,
+      depositAmount,
+      admissionFee,
+      rentDueDay: input.rentDueDay ?? Math.min(Number(input.joinDate?.slice(8, 10) || 1), 28),
+      moveInCollection: input.moveInCollection ?? (Number(input.monthlyRent) + admissionFee + depositAmount),
+    },
+  });
+  if (error) throw error;
   const convertedBooking = (tenant.bookingAdvance || tenant.advanceAmount) ? {
     advance_amount: tenant.bookingAdvance || tenant.advanceAmount,
     id: tenant.bookingId,

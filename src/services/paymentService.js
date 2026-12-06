@@ -87,7 +87,7 @@ export async function ensurePaymentRecords(propertyId, yearMonth) {
   if (upsertError) throw upsertError;
 }
 
-export async function fetchPaymentRecords(propertyId, yearMonth) {
+export async function fetchPaymentRecords(propertyId, yearMonth, { includeFormer = false } = {}) {
   if (!hasSupabaseConfig) {
     const tenants = await fetchTenants(propertyId);
     return localRecordsFromTenants(tenants);
@@ -114,7 +114,7 @@ export async function fetchPaymentRecords(propertyId, yearMonth) {
   const advanceByBed = Object.fromEntries((bookings ?? []).map(b => [b.bed_id, Number(b.advance_amount || 0)]));
 
   // Exclude vacated tenants — occupancy ended or tenant archived after move-out
-  const active = data.filter(r => r.occupancy?.status === 'active' && r.tenant?.status === 'active');
+  const active = includeFormer ? data : data.filter(r => r.occupancy?.status === 'active' && r.tenant?.status === 'active');
 
   return active.map(r => ({
     id: r.id,
@@ -133,6 +133,24 @@ export async function fetchPaymentRecords(propertyId, yearMonth) {
     bookingAdvance: Number(r.occupancy?.booking_advance || advanceByBed[r.occupancy?.bed_id] || 0),
     isMoveInMonth: Boolean(r.occupancy?.start_date && String(r.occupancy.start_date).slice(0, 7) === yearMonth),
   }));
+}
+
+export async function fetchRentReceipts(propertyId, yearMonth) {
+  const [year, month] = yearMonth.split('-').map(Number);
+  const boundary = offset => new Date(Date.UTC(year, month - 1 + offset, 1, 0, -330)).toISOString();
+  if (!hasSupabaseConfig) {
+    return localRecordsFromTenants(await fetchTenants(propertyId)).filter(
+      record => record.status === 'paid' && record.paidAt
+        && new Date(record.paidAt) >= new Date(boundary(0))
+        && new Date(record.paidAt) < new Date(boundary(1)),
+    );
+  }
+  const { data, error } = await supabase.from('payment_records')
+    .select('id,amount,amount_collected,status')
+    .eq('property_id', propertyId).eq('status', 'paid')
+    .gte('paid_at', boundary(0)).lt('paid_at', boundary(1));
+  if (error) throw error;
+  return data.map(record => ({ ...record, amountCollected: record.amount_collected }));
 }
 
 export async function updatePaymentRecordAmount(recordId, amount) {

@@ -587,6 +587,7 @@ const emptyForm = {
 const EMPTY_DAY_GUEST = { name: '', phone: '', daily_rate: '', days: '1', date: new Date().toISOString().slice(0, 10) };
 
 function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onSubmit, onCancel, saving, onAddDayGuest }) {
+  const admissionRequest = useRef(null);
   const [form, setForm] = useState(emptyForm);
   const [phoneError, setPhoneError] = useState('');
   const [photoFile, setPhotoFile] = useState(null);
@@ -707,9 +708,11 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
     const dep = Number(form.depositAmount || 0);
     const totalCharges = rent + fee + dep;
     setPhoneError('');
+    admissionRequest.current ??= crypto.randomUUID();
     try {
       await onSubmit({
         ...form,
+        requestId: admissionRequest.current,
         phone: normalizePhone(form.phone),
         monthlyRent: rent,
         rentDueDay: dueDay,
@@ -853,7 +856,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
               onChange={e => {
                 const d = e.target.value;
                 set('joinDate', d);
-                if (!initialTenant && d) set('rentDueDay', String(Number(d.slice(8, 10))));
+                if (!initialTenant && d) set('rentDueDay', String(Math.min(Number(d.slice(8, 10)), 28)));
               }}
               className={inputCls}
             />
@@ -984,7 +987,7 @@ function TenantRowName({ tenant }) {
     <span className="min-w-0 flex-1">
       <span className="block truncate text-sm font-semibold text-ink">{tenant.name}</span>
       <span className="mt-0.5 block truncate text-xs text-slate2">
-        Room {tenant.roomNumber} · Bed {tenant.bedNumber}{tenant.noticeEndDate ? ' · On notice' : ''}
+        {tenant.propertyName && `${tenant.propertyName} · `}Room {tenant.roomNumber} · Bed {tenant.bedNumber}{tenant.noticeEndDate ? ' · On notice' : ''}
       </span>
     </span>
   );
@@ -1982,12 +1985,13 @@ function TenantsPage({
     let current = true;
     setLoadingVacated(true);
     setVacatedError('');
-    fetchVacatedTenants(selectedPropertyId)
+    Promise.all((properties.length ? properties : [{ id: selectedPropertyId }]).map(property => fetchVacatedTenants(property.id)))
+      .then(results => results.flat())
       .then(rows => { if (current) setVacated(rows); })
       .catch(err => { if (current) setVacatedError(err.message || 'Could not load past tenants.'); })
       .finally(() => { if (current) setLoadingVacated(false); });
     return () => { current = false; };
-  }, [showPast, selectedPropertyId]);
+  }, [showPast, selectedPropertyId, properties]);
 
   async function settleDeposit(tenant, status, action) {
     if (await action(tenant)) {
@@ -2003,9 +2007,11 @@ function TenantsPage({
 
   const search = query.trim().toLowerCase();
   const phoneSearch = /^[+()\d\s-]+$/.test(search) ? search.replace(/\D/g, '') : '';
-  const visibleTenants = (showPast ? vacated : tenants).filter(tenant => {
+  const visibleTenants = (showPast ? vacated : tenants).map(tenant => ({
+    ...tenant, propertyName: properties.find(property => property.id === tenant.propertyId)?.name,
+  })).filter(tenant => {
     const matches = !search
-      || `${tenant.name} ${tenant.roomNumber}`.toLowerCase().includes(search)
+      || `${tenant.name} ${tenant.propertyName ?? ''} ${tenant.roomNumber}`.toLowerCase().includes(search)
       || (phoneSearch && String(tenant.phone ?? '').replace(/\D/g, '').includes(phoneSearch));
     if (!matches || showPast) return matches;
     if (statusFilter === 'notice') return Boolean(tenant.noticeEndDate);
@@ -2291,12 +2297,12 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   const [mountedPages, setMountedPages] = useState(() => new Set([page]));
   const [enteringPage, setEnteringPage] = useState(page);
   const [roomsVersion, setRoomsVersion] = useState(0);
-  const [financeTab, setFinanceTab] = useState(() => localStorage.getItem("stayops_finance_tab") ?? "rent");
   const [financeOpenRequest, setFinanceOpenRequest] = useState(null);
   const financeSettings = useRef(null);
   const [hasRooms, setHasRooms] = useState(false);
   const [roomCount, setRoomCount] = useState(0);
   const [viewingTenantId, setViewingTenantId] = useState(null);
+  const [addedTenant, setAddedTenant] = useState(null);
   const [vacatingTenant, setVacatingTenant] = useState(null);
   const [vacatingSaving, setVacatingSaving] = useState(false);
   const toast = useToast();
@@ -2345,6 +2351,14 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   const activeProperty = properties.find(p => p.id === selectedPropertyId);
   const activePropertyId = activeProperty?.id;
   const upiId = activeProperty?.upi_id ?? '';
+  const businessProperties = useMemo(() => properties.filter(property =>
+    property.organization_id === activeProperty?.organization_id
+    && Boolean(property.is_demo) === Boolean(activeProperty?.is_demo)
+  ), [properties, activeProperty]);
+  const loadBusinessTenants = useCallback(async () => (
+    await Promise.all((businessProperties.length ? businessProperties : [{ id: null }])
+      .map(property => fetchTenants(property.id)))
+  ).flat(), [businessProperties]);
 
   useEffect(() => {
     if (hasSupabaseConfig && !activePropertyId) {
@@ -2355,7 +2369,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     let current = true;
     setLoading(true);
     if (activePropertyId) localStorage.setItem('stayops_property', activePropertyId);
-    fetchTenants(activePropertyId || null)
+    loadBusinessTenants()
       .then(data => { if (current) setTenants(data); })
       .catch(e => { if (current) setError(e.message); })
       .finally(() => { if (current) setLoading(false); });
@@ -2365,7 +2379,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     }
 
     return () => { current = false; };
-  }, [activePropertyId]);
+  }, [activePropertyId, loadBusinessTenants]);
 
   function changeProperty(id) {
     if (id === selectedPropertyId) return;
@@ -2519,10 +2533,9 @@ export default function App({ session, organizationName, organizationId: orgIdPr
           toast.error(`Tenant created, but booking status could not be updated: ${bookingErr.message}`);
         }
       }
-      if (tenant.propertyId === selectedPropertyId) {
-        setTenants(cur => [c, ...cur]);
-        setViewingTenantId(c.id);
-      }
+      setTenants(cur => [c, ...cur.filter(row => row.id !== c.id)]);
+      setViewingTenantId(c.id);
+      setAddedTenant({ ...c, propertyName: property?.name });
       setRoomsVersion(v => v + 1);
       fetchBookings(selectedPropertyId).then(setPendingBookings).catch(() => {});
       logActivity(tenant.propertyId, property?.organization_id, 'tenant_assigned', `${c.name} assigned to Room ${c.roomNumber} Bed ${c.bedNumber}`);
@@ -2604,8 +2617,8 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       if (isAdvanceNotice) {
         await giveVacateNotice(tenant.id, { endDate, depositAction });
         setTenants(cur => cur.map(t => t.id === tenant.id ? { ...t, noticeEndDate: endDate, noticeDepositAction: depositAction } : t));
-        const orgId = properties.find(p=>p.id===selectedPropertyId)?.organization_id;
-        logActivity(selectedPropertyId, orgId, 'tenant_vacate_notice', `${tenant.name} gave notice to vacate Room ${tenant.roomNumber} Bed ${tenant.bedNumber} on ${endDate}`);
+        const orgId = properties.find(p=>p.id===tenant.propertyId)?.organization_id;
+        logActivity(tenant.propertyId, orgId, 'tenant_vacate_notice', `${tenant.name} gave notice to vacate Room ${tenant.roomNumber} Bed ${tenant.bedNumber} on ${endDate}`);
         toast.success(`Notice recorded — ${tenant.name} vacates on ${endDate}`);
         return;
       }
@@ -2615,8 +2628,8 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       setRoomsVersion(v => v + 1);
       // Refresh dashboard lists
       fetchMovedOutThisMonth(selectedPropertyId).then(setMovedOutThisMonth).catch(() => {});
-      const orgId = properties.find(p=>p.id===selectedPropertyId)?.organization_id;
-      logActivity(selectedPropertyId, orgId, 'tenant_vacated', `${tenant.name} vacated Room ${tenant.roomNumber} Bed ${tenant.bedNumber} on ${endDate}`);
+      const orgId = properties.find(p=>p.id===tenant.propertyId)?.organization_id;
+      logActivity(tenant.propertyId, orgId, 'tenant_vacated', `${tenant.name} vacated Room ${tenant.roomNumber} Bed ${tenant.bedNumber} on ${endDate}`);
       toast.success(`${tenant.name} vacated`);
     } catch (e) { toast.error(e.message); }
   }
@@ -2632,11 +2645,11 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   async function handleUndoVacate(tenant) {
     try {
       await undoVacate(tenant.id);
-      const refreshed = await fetchTenants(selectedPropertyId || null);
+      const refreshed = await loadBusinessTenants();
       setTenants(refreshed);
       setRoomsVersion(v => v + 1);
-      const orgId = properties.find(p=>p.id===selectedPropertyId)?.organization_id;
-      logActivity(selectedPropertyId, orgId, 'tenant_vacate_undone', `${tenant.name}'s vacate was undone`);
+      const orgId = properties.find(p=>p.id===tenant.propertyId)?.organization_id;
+      logActivity(tenant.propertyId, orgId, 'tenant_vacate_undone', `${tenant.name}'s vacate was undone`);
       toast.success(`${tenant.name} restored`);
       return true;
     } catch (e) { toast.error(e.message); return false; }
@@ -2661,8 +2674,8 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     try {
       await returnDeposit(tenant.id);
       setTenants(cur => cur.map(t => t.id === tenant.id ? { ...t, depositStatus: 'returned' } : t));
-      const orgId = properties.find(p=>p.id===selectedPropertyId)?.organization_id;
-      logActivity(selectedPropertyId, orgId, 'deposit_returned', `${tenant.name} deposit returned`);
+      const orgId = properties.find(p=>p.id===tenant.propertyId)?.organization_id;
+      logActivity(tenant.propertyId, orgId, 'deposit_returned', `${tenant.name} deposit returned`);
       toast.success(`${tenant.name}'s deposit returned`);
       return true;
     } catch (e) {
@@ -2675,8 +2688,8 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     try {
       await forfeitDeposit(tenant.id);
       setTenants(cur => cur.map(t => t.id === tenant.id ? { ...t, depositStatus: 'forfeited' } : t));
-      const orgId = properties.find(p=>p.id===selectedPropertyId)?.organization_id;
-      logActivity(selectedPropertyId, orgId, 'deposit_forfeited', `${tenant.name} deposit marked not refundable`);
+      const orgId = properties.find(p=>p.id===tenant.propertyId)?.organization_id;
+      logActivity(tenant.propertyId, orgId, 'deposit_forfeited', `${tenant.name} deposit marked not refundable`);
       toast.success(`${tenant.name}'s deposit forfeited`);
       return true;
     } catch (e) {
@@ -2739,7 +2752,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       setPullY(0);
       try {
         await Promise.all([
-          fetchTenants(selectedPropertyId || null).then(setTenants),
+          loadBusinessTenants().then(setTenants),
           selectedPropertyId ? fetchBookings(selectedPropertyId).then(setPendingBookings) : Promise.resolve(),
         ]);
       } catch { /* silent */ }
@@ -2804,7 +2817,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         />
       )}
       <Header
-        showProperty={page !== "dashboard" && (page !== "finance" || (financeOpenRequest?.tab ?? financeTab) === "rent") || (page === "dashboard" && properties.filter(p => !p.is_demo && p.organization_id === activeProperty?.organization_id).length < 2)}
+        showProperty={page === "rooms" || businessProperties.length <= 1}
         properties={properties}
         selectedPropertyId={selectedPropertyId}
         onPropertyChange={changeProperty}
@@ -2865,7 +2878,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   onRooms={id => { changeProperty(id); navigateTo('rooms'); }}
                   onFinance={() => openFinanceTab('pl')}
                 ><DashboardPage
-                  tenants={tenants}
+                  tenants={tenants.filter(tenant => !activePropertyId || tenant.propertyId === activePropertyId)}
                   totalBeds={totalBeds}
                   hasRooms={hasRooms}
                   selectedPropertyId={selectedPropertyId}
@@ -2898,10 +2911,20 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                 )}
               </div>
               <div className={page !== 'tenants' ? 'hidden' : enteringPage === 'tenants' ? 'page-enter' : undefined}>
+                {addedTenant && (
+                  <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-green/20 bg-green/5 p-3">
+                    <p role="status" className="flex-1 text-sm">
+                      {addedTenant.name} added to {addedTenant.propertyName ?? 'the selected property'} · Room {addedTenant.roomNumber}, Bed {addedTenant.bedNumber}
+                    </p>
+                    <Btn onClick={() => {
+                      setViewingTenantId(addedTenant.id);
+                    }}>Open tenant</Btn>
+                    <IconBtn variant="ghost" title="Dismiss confirmation" onClick={() => setAddedTenant(null)}><X className="h-4 w-4" /></IconBtn>
+                  </div>
+                )}
                 <TenantsPage
-                  key={selectedPropertyId}
                   tenants={tenants}
-                  properties={properties}
+                  properties={businessProperties}
                   selectedPropertyId={selectedPropertyId}
                   editingTenant={editingTenant}
                   saving={saving}
@@ -2932,7 +2955,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                       onPaymentChange={handlePaymentChange}
                       upiId={upiId}
                       openTabRequest={financeOpenRequest}
-                      onTabChange={tab => { setFinanceTab(tab); setFinanceOpenRequest(null); }}
+                      onTabChange={() => setFinanceOpenRequest(null)}
                       canManageBills={role === "owner" || role === "manager"}
                       canDelete={canDelete}
                     />

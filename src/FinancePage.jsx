@@ -14,7 +14,7 @@ import {
   StatusBadge, WhatsAppLink, PaymentLinkBtn, EmptyState, CollectModal, MoneyInput,
 } from './components/ui';
 import {
-  ensurePaymentRecords, fetchPaymentRecords,
+  ensurePaymentRecords, fetchPaymentRecords, fetchRentReceipts,
   markRecordPaid, markRecordUnpaid, syncOccupancyPaymentStatus,
 } from './services/paymentService';
 import {
@@ -161,7 +161,7 @@ function RentStatusRow({ r, ym, propertyId, onMarkPaid, onMarkUnpaid, onViewTena
         >
           {r.name}
         </button>
-        <p className="text-sm text-slate2">Room {r.roomNumber} · Bed {r.bedNumber} <span className="font-semibold tabular-nums text-ink">· {fmt(r.amount)}</span></p>
+        <p className="text-sm text-slate2">{r.propertyName && `${r.propertyName} · `}Room {r.roomNumber} · Bed {r.bedNumber} <span className="font-semibold tabular-nums text-ink">· {fmt(r.amount)}</span></p>
         {r.bookingAdvance > 0 && r.isMoveInMonth && (
           <p className="text-[11px] text-slate2 mt-0.5">
             Booking advance credited: <span className="font-semibold text-leaf">{fmt(r.bookingAdvance)}</span>
@@ -206,7 +206,7 @@ function RentStatusRow({ r, ym, propertyId, onMarkPaid, onMarkUnpaid, onViewTena
   );
 }
 
-function RentSection({ title, meta, records, ym, propertyId, onMarkPaid, onMarkUnpaid, onViewTenant, upiId }) {
+function RentSection({ title, meta, records, ym, onMarkPaid, onMarkUnpaid, onViewTenant }) {
   if (records.length === 0) return null;
   return (
     <div className={`rounded-xl border overflow-hidden ${meta.border}`}>
@@ -219,14 +219,14 @@ function RentSection({ title, meta, records, ym, propertyId, onMarkPaid, onMarkU
       </div>
       <div className="divide-y divide-border bg-white">
         {records.map(r => (
-          <RentStatusRow key={r.id} r={r} ym={ym} propertyId={propertyId} onMarkPaid={onMarkPaid} onMarkUnpaid={onMarkUnpaid} onViewTenant={onViewTenant} upiId={upiId} />
+          <RentStatusRow key={r.id} r={r} ym={ym} propertyId={r.propertyId} onMarkPaid={onMarkPaid} onMarkUnpaid={onMarkUnpaid} onViewTenant={onViewTenant} upiId={r.upiId} />
         ))}
       </div>
     </div>
   );
 }
 
-function RentTab({ selectedPropertyId, propertyName, onViewTenant, onPaymentChange, upiId, checkRequest }) {
+function RentTab({ rentProperties, onViewTenant, onPaymentChange, checkRequest }) {
   const toast = useToast();
   const [ym, setYm] = useState(ymNow);
   const [records, setRecords] = useState([]);
@@ -247,18 +247,21 @@ function RentTab({ selectedPropertyId, propertyName, onViewTenant, onPaymentChan
   }, [checkRequest]);
 
   useEffect(() => {
-    if (!selectedPropertyId) { setLoading(false); return; }
+    if (!rentProperties.length) { setRecords([]); setLoading(false); return; }
     let current = true;
     setLoading(true);
     setError('');
     setRecords([]);
-    ensurePaymentRecords(selectedPropertyId, ym)
-      .then(() => fetchPaymentRecords(selectedPropertyId, ym))
+    Promise.all(rentProperties.map(async property => {
+      await ensurePaymentRecords(property.id, ym);
+      const rows = await fetchPaymentRecords(property.id, ym);
+      return rows.map(row => ({ ...row, propertyId: property.id, propertyName: property.name, upiId: property.upi_id }));
+    })).then(groups => groups.flat())
       .then(data => { if (current) setRecords(data); })
       .catch(err => { if (current) setError(err.message || 'Could not load rent.'); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [selectedPropertyId, ym]);
+  }, [rentProperties, ym]);
 
   const sections = tab === 'paid'
     ? [STATUS.PAID]
@@ -268,7 +271,7 @@ function RentTab({ selectedPropertyId, propertyName, onViewTenant, onPaymentChan
   for (const record of records) {
     const status = computeRecordStatus(record, ym);
     const matches = tenantFilter ? record.tenantId === tenantFilter
-      : `${record.name} ${record.phone} ${record.roomNumber}`.toLowerCase().includes(filter);
+      : `${record.name} ${record.phone} ${record.propertyName ?? ''} ${record.roomNumber}`.toLowerCase().includes(filter);
     if (grouped[status] && matches) {
       grouped[status].push(record);
     }
@@ -280,7 +283,7 @@ function RentTab({ selectedPropertyId, propertyName, onViewTenant, onPaymentChan
     if (ym !== ymNow()) return;
     try {
       const payment = await syncOccupancyPaymentStatus(record.tenantId, status);
-      if (payment) onPaymentChange?.(selectedPropertyId, record.tenantId, payment);
+      if (payment) onPaymentChange?.(record.propertyId, record.tenantId, payment);
     } catch {
       toast.error('Rent was updated. The tenant status could not be synced.');
     }
@@ -333,8 +336,8 @@ function RentTab({ selectedPropertyId, propertyName, onViewTenant, onPaymentChan
       ) : hasMatches ? (
         sections.map(status => (
           <RentSection key={status} title={STATUS_META[status].label} meta={STATUS_META[status]}
-            records={grouped[status]} ym={ym} propertyId={selectedPropertyId}
-            onMarkPaid={setCollecting} onMarkUnpaid={handleUnpaid} onViewTenant={onViewTenant} upiId={upiId} />
+            records={grouped[status]} ym={ym}
+            onMarkPaid={setCollecting} onMarkUnpaid={handleUnpaid} onViewTenant={onViewTenant} />
         ))
       ) : (
         <Card>
@@ -345,7 +348,7 @@ function RentTab({ selectedPropertyId, propertyName, onViewTenant, onPaymentChan
       {collecting && (
         <CollectModal
           record={{ ...collecting, bookingAdvance: collecting.isMoveInMonth ? collecting.bookingAdvance : 0 }}
-          context={[propertyName, ymLabel(ym)].filter(Boolean).join(' · ')}
+          context={[collecting.propertyName, ymLabel(ym)].filter(Boolean).join(' · ')}
           onConfirm={confirmPaid}
           onCancel={() => setCollecting(null)}
         />
@@ -905,33 +908,39 @@ function PLTab({ financeIds, includeShared }) {
   const [depositSettlements, setDepositSettlements] = useState([]);
   const [tenants, setTenants] = useState([]);
   const [monthlyBookings, setMonthlyBookings] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loadedKey, setLoadedKey] = useState('');
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [rentBilled, setRentBilled] = useState(0);
+  const requestKey = JSON.stringify([financeIds, ym, includeShared, retry]);
 
   useEffect(() => {
     if (!financeIds.length) return;
     let active = true;
-    setLoading(true);
+    setError('');
     Promise.all([
-      id => fetchPaymentRecords(id, ym),
+      id => fetchRentReceipts(id, ym),
+      id => fetchPaymentRecords(id, ym, { includeFormer: true }),
       id => fetchExpenses(id, ym),
       id => fetchIncomeRecords(id, ym),
       id => fetchDepositSettlementsForMonth(id, ym),
       id => fetchBookingsForMonth(id, ym),
       id => fetchTenants(id),
     ].map(read => Promise.all(financeIds.map(read)).then(results => results.flat())))
-      .then(([recs, exps, incs, deposits, bks, occupants]) => {
+      .then(([recs, billed, exps, incs, deposits, bks, occupants]) => {
         if (!active) return;
         setTenants(occupants);
         setRecords(recs);
+        setRentBilled(billed.reduce((sum, record) => sum + record.amount, 0));
         setExpenses(exps.filter(e => includeShared || !e.shared));
         setIncomeRecs(incs);
         setDepositSettlements(deposits);
         setMonthlyBookings(bks || []);
       })
-      .catch(console.error)
-      .finally(() => { if (active) setLoading(false); });
+      .catch(() => { if (active) setError('Could not load the figures for this month and scope.'); })
+      .finally(() => { if (active) setLoadedKey(requestKey); });
     return () => { active = false; };
-  }, [financeIds, ym, includeShared]);
+  }, [financeIds, ym, includeShared, requestKey]);
 
   const recon = useMemo(() => {
     return reconcileMonthlyAccounts({
@@ -968,14 +977,19 @@ function PLTab({ financeIds, includeShared }) {
 
   const profitColor = netProfit >= 0 ? 'text-leaf' : 'text-coral';
   const profitLabel = netProfit >= 0 ? 'Net Profit' : 'Net Loss';
-  const hasData = totalIncome > 0 || totalExpenses > 0;
+  const hasData = totalIncome > 0 || totalExpenses > 0 || rentBilled > 0;
 
   return (
     <div className="flex flex-col gap-4">
       <MonthNav ym={ym} onChange={setYm} />
 
-      {loading ? (
+      {loadedKey !== requestKey && financeIds.length ? (
         <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-slate2" /></div>
+      ) : error ? (
+        <Card className="p-4">
+          <p role="alert">{error}</p>
+          <Btn className="mt-3" onClick={() => setRetry(value => value + 1)}>Retry</Btn>
+        </Card>
       ) : !hasData ? (
         <Card>
           <EmptyState icon={TrendingUp} title="No data for this month" body="Collect rent and add expenses to see your P&L statement." />
@@ -990,17 +1004,25 @@ function PLTab({ financeIds, includeShared }) {
             <p className="mt-1 text-xs text-slate2">{ymLabel(ym)}</p>
           </div>
 
+          <Card className="flex items-center justify-between gap-3 p-4">
+            <div>
+              <p className="font-semibold">Rent billed for {ymLabel(ym)}</p>
+              <p className="text-xs text-slate2">Total from rent records for this billing month</p>
+            </div>
+            <span className="font-semibold tabular-nums">{fmt(rentBilled)}</span>
+          </Card>
+
           {/* Income section */}
           <Card className="overflow-hidden">
             <div className="px-4 py-2.5 border-b border-border flex items-center justify-between">
-              <Label>Income</Label>
+              <Label>Recorded inflows</Label>
               <span className="text-sm font-bold text-leaf tabular-nums">{fmt(totalIncome)}</span>
             </div>
             <div className="divide-y divide-border">
               <div className="flex items-center justify-between px-4 py-3">
                 <div>
-                  <p className="text-sm text-ink">Rent Collected</p>
-                  <p className="text-xs text-slate2">{paidRecords.length} {paidRecords.length === 1 ? "tenant" : "tenants"} paid</p>
+                  <p className="text-sm text-ink">Rent received by payment date</p>
+                  <p className="text-xs text-slate2">{paidRecords.length} rent payment{paidRecords.length === 1 ? "" : "s"}</p>
                 </div>
                 <span className="text-sm font-semibold tabular-nums text-ink">{fmt(rentCollected)}</span>
               </div>
@@ -1026,7 +1048,7 @@ function PLTab({ financeIds, includeShared }) {
                 <div className="flex items-center justify-between px-4 py-3">
                   <div>
                     <p className="text-sm text-ink">Admission Fees</p>
-                    <p className="text-xs text-slate2">{newThisMonth.length} new tenant{newThisMonth.length !== 1 ? 's' : ''}</p>
+                    <p className="text-xs text-slate2">Based on {newThisMonth.length} new tenant{newThisMonth.length !== 1 ? 's' : ''}</p>
                   </div>
                   <span className="text-sm font-semibold tabular-nums text-ink">{fmt(admissionIncome)}</span>
                 </div>
@@ -1044,7 +1066,7 @@ function PLTab({ financeIds, includeShared }) {
                 <div className="flex items-center justify-between px-4 py-3">
                   <div>
                     <p className="text-sm text-ink">Deposits Collected</p>
-                    <p className="text-xs text-slate2">from new tenants this month</p>
+                    <p className="text-xs text-slate2">based on new tenant records · excluded from profit</p>
                   </div>
                   <span className="text-sm font-semibold tabular-nums text-ink">{fmt(depositCollected)}</span>
                 </div>
@@ -1090,12 +1112,13 @@ function PLTab({ financeIds, includeShared }) {
 
 // ─── Root ─────────────────────────────────────────────────────────────────────
 
-export default function FinancePage({ properties, selectedPropertyId, propertyName, organizationId, tenants, onViewTenant, onPaymentChange, upiId, openTabRequest, onTabChange, canDelete = true, canManageBills = false }) {
+export default function FinancePage({ properties, selectedPropertyId, propertyName, organizationId, tenants, onViewTenant, onPaymentChange, openTabRequest, onTabChange, canDelete = true, canManageBills = false }) {
   const [scope, setScope] = useState('all');
   const [entryProperty, setEntryProperty] = useState('');
   const buildings = useMemo(() => (properties ?? []).filter(p => p.organization_id === organizationId && !p.is_demo), [properties, organizationId]);
   const financeIds = useMemo(() => scope === 'all' && buildings.length ? buildings.map(p => p.id)
     : [buildings.find(p => p.id === scope)?.id ?? selectedPropertyId].filter(Boolean), [scope, buildings, selectedPropertyId]);
+  const rentProperties = useMemo(() => financeIds.map(id => properties.find(property => property.id === id)).filter(Boolean), [financeIds, properties]);
   const entryId = scope === 'all' && financeIds.includes(entryProperty) ? entryProperty : financeIds[0];
   const [tab, setTab] = useState(() => {
     const saved = localStorage.getItem('stayops_finance_tab');
@@ -1120,8 +1143,7 @@ export default function FinancePage({ properties, selectedPropertyId, propertyNa
   return (
     <div className="flex flex-col gap-3">
       <SubNav active={tab} onChange={changeTab} />
-      {tab === 'rent' && <RentTab selectedPropertyId={selectedPropertyId} propertyName={propertyName} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} upiId={upiId} checkRequest={openTabRequest?.action === 'check' ? openTabRequest : null} />}
-      {['expenses', 'income', 'pl', 'upcoming'].includes(tab) && buildings.length > 1 && (
+      {['rent', 'expenses', 'income', 'pl', 'upcoming'].includes(tab) && buildings.length > 1 && (
         <div className="flex flex-wrap gap-3 text-sm">
           <label className="flex w-full flex-col gap-1 font-semibold text-slate2">Finance scope <select className="min-h-11 w-full rounded-xl border border-border bg-white px-3 text-ink" value={scope} onChange={e => setScope(e.target.value)}>
             <option value="all">All StayB · Both properties</option>
@@ -1132,6 +1154,7 @@ export default function FinancePage({ properties, selectedPropertyId, propertyNa
           </select></label>}
         </div>
       )}
+      {tab === 'rent' && <RentTab rentProperties={rentProperties} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} checkRequest={openTabRequest?.action === 'check' ? openTabRequest : null} />}
       {tab === 'expenses'  && <ExpensesTab key={entryId} financeIds={financeIds} selectedPropertyId={entryId} propertyName={scope === "all" && buildings.length > 1 ? "All StayB" : buildings.find(p => p.id === entryId)?.name ?? propertyName} addRequest={addRequest} canDelete={canDelete} includeShared={scope === 'all'} />}
       {tab === 'income' && <IncomeTab key={entryId} financeIds={financeIds} selectedPropertyId={entryId} organizationId={organizationId} tenants={tenants} />}
       {tab === 'upcoming' && <UpcomingPayments key={organizationId} organizationId={organizationId} buildings={buildings} propertyFilter={scope === 'all' ? null : entryId} canManage={canManageBills} />}

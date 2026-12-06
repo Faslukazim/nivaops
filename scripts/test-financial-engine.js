@@ -154,7 +154,8 @@ console.log('--- RUNNING FINANCIAL ENGINE TESTS (P0 & P1) ---');
   assert.equal(recon.inflow.depositsCollected, 500, 'Deposit is 500');
   assert.equal(recon.inflow.rentCollected, 7000, 'Rent collected is 7000');
   assert.equal(recon.inflow.totalInflow, 8000, 'Total cash inflow is 8000 (no double counting of advance)');
-  assert.equal(recon.netProfit, 6500);
+  assert.equal(recon.netCashflow, 6500);
+  assert.equal(recon.netProfit, 6000, 'Refundable deposits are excluded from profit');
   console.log('✓ Test 7 Passed: Accounts Reconciliation with Converted Booking (Zero Double-Counting)');
 }
 
