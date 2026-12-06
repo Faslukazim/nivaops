@@ -263,6 +263,35 @@ function AppLogo({ onClick, compact = false }) {
   );
 }
 
+function UpdateAppButton() {
+  const toast = useToast();
+  const [updating, setUpdating] = useState(false);
+
+  async function updateApp() {
+    setUpdating(true);
+    try {
+      const response = await fetch(window.location.href, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!response.ok) throw new Error('App download unavailable');
+      const registration = await navigator.serviceWorker?.getRegistration();
+      if (registration) await registration.update();
+      window.location.reload();
+    } catch {
+      setUpdating(false);
+      toast.error('Could not update NivaOps. Check your connection and try again.');
+    }
+  }
+
+  return (
+    <Btn variant="secondary" size="sm" className="min-h-10 shrink-0" disabled={updating} onClick={updateApp}>
+      {updating ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
+      {updating ? 'Updating…' : 'Update app'}
+    </Btn>
+  );
+}
+
 function Header({ properties, selectedPropertyId, onPropertyChange, loadingProperties, onSignOut, isAdmin, onOpenAdmin, canAddProperty, onAddProperty, onDeleteProperty, onRenameProperty, onGoHome, showProperty = true, isOwner = true }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const handleLogoClick = onGoHome;
@@ -290,6 +319,7 @@ function Header({ properties, selectedPropertyId, onPropertyChange, loadingPrope
           <ShieldCheck className="h-4 w-4" />
         </button>
       )}
+      <UpdateAppButton />
       {onSignOut && <SignOutBtn onSignOut={onSignOut} />}
     </>
   );
@@ -340,6 +370,7 @@ function Header({ properties, selectedPropertyId, onPropertyChange, loadingPrope
               </IconBtn>
             </div>
             <div className="p-5 flex flex-col gap-3.5">
+              <UpdateAppButton />
               <div className="rounded-2xl bg-[#F5F5F7] border border-black/[0.04] p-3.5">
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-slate2 mb-2">Property</p>
                 <PropertyPill
