@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { Loader2, X, Download, Share } from 'lucide-react';
 import { hasSupabaseConfig } from './lib/supabase';
 import { getSession, onAuthChange, fetchMemberships, signIn } from './services/authService';
@@ -121,6 +121,7 @@ export default function Root() {
   const pgCity = usePgListingRoute();
   const tenantId = linkedTenantId();
   const [session, setSession] = useState(undefined);
+  const authUserId = useRef(null);
   const [memberships, setMemberships] = useState(undefined);
   const [membershipError, setMembershipError] = useState('');
   const [showAuth, setShowAuth] = useState(true);
@@ -141,11 +142,13 @@ export default function Root() {
   };
 
   const loadMemberships = useCallback(async () => {
+    const userId = authUserId.current;
     setMembershipError('');
     try {
       const m = await fetchMemberships();
-      setMemberships(m);
+      if (authUserId.current === userId) setMemberships(m);
     } catch (e) {
+      if (authUserId.current !== userId) return;
       setMembershipError(e.message || 'Could not load your workspace.');
       setMemberships([]);
     }
@@ -154,12 +157,24 @@ export default function Root() {
   useEffect(() => {
     if (!hasSupabaseConfig) return;
     let active = true;
+    let receivedAuthEvent = false;
+    function applySession(nextSession) {
+      const nextUserId = nextSession?.user?.id ?? null;
+      if (authUserId.current !== nextUserId) {
+        authUserId.current = nextUserId;
+        setMemberships(undefined);
+        setMembershipError('');
+      }
+      setSession(nextSession);
+    }
+
     getSession()
-      .then(s => { if (active) setSession(s); })
-      .catch(() => { if (active) setSession(null); });
+      .then(s => { if (active && !receivedAuthEvent) applySession(s); })
+      .catch(() => { if (active && !receivedAuthEvent) applySession(null); });
     const unsub = onAuthChange(s => {
-      setSession(s);
-      setMemberships(undefined);
+      if (!active) return;
+      receivedAuthEvent = true;
+      applySession(s);
     });
     return () => { active = false; unsub(); };
   }, []);
@@ -199,7 +214,7 @@ export default function Root() {
   // ── Signed in — loading memberships ────────────────────────────────────────
   if (memberships === undefined) return <FullScreenLoader />;
 
-  const signOut = () => { setSession(null); setMemberships(undefined); setShowAuth(true); setAdminMode(false); };
+  const signOut = () => { authUserId.current = null; setSession(null); setMemberships(undefined); setShowAuth(true); setAdminMode(false); };
 
   if (tenantId) return <TenantIdLinkPage key={session.user.id + tenantId} tenantId={tenantId} userId={session.user.id} />;
 
