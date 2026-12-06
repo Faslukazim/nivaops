@@ -820,7 +820,6 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
             onConfirm={handleConfirmPaid}
             onCancel={() => setCollectingBed(null)}
           />
-        );
       )}
     </div>
   );
