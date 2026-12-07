@@ -1448,6 +1448,11 @@ function HomeScope({ properties, selectedPropertyId, active, onRooms, children }
   }), { rooms: 0, beds: 0, occupied: 0, vacant: 0, reserved: 0 });
 
   return <div className="flex flex-col gap-4">
+    <p className="text-sm font-medium text-slate2">
+      {new Intl.DateTimeFormat('en-IN', {
+        weekday: 'long', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata',
+      }).format(new Date())}
+    </p>
       <div>
         {totals ? <StatStrip stats={[
           { label: 'Rooms', value: totals.rooms },
