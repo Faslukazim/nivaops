@@ -76,3 +76,27 @@ select {
 .animate-fade-in { animation: fadeInUp 0.2s ease-out both; }
 .pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
 .pt-safe { padding-top: env(safe-area-inset-top, 0px); }
+
+/* Keep keyboard focus visible across navigation, forms, and dialogs. */
+:where(button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--color-green-hover);
+  outline-offset: 3px;
+}
+
+/* Dialog actions stay in reach on short screens. */
+dialog {
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+@media (max-width: 639px) {
+  :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    font-size: max(1rem, 16px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter, .animate-fade-in, .skeleton {
+    animation: none;
+  }
+}
