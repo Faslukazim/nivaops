@@ -1124,7 +1124,7 @@ export default function FinancePage({ properties, selectedPropertyId, propertyNa
       {['rent', 'expenses', 'income', 'pl', 'upcoming'].includes(tab) && buildings.length > 1 && (
         <div className="flex flex-wrap gap-3 text-sm">
           <label className="flex w-full flex-col gap-1 font-semibold text-slate2">Finance scope <select className="min-h-11 w-full rounded-xl border border-border bg-white px-3 text-ink" value={scope} onChange={e => setScope(e.target.value)}>
-            <option value="all">All StayB · Both properties</option>
+            <option value="all">All StayB</option>
             {buildings.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select></label>
           {scope === 'all' && ['expenses', 'income'].includes(tab) && <label>Record new entries under <select value={entryId} onChange={e => setEntryProperty(e.target.value)}>
