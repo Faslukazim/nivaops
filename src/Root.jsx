@@ -218,6 +218,8 @@ export default function Root() {
 
   if (tenantId) return <TenantIdLinkPage key={session.user.id + tenantId} tenantId={tenantId} userId={session.user.id} />;
 
+  if (tenantId) return <TenantIdLinkPage key={session.user.id + tenantId} tenantId={tenantId} userId={session.user.id} />;
+
   // ── Admin (check before org — admin has no org membership) ────────────────
   if (session.user?.id === ADMIN_UID && (adminMode || (memberships.length === 0 && !membershipError))) {
     return <AdminPage onSignOut={signOut} onOpenApp={() => setAdminMode(false)} />;
