@@ -1,3 +1,4 @@
+import { dateInIndia } from './utils/receiptDate';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronRight, Loader2, MessageCircle, Phone, X } from 'lucide-react';
@@ -125,7 +126,7 @@ export default function TenantProfile({ tenant, properties, onClose, onOpenRent,
                     <span>
                       {formatMonth(payment.month)}
                       {payment.status === 'paid' && payment.paid_at && (
-                        <span className="block text-xs text-slate2">Paid {payment.paid_at.slice(0, 10)}</span>
+                        <span className="block text-xs text-slate2">Paid {dateInIndia(new Date(payment.paid_at))}</span>
                       )}
                     </span>
                     <span className="flex items-center gap-2 font-medium tabular-nums">
