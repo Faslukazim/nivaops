@@ -183,7 +183,7 @@ function RentStatusRow({ r, ym, propertyId, onMarkPaid, onMarkUnpaid, onViewTena
             <span className="select-text tabular-nums">{phone}</span>
             <button type="button" onClick={copyPhone}
               className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 font-semibold text-ink hover:bg-mist">
-              <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Copy number
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Copy
             </button>
           </div>
         )}
