@@ -5,6 +5,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import UpcomingPayments from './UpcomingPayments';
 import { useToast } from './lib/toast.jsx';
+import { supabase } from './lib/supabase';
 import {
   ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, Plus, Trash2,
   Loader2, CreditCard, TrendingUp, TrendingDown, Camera, Copy,
@@ -369,6 +370,17 @@ function RentTab({ rentProperties, onViewTenant, onPaymentChange, checkRequest }
         <CollectModal
           record={{ ...collecting, bookingAdvance: collecting.isMoveInMonth ? collecting.bookingAdvance : 0 }}
           context={[collecting.propertyName, ymLabel(ym)].filter(Boolean).join(' · ')}
+          onCorrectDue={async value => {
+            const amount = Math.round(value * 100) / 100;
+            if (!Number.isFinite(amount) || amount <= 0) throw new Error('Invalid rent charge');
+            const { data, error } = await supabase.from('payment_records')
+              .update({ amount }).eq('id', collecting.id).eq('status', collecting.status)
+              .neq('status', 'paid').eq('amount', collecting.amount).select('id').single();
+            if (error || !data) throw error || new Error('Rent charge changed');
+            setRecords(rows => rows.map(row => row.id === collecting.id ? { ...row, amount } : row));
+            setCollecting({ ...collecting, amount });
+            return amount;
+          }}
           onConfirm={confirmPaid}
           onCancel={() => setCollecting(null)}
         />
