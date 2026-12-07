@@ -601,6 +601,7 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
   const saving = useRef(false);
   const titleId = useId();
   const [amount, setAmount] = useState(String(record.amount));
+  const [editingDue, setEditingDue] = useState(false);
   const [correctedDue, setCorrectedDue] = useState(String(record.amount));
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -619,7 +620,7 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (!canSave || saving.current) return;
+    if (!canSave || editingDue || saving.current) return;
     saving.current = true;
     setBusy(true);
     setError('');
@@ -656,13 +657,22 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
               </div>
             )}
             <p className="flex items-center justify-between gap-2 text-sm font-semibold">
-              <span>Amount due</span><span className="text-lg tabular-nums">{fmt(record.amount, 2)}</span>
+              <span>Amount due</span>
+              <span className="flex items-center gap-2">
+                <span className="text-lg tabular-nums">{fmt(record.amount, 2)}</span>
+                {onCorrectDue && !editingDue && (
+                  <Btn type="button" size="sm" disabled={busy} onClick={() => {
+                    setCorrectedDue(String(record.amount));
+                    setEditingDue(true);
+                  }}>Edit</Btn>
+                )}
+              </span>
             </p>
           </div>
 
-          {onCorrectDue && (
-            <details className="rounded-xl border border-border p-3">
-              <summary className="cursor-pointer text-sm font-medium">Correct amount due</summary>
+          {editingDue && (
+            <div className="rounded-xl border border-border p-3">
+              <p className="text-sm font-medium">Correct amount due</p>
               <div className="mt-2 flex items-center gap-2">
                 <input aria-label="Corrected amount due" type="number" min="0.01" step="any"
                   inputMode="decimal" defaultValue={record.amount}
@@ -676,6 +686,7 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
                   try {
                     const due = await onCorrectDue(Number(correctedDue));
                     setAmount(String(due));
+                    setEditingDue(false);
                     setReason('');
                   } catch {
                     setError('Could not correct the amount due. Refresh and try again.');
@@ -683,14 +694,14 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
                     saving.current = false;
                     setBusy(false);
                   }
-                }}>Save due</Btn>
+                }} className="shrink-0">Save due</Btn>
               </div>
-            </details>
+              <Btn type="button" disabled={busy} onClick={() => setEditingDue(false)}>Discard edit</Btn>
+            </div>
           )}
           <p className="text-sm text-slate2">Verify the bank credit before saving.</p>
-          <details className="rounded-xl border border-border">
-            <summary className="cursor-pointer px-3 py-2.5 text-sm font-medium">Adjust amount</summary>
-            <fieldset disabled={busy} className="space-y-3 px-3 pb-3">
+          <div className="rounded-xl border border-border">
+            <fieldset disabled={busy || editingDue} className="space-y-3 p-3">
               <label className="block text-sm font-medium">
                 Amount received (₹)
                 <input type="number" min="0.01" max={duePaise / 100} step="any" inputMode="decimal"
@@ -715,13 +726,13 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
                 <p className="text-sm text-coral">Enter an amount between {fmt(0.01, 2)} and {fmt(duePaise / 100, 2)}.</p>
               )}
             </fieldset>
-          </details>
+          </div>
           {error && <p role="alert" className="text-sm text-coral">{error}</p>}
         </div>
 
         <div className="flex gap-2 border-t border-border bg-white px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <Btn variant="secondary" disabled={busy} onClick={onCancel} className="min-h-11 flex-1">Cancel</Btn>
-          <Btn type="submit" variant="primary" disabled={busy || !canSave} className="min-h-11 flex-[2] disabled:opacity-50">
+          <Btn type="submit" variant="primary" disabled={busy || editingDue || !canSave} className="min-h-11 flex-[2] disabled:opacity-50">
             {busy ? 'Saving…' : canSave ? `Record ${fmt(amountPaise / 100, 2)}` : 'Record payment'}
           </Btn>
         </div>
