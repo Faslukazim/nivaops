@@ -7,14 +7,14 @@ import {
 } from 'lucide-react';
 import { createTenant, deleteTenant, vacateTenant, giveVacateNotice, cancelVacateNotice, undoVacate, fetchTenants, fetchVacatedTenants, fetchMovedOutThisMonth, forfeitDeposit, returnDeposit, updateTenant, fetchDepositSettlementsForMonth } from './services/tenantService';
 import { addIncomeRecord, uploadIdPhoto, saveTenantIdPhoto, fetchIncomeRecords } from './services/incomeService';
-import { fetchPaymentRecords } from './services/paymentService';
+import { ensurePaymentRecords, fetchPaymentRecords } from './services/paymentService';
 import { logActivity, fetchRecentActivity } from './services/activityService';
 import { fetchProperties, fetchRoomsWithBeds, updatePropertyUpiId, updatePropertyName, createProperty, deleteProperty } from './services/propertyService';
 import { fetchExpenses } from './services/financeService';
 import { seedSampleWorkspace, clearSampleWorkspace } from './services/seedService';
 import { fetchBookings, convertBooking } from './services/bookingService';
 import { hasSupabaseConfig } from './lib/supabase';
-import { STATUS, computeTenantStatus } from './utils/paymentStatus';
+import { STATUS, computeRecordStatus, computeTenantStatus } from './utils/paymentStatus';
 import { calculateMoveInFinancials } from './utils/financialEngine';
 import RoomsPage from './RoomsPage';
 import FinancePage from './FinancePage';
@@ -2432,6 +2432,36 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     property.organization_id === activeProperty?.organization_id
     && Boolean(property.is_demo) === Boolean(activeProperty?.is_demo)
   ), [properties, activeProperty]);
+  const [openingRentAlert, setOpeningRentAlert] = useState(null);
+  const checkedRentScope = useRef(null);
+
+  useEffect(() => {
+    if (!session?.user?.id || !hasSupabaseConfig || (role !== 'owner' && role !== 'manager')
+      || !businessProperties.length || activeProperty?.is_demo) return;
+
+    const scope = JSON.stringify([session.user.id, businessProperties.map(p => p.id).sort()]);
+    if (checkedRentScope.current === scope) return;
+    let cancelled = false;
+    const now = new Date();
+    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+    Promise.all(businessProperties.map(async property => {
+      await ensurePaymentRecords(property.id, month);
+      return fetchPaymentRecords(property.id, month);
+    })).then(groups => {
+      if (cancelled) return;
+      checkedRentScope.current = scope;
+      const statuses = groups.flat().map(record => computeRecordStatus(record, month));
+      setOpeningRentAlert({
+        scope,
+        overdue: statuses.filter(status => status === STATUS.OVERDUE).length,
+        dueToday: statuses.filter(status => status === STATUS.DUE_TODAY).length,
+      });
+    }).catch(() => {});
+
+    return () => { cancelled = true; };
+  }, [session?.user?.id, role, businessProperties, activeProperty?.is_demo]);
+
   const loadBusinessTenants = useCallback(async () => (
     await Promise.all((businessProperties.length ? businessProperties : [{ id: null }])
       .map(property => fetchTenants(property.id)))
@@ -2921,6 +2951,24 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       )}
 
       <main className="mx-auto max-w-5xl px-4 py-4 sm:px-6 sm:py-5">
+        {(role === 'owner' || role === 'manager') && !activeProperty?.is_demo
+          && openingRentAlert?.scope === JSON.stringify([session?.user?.id, businessProperties.map(p => p.id).sort()])
+          && (openingRentAlert.overdue > 0 || openingRentAlert.dueToday > 0) && (
+          <section className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber/30 bg-white px-4 py-2">
+            <p role="status" className="mr-auto text-sm font-medium text-ink">
+              This month’s rent · {openingRentAlert.overdue} overdue · {openingRentAlert.dueToday} due today
+            </p>
+            <Btn type="button" size="sm" variant="secondary" onClick={() => {
+              setOpeningRentAlert(null);
+              setFinanceOpenRequest({ tab: 'rent' });
+              navigateTo('finance');
+            }}>View rent</Btn>
+            <IconBtn variant="ghost" aria-label="Dismiss rent alert" onClick={() => setOpeningRentAlert(null)}>
+              <X className="h-4 w-4" />
+            </IconBtn>
+          </section>
+        )}
+
         {error && (
           <div className="mb-4 rounded-lg border border-coral/30 bg-coral/5 px-4 py-3 text-sm text-coral flex items-start justify-between gap-3">
             {error}
