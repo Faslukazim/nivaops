@@ -1,3 +1,4 @@
+import { dateInIndia } from './utils/receiptDate';
 // ─── Finance Page ─────────────────────────────────────────────────────────────
 // Sub-tabs: Rent | Income | Expenses | P&L
 // This is the primary decision-making module for hostel operators.
@@ -155,7 +156,7 @@ function RentStatusRow({ r, ym, propertyId, onMarkPaid, onMarkUnpaid, onViewTena
       <p className="text-xs text-slate2">
         {r.amountCollected != null && r.amountCollected !== r.amount
           ? <>{fmt(r.amountCollected)} collected · <span className="text-coral">{fmt(r.amount - r.amountCollected)} deducted</span>{r.deductionReason ? ` · ${r.deductionReason}` : ''}</>
-          : `Paid ${String(r.paidAt).slice(0, 10)}`}
+          : `Paid ${dateInIndia(new Date(r.paidAt))}`}
       </p>
     );
   } else if (st === STATUS.UPCOMING) {
@@ -310,11 +311,11 @@ function RentTab({ rentProperties, onViewTenant, onPaymentChange, checkRequest }
     }
   }
 
-  async function confirmPaid(amountCollected, deductionReason) {
+  async function confirmPaid(amountCollected, deductionReason, receiptDate) {
     const record = collecting;
-    await markRecordPaid(record.id, amountCollected, deductionReason);
+    const paidAt = await markRecordPaid(record.id, amountCollected, deductionReason, receiptDate);
     setRecords(rows => rows.map(row => row.id === record.id
-      ? { ...row, status: 'paid', paidAt: new Date().toISOString(), amountCollected, deductionReason }
+      ? { ...row, status: 'paid', paidAt, amountCollected, deductionReason }
       : row));
     setCollecting(null);
     toast.success('Rent payment recorded');
@@ -381,6 +382,7 @@ function RentTab({ rentProperties, onViewTenant, onPaymentChange, checkRequest }
             setCollecting({ ...collecting, amount });
             return amount;
           }}
+          chooseReceiptDate
           onConfirm={confirmPaid}
           onCancel={() => setCollecting(null)}
         />

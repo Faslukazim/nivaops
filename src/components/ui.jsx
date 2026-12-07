@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { Loader2, MessageCircle, CheckCircle2, LogOut, Link2, X, UserMinus } from 'lucide-react';
 import { createPaymentLink } from '../services/paymentLinkService';
 import { fetchCurrentMonthPaymentRecord, updatePaymentRecordAmount } from '../services/paymentService';
+import { dateInIndia } from '../utils/receiptDate';
 import { useToast } from '../lib/toast.jsx';
 
 // ─── SignOutBtn ───────────────────────────────────────────────────────────────
@@ -596,11 +597,13 @@ export function MoneyInput({ value, onChange, min = 0, className = '' }) {
 
 const DEDUCTION_REASONS = ['Food not taken', 'Home leave', 'Temporary discount', 'Adjustment', 'Other'];
 
-export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDue }) {
+export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDue, chooseReceiptDate = false }) {
   const dialog = useRef(null);
   const saving = useRef(false);
   const titleId = useId();
   const [amount, setAmount] = useState(String(record.amount));
+  const today = dateInIndia();
+  const [receiptDate, setReceiptDate] = useState(today);
   const [editingDue, setEditingDue] = useState(false);
   const [correctedDue, setCorrectedDue] = useState(String(record.amount));
   const [reason, setReason] = useState('');
@@ -625,7 +628,7 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
     setBusy(true);
     setError('');
     try {
-      await onConfirm(amountPaise / 100, deductionPaise > 0 ? reason : null);
+      await onConfirm(amountPaise / 100, deductionPaise > 0 ? reason : null, chooseReceiptDate ? receiptDate : undefined);
     } catch (err) {
       setError(err.message || 'Could not record the payment.');
     } finally {
@@ -712,6 +715,14 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
                 <Btn type="button" onClick={() => setAmount(String(Math.max(0.01, (amountPaise - 50000) / 100)))}>− ₹500</Btn>
                 <Btn type="button" onClick={() => setAmount(String(Math.min(duePaise, amountPaise + 50000) / 100))}>+ ₹500</Btn>
               </div>
+              {chooseReceiptDate && (
+                <label className="block text-sm font-medium">
+                  Receipt date
+                  <input type="date" required min="2000-01-01" max={today} value={receiptDate}
+                    onChange={event => setReceiptDate(event.target.value)}
+                    className="mt-1.5 block min-h-11 w-full min-w-0 rounded-xl border border-border bg-white px-3 text-base" />
+                </label>
+              )}
               {deductionPaise > 0 && (
                 <label className="block text-sm font-medium">
                   Reason for {fmt(deductionPaise / 100, 2)} deduction

@@ -1,4 +1,5 @@
 import { hasSupabaseConfig, supabase } from '../lib/supabase';
+import { dateInIndia, receiptTimestamp } from '../utils/receiptDate';
 import { fetchTenants } from './tenantService';
 import { calculateMoveInFinancials } from '../utils/financialEngine';
 
@@ -165,18 +166,24 @@ export async function updatePaymentRecordAmount(recordId, amount) {
   if (error) console.error('updatePaymentRecordAmount failed:', error);
 }
 
-export async function markRecordPaid(recordId, amountCollected, deductionReason) {
-  if (!hasSupabaseConfig) return;
-  const { error } = await supabase
+export async function markRecordPaid(recordId, amountCollected, deductionReason, receiptDate) {
+  const paidAt = receiptTimestamp(receiptDate);
+  if (!hasSupabaseConfig) return paidAt;
+  const { data, error } = await supabase
     .from('payment_records')
     .update({
       status: 'paid',
-      paid_at: new Date().toISOString(),
+      paid_at: paidAt,
       amount_collected: amountCollected ?? null,
       deduction_reason: deductionReason || null,
     })
-    .eq('id', recordId);
+    .eq('id', recordId)
+    .neq('status', 'paid')
+    .select('paid_at')
+    .maybeSingle();
   if (error) throw error;
+  if (!data) throw new Error('This rent record changed. Refresh before recording the payment.');
+  return data.paid_at;
 }
 
 export async function markTenantRecordPaid(tenantId, yearMonth, amountCollected, deductionReason) {
@@ -250,8 +257,9 @@ export async function fetchCurrentMonthPaymentRecord(propertyId, tenantId) {
 
 export async function syncOccupancyPaymentStatus(tenantId, status) {
   if (!hasSupabaseConfig) return;
+  // Occupancy tracks the billing cycle; payment_records.paid_at is the receipt date.
   const patch = status === 'Paid'
-    ? { payment_status: 'Paid', payment_date: new Date().toISOString().slice(0, 10) }
+    ? { payment_status: 'Paid', payment_date: dateInIndia() }
     : { payment_status: 'Unpaid', payment_date: null };
   const { error } = await supabase
     .from('occupancies')
