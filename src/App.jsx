@@ -267,6 +267,50 @@ function UpdateAppButton() {
   const toast = useToast();
   const [updating, setUpdating] = useState(false);
 
+  const [updatePending, setUpdatePending] = useState(false);
+
+  useEffect(() => {
+    const entry = [...document.scripts].find(script =>
+      script.type === 'module' && new URL(script.src, location.href).pathname.startsWith('/assets/')
+    );
+    if (!entry) return;
+
+    let active = true;
+    let checking = false;
+    async function checkVersion() {
+      if (checking || document.visibilityState !== 'visible') return;
+      checking = true;
+      try {
+        const response = await fetch(window.location.href, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(12000),
+        });
+        if (!response.ok) return;
+        const html = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const latest = [...html.scripts].find(script =>
+          script.type === 'module' &&
+          new URL(script.getAttribute('src') || '', response.url).pathname.startsWith('/assets/')
+        );
+        if (active && latest) {
+          setUpdatePending(new URL(latest.getAttribute('src'), response.url).pathname !== new URL(entry.src).pathname);
+        }
+      } catch {
+        // Keep the last known status when offline.
+      } finally {
+        checking = false;
+      }
+    }
+
+    checkVersion();
+    document.addEventListener('visibilitychange', checkVersion);
+    const timer = window.setInterval(checkVersion, 60000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', checkVersion);
+    };
+  }, []);
+
   async function updateApp() {
     setUpdating(true);
     try {
@@ -287,7 +331,7 @@ function UpdateAppButton() {
   return (
     <Btn variant="secondary" size="sm" className="min-h-10 shrink-0" disabled={updating} onClick={updateApp}>
       {updating ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
-      {updating ? 'Updating…' : 'Update app'}
+      {updating ? 'Updating…' : updatePending ? 'Update pending' : 'Update app'}
     </Btn>
   );
 }
