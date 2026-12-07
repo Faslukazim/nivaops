@@ -1415,7 +1415,7 @@ function MovedOutThisMonth({ tenants }) {
   );
 }
 
-function HomeScope({ properties, selectedPropertyId, active, onPropertyChange, onRooms, onFinance, children }) {
+function HomeScope({ properties, selectedPropertyId, active, onPropertyChange, onRooms, children }) {
   const [combined, setCombined] = useState(true);
   const [result, setResult] = useState(null);
   const [retry, setRetry] = useState(0);
@@ -1450,20 +1450,18 @@ function HomeScope({ properties, selectedPropertyId, active, onPropertyChange, o
 
   return <div className="flex flex-col gap-4">
     <label className="flex flex-col gap-1 text-sm font-semibold text-slate2">
-      Home scope
-      <select className="min-h-11 rounded-xl border border-border bg-white px-3 text-ink"
+      <select aria-label="Home property" className="min-h-11 self-start rounded-xl border border-border bg-white px-3 text-ink"
         value={showCombined ? 'all' : selectedPropertyId}
         onChange={event => {
           setCombined(event.target.value === 'all');
           if (event.target.value !== 'all') onPropertyChange(event.target.value);
         }}>
-        <option value="all">All StayB · Both properties</option>
+        <option value="all">All StayB</option>
         {buildings.map(property => <option key={property.id} value={property.id}>{property.name}</option>)}
       </select>
     </label>
     {!showCombined ? children : <>
       <Card className="p-4 sm:p-5">
-        <h1 className="text-xl font-semibold text-ink">All StayB</h1>
         {totals ? <StatStrip stats={[
           { label: 'Rooms', value: totals.rooms },
           { label: 'Occupancy', color: 'text-leaf', value: totals.beds ? `${Math.round(totals.occupied / totals.beds * 100)}%` : '—', sub: `${totals.occupied} of ${totals.beds} beds` },
@@ -1472,12 +1470,6 @@ function HomeScope({ properties, selectedPropertyId, active, onPropertyChange, o
         ]} /> : snapshot?.error ? <div role="alert" className="mt-3 text-sm text-coral">
           Could not load both properties. <button type="button" className="underline" onClick={() => setRetry(value => value + 1)}>Retry</button>
         </div> : <p role="status" className="mt-3 text-sm text-slate2">Loading both properties…</p>}
-        {totals && <div className="mt-3">
-          {totals.beds > 0 && <div role="progressbar" aria-label="Recorded occupancy" aria-valuemin={0} aria-valuemax={totals.beds} aria-valuenow={totals.occupied} className="h-1.5 overflow-hidden rounded-full bg-mist">
-            <div className="h-full rounded-full bg-leaf" style={{ width: `${totals.occupied / totals.beds * 100}%` }} />
-          </div>}
-          <p className="mt-2 text-xs text-slate2">Based on beds and tenants recorded in NivaOps.</p>
-        </div>}
       </Card>
       <Card className="divide-y divide-border">
         {buildings.map(property => {
@@ -1490,7 +1482,6 @@ function HomeScope({ properties, selectedPropertyId, active, onPropertyChange, o
           </button>;
         })}
       </Card>
-      <Btn variant="primary" onClick={onFinance}>View Finance</Btn>
     </>}
   </div>;
 }
@@ -3013,7 +3004,6 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   properties={properties} selectedPropertyId={selectedPropertyId} active={page === 'dashboard'}
                   onPropertyChange={changeProperty}
                   onRooms={id => { changeProperty(id); navigateTo('rooms'); }}
-                  onFinance={() => openFinanceTab('pl')}
                 ><DashboardPage
                   tenants={tenants.filter(tenant => !activePropertyId || tenant.propertyId === activePropertyId)}
                   totalBeds={totalBeds}
