@@ -1447,19 +1447,8 @@ function HomeScope({ properties, selectedPropertyId, active, onRooms, children }
     reserved: sum.reserved + row.reserved,
   }), { rooms: 0, beds: 0, occupied: 0, vacant: 0, reserved: 0 });
 
-  const date = new Intl.DateTimeFormat('en-IN', {
-    weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata',
-  }).formatToParts(new Date());
-  const datePart = type => date.find(part => part.type === type)?.value;
-
-  return <div className="space-y-5">
-    <h1 className="text-2xl font-semibold tracking-tight text-ink">StayB overview</h1>
-    <div className="grid gap-4 md:grid-cols-[11rem_minmax(0,1fr)]">
-      <Card className="flex items-center gap-4 bg-mist p-5 md:flex-col md:items-start md:gap-1">
-        <span className="text-5xl font-semibold tabular-nums tracking-tight text-ink">{datePart('day')}</span>
-        <div className="text-sm font-medium text-slate2">{datePart('weekday')}<br />{datePart('month')}</div>
-      </Card>
-      <div className="min-w-0 self-center">
+  return <div className="flex flex-col gap-4">
+      <div>
         {totals ? <StatStrip stats={[
           { label: 'Rooms', value: totals.rooms },
           { label: 'Occupancy', color: 'text-leaf', value: totals.beds ? `${Math.round(totals.occupied / totals.beds * 100)}%` : '—', sub: `${totals.occupied} of ${totals.beds} beds` },
@@ -1469,9 +1458,6 @@ function HomeScope({ properties, selectedPropertyId, active, onRooms, children }
           Could not load occupancy. <button type="button" className="underline" onClick={() => setRetry(value => value + 1)}>Retry</button>
         </div> : <p role="status" className="mt-3 text-sm text-slate2">Loading occupancy…</p>}
       </div>
-    </div>
-    <section aria-label="Properties">
-      <h2 className="mb-2 text-sm font-semibold text-slate2">Properties</h2>
       <Card className="divide-y divide-border">
         {buildings.map(property => {
           const row = snapshot?.rows?.find(item => item.id === property.id);
@@ -1483,7 +1469,6 @@ function HomeScope({ properties, selectedPropertyId, active, onRooms, children }
           </button>;
         })}
       </Card>
-    </section>
   </div>;
 }
 
