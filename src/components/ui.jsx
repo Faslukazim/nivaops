@@ -596,11 +596,12 @@ export function MoneyInput({ value, onChange, min = 0, className = '' }) {
 
 const DEDUCTION_REASONS = ['Food not taken', 'Home leave', 'Temporary discount', 'Adjustment', 'Other'];
 
-export function CollectModal({ record, context, onConfirm, onCancel }) {
+export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDue }) {
   const dialog = useRef(null);
   const saving = useRef(false);
   const titleId = useId();
   const [amount, setAmount] = useState(String(record.amount));
+  const [correctedDue, setCorrectedDue] = useState(String(record.amount));
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -659,16 +660,47 @@ export function CollectModal({ record, context, onConfirm, onCancel }) {
             </p>
           </div>
 
+          {onCorrectDue && (
+            <details className="rounded-xl border border-border p-3">
+              <summary className="cursor-pointer text-sm font-medium">Correct amount due</summary>
+              <div className="mt-2 flex items-center gap-2">
+                <input aria-label="Corrected amount due" type="number" min="0.01" step="any"
+                  inputMode="decimal" defaultValue={record.amount}
+                  onChange={event => setCorrectedDue(event.target.value)}
+                  className="min-h-11 w-full rounded-xl border border-border px-3" />
+                <Btn type="button" disabled={busy || !(Number(correctedDue) > 0)} onClick={async () => {
+                  if (saving.current) return;
+                  saving.current = true;
+                  setBusy(true);
+                  setError('');
+                  try {
+                    const due = await onCorrectDue(Number(correctedDue));
+                    setAmount(String(due));
+                    setReason('');
+                  } catch {
+                    setError('Could not correct the amount due. Refresh and try again.');
+                  } finally {
+                    saving.current = false;
+                    setBusy(false);
+                  }
+                }}>Save due</Btn>
+              </div>
+            </details>
+          )}
           <p className="text-sm text-slate2">Verify the bank credit before saving.</p>
           <details className="rounded-xl border border-border">
             <summary className="cursor-pointer px-3 py-2.5 text-sm font-medium">Adjust amount</summary>
             <fieldset disabled={busy} className="space-y-3 px-3 pb-3">
               <label className="block text-sm font-medium">
                 Amount received (₹)
-                <input type="number" min="0.01" max={duePaise / 100} step="0.01" inputMode="decimal"
+                <input type="number" min="0.01" max={duePaise / 100} step="any" inputMode="decimal"
                   value={amount} onChange={event => setAmount(event.target.value)}
                   className="mt-1.5 min-h-11 w-full rounded-xl border border-border px-3 text-base" />
               </label>
+              <div className="flex gap-2">
+                <Btn type="button" onClick={() => setAmount(String(Math.max(0.01, (amountPaise - 50000) / 100)))}>− ₹500</Btn>
+                <Btn type="button" onClick={() => setAmount(String(Math.min(duePaise, amountPaise + 50000) / 100))}>+ ₹500</Btn>
+              </div>
               {deductionPaise > 0 && (
                 <label className="block text-sm font-medium">
                   Reason for {fmt(deductionPaise / 100, 2)} deduction
