@@ -1461,16 +1461,16 @@ function HomeScope({ properties, selectedPropertyId, active, onPropertyChange, o
       </select>
     </label>
     {!showCombined ? children : <>
-      <Card className="p-4 sm:p-5">
+      <div>
         {totals ? <StatStrip stats={[
           { label: 'Rooms', value: totals.rooms },
           { label: 'Occupancy', color: 'text-leaf', value: totals.beds ? `${Math.round(totals.occupied / totals.beds * 100)}%` : '—', sub: `${totals.occupied} of ${totals.beds} beds` },
           { label: 'Vacant beds', value: totals.vacant, color: totals.vacant ? 'text-amber' : 'text-slate2' },
           { label: 'Reserved beds', value: totals.reserved, color: totals.reserved ? 'text-amber' : 'text-slate2' },
         ]} /> : snapshot?.error ? <div role="alert" className="mt-3 text-sm text-coral">
-          Could not load both properties. <button type="button" className="underline" onClick={() => setRetry(value => value + 1)}>Retry</button>
-        </div> : <p role="status" className="mt-3 text-sm text-slate2">Loading both properties…</p>}
-      </Card>
+          Could not load occupancy. <button type="button" className="underline" onClick={() => setRetry(value => value + 1)}>Retry</button>
+        </div> : <p role="status" className="mt-3 text-sm text-slate2">Loading occupancy…</p>}
+      </div>
       <Card className="divide-y divide-border">
         {buildings.map(property => {
           const row = snapshot?.rows?.find(item => item.id === property.id);
