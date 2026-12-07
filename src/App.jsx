@@ -2433,6 +2433,9 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     && Boolean(property.is_demo) === Boolean(activeProperty?.is_demo)
   ), [properties, activeProperty]);
   const [openingRentAlert, setOpeningRentAlert] = useState(null);
+  const rentAlertDialog = useCallback(dialog => {
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
   const checkedRentScope = useRef(null);
 
   useEffect(() => {
@@ -2954,19 +2957,28 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         {(role === 'owner' || role === 'manager') && !activeProperty?.is_demo
           && openingRentAlert?.scope === JSON.stringify([session?.user?.id, businessProperties.map(p => p.id).sort()])
           && (openingRentAlert.overdue > 0 || openingRentAlert.dueToday > 0) && (
-          <section className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber/30 bg-white px-4 py-2">
-            <p role="status" className="mr-auto text-sm font-medium text-ink">
-              This month’s rent · {openingRentAlert.overdue} overdue · {openingRentAlert.dueToday} due today
-            </p>
-            <Btn type="button" size="sm" variant="secondary" onClick={() => {
-              setOpeningRentAlert(null);
-              setFinanceOpenRequest({ tab: 'rent' });
-              navigateTo('finance');
-            }}>View rent</Btn>
-            <IconBtn variant="ghost" aria-label="Dismiss rent alert" onClick={() => setOpeningRentAlert(null)}>
-              <X className="h-4 w-4" />
-            </IconBtn>
-          </section>
+          <dialog ref={rentAlertDialog} aria-labelledby="rent-alert-title"
+            onCancel={() => setOpeningRentAlert(null)}
+            className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-border bg-white p-5 text-ink shadow-lift backdrop:bg-ink/50">
+            <h2 id="rent-alert-title" className="text-lg font-semibold">Rent needs attention</h2>
+            <p className="mt-1 text-sm text-slate2">This month’s rent</p>
+            <div className="my-4 grid grid-cols-2 gap-3">
+              <div className="rounded-xl bg-coral/10 p-3 text-coral">
+                <strong className="block text-2xl">{openingRentAlert.overdue}</strong>Overdue
+              </div>
+              <div className="rounded-xl bg-amber/10 p-3 text-ink">
+                <strong className="block text-2xl">{openingRentAlert.dueToday}</strong>Due today
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Btn type="button" onClick={() => setOpeningRentAlert(null)}>Dismiss</Btn>
+              <Btn type="button" variant="primary" onClick={() => {
+                setOpeningRentAlert(null);
+                setFinanceOpenRequest({ tab: 'rent' });
+                navigateTo('finance');
+              }}>View rent</Btn>
+            </div>
+          </dialog>
         )}
 
         {error && (
