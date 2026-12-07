@@ -1415,14 +1415,13 @@ function MovedOutThisMonth({ tenants }) {
   );
 }
 
-function HomeScope({ properties, selectedPropertyId, active, onPropertyChange, onRooms, children }) {
-  const [combined, setCombined] = useState(true);
+function HomeScope({ properties, selectedPropertyId, active, onRooms, children }) {
   const [result, setResult] = useState(null);
   const [retry, setRetry] = useState(0);
   const selected = properties.find(property => property.id === selectedPropertyId);
   const buildings = properties.filter(property => !property.is_demo && property.organization_id === selected?.organization_id);
   const ids = buildings.map(property => property.id).join(',');
-  const showCombined = combined && buildings.length > 1 && !selected?.is_demo;
+  const showCombined = buildings.length > 1 && !selected?.is_demo;
 
   useEffect(() => {
     if (!active || !showCombined) return;
@@ -1449,18 +1448,6 @@ function HomeScope({ properties, selectedPropertyId, active, onPropertyChange, o
   }), { rooms: 0, beds: 0, occupied: 0, vacant: 0, reserved: 0 });
 
   return <div className="flex flex-col gap-4">
-    <label className="flex flex-col gap-1 text-sm font-semibold text-slate2">
-      <select aria-label="Home property" className="min-h-11 self-start rounded-xl border border-border bg-white px-3 text-ink"
-        value={showCombined ? 'all' : selectedPropertyId}
-        onChange={event => {
-          setCombined(event.target.value === 'all');
-          if (event.target.value !== 'all') onPropertyChange(event.target.value);
-        }}>
-        <option value="all">All StayB</option>
-        {buildings.map(property => <option key={property.id} value={property.id}>{property.name}</option>)}
-      </select>
-    </label>
-    {!showCombined ? children : <>
       <div>
         {totals ? <StatStrip stats={[
           { label: 'Rooms', value: totals.rooms },
@@ -1482,7 +1469,6 @@ function HomeScope({ properties, selectedPropertyId, active, onPropertyChange, o
           </button>;
         })}
       </Card>
-    </>}
   </div>;
 }
 
@@ -3002,7 +2988,6 @@ export default function App({ session, organizationName, organizationId: orgIdPr
               <div className={page !== 'dashboard' ? 'hidden' : enteringPage === 'dashboard' ? 'page-enter' : undefined}>
                 {mountedPages.has('dashboard') && <HomeScope
                   properties={properties} selectedPropertyId={selectedPropertyId} active={page === 'dashboard'}
-                  onPropertyChange={changeProperty}
                   onRooms={id => { changeProperty(id); navigateTo('rooms'); }}
                 ><DashboardPage
                   tenants={tenants.filter(tenant => !activePropertyId || tenant.propertyId === activePropertyId)}
