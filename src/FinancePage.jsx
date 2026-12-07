@@ -7,11 +7,11 @@ import UpcomingPayments from './UpcomingPayments';
 import { useToast } from './lib/toast.jsx';
 import {
   ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, Plus, Trash2,
-  Loader2, CreditCard, TrendingUp, TrendingDown, Camera,
+  Loader2, CreditCard, TrendingUp, TrendingDown, Camera, Copy,
 } from 'lucide-react';
 import {
   fmt, Label, Card, SectionHeader, Btn, IconBtn,
-  StatusBadge, WhatsAppLink, PaymentLinkBtn, EmptyState, CollectModal, MoneyInput,
+  StatusBadge, WhatsAppLink, PaymentLinkBtn, EmptyState, CollectModal, MoneyInput, normalizePhone,
 } from './components/ui';
 import {
   ensurePaymentRecords, fetchPaymentRecords, fetchRentReceipts,
@@ -127,6 +127,18 @@ const STATUS_META = {
 function RentStatusRow({ r, ym, propertyId, onMarkPaid, onMarkUnpaid, onViewTenant, upiId }) {
   const [confirmUndo, setConfirmUndo] = useState(false);
   const st = computeRecordStatus(r, ym);
+  const toast = useToast();
+  const phone = normalizePhone(r.phone) || String(r.phone ?? '').trim();
+
+  async function copyPhone() {
+    try {
+      await navigator.clipboard.writeText(phone);
+      toast.success('Phone number copied');
+    } catch {
+      toast.error('Could not copy. Select the phone number and copy it manually.');
+    }
+  }
+
   const daysOd = recordDaysOverdue(r, ym);
   const daysUntil = recordDaysUntilDue(r);
 
@@ -166,6 +178,15 @@ function RentStatusRow({ r, ym, propertyId, onMarkPaid, onMarkUnpaid, onViewTena
           </p>
         )}
         {statusLine}
+        {st !== STATUS.PAID && phone && (
+          <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate2">
+            <span className="select-text tabular-nums">{phone}</span>
+            <button type="button" onClick={copyPhone}
+              className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 font-semibold text-ink hover:bg-mist">
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Copy number
+            </button>
+          </div>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {st !== STATUS.PAID ? (
