@@ -560,7 +560,7 @@ export function isValidPhone(raw) {
 }
 
 // ─── MoneyInput ───────────────────────────────────────────────────────────────
-// [-] value [+] with ₹100 step. Hides native spinners. Large touch targets.
+// [-] value [+] with ₹500 step. Hides native spinners. Large touch targets.
 
 export function MoneyInput({ value, onChange, min = 0, className = '' }) {
   const num = Number(value) || 0;
@@ -568,21 +568,28 @@ export function MoneyInput({ value, onChange, min = 0, className = '' }) {
     <div className={`flex items-center rounded-lg border border-border bg-white overflow-hidden ${className}`}>
       <button
         type="button"
-        onClick={() => onChange(String(Math.max(min, num - 100)))}
+        onClick={() => onChange(String(Math.max(min, num - 500)))}
         className="flex items-center justify-center w-12 self-stretch text-2xl font-light text-slate2 hover:bg-mist active:bg-border transition-colors shrink-0 select-none"
       >
         −
       </button>
       <input
         type="number"
+        step="any"
+        inputMode="decimal"
         value={value}
         onChange={e => onChange(e.target.value)}
         min={min}
+        onKeyDown={e => {
+          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+          e.preventDefault();
+          onChange(String(Math.max(min, num + (e.key === 'ArrowUp' ? 500 : -500))));
+        }}
         className="flex-1 min-w-0 text-center text-sm font-bold text-ink bg-transparent py-3 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
       />
       <button
         type="button"
-        onClick={() => onChange(String(num + 100))}
+        onClick={() => onChange(String(num + 500))}
         className="flex items-center justify-center w-12 self-stretch text-2xl font-light text-slate2 hover:bg-mist active:bg-border transition-colors shrink-0 select-none"
       >
         +
