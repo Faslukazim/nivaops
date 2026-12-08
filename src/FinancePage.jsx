@@ -934,7 +934,7 @@ function IncomeTab({ financeIds, selectedPropertyId, organizationId, tenants }) 
   );
 }
 
-function PLTab({ financeIds, includeShared }) {
+function PLTab({ active, financeIds, includeShared }) {
   const [ym, setYm] = useState(ymNow);
   const [records, setRecords] = useState([]);
   const [expenses, setExpenses] = useState([]);
@@ -991,13 +991,19 @@ function PLTab({ financeIds, includeShared }) {
     total: expenses.filter(e => e.category === cat.id).reduce((s, e) => s + e.amount, 0),
   })).filter(c => c.total > 0);
 
+  const [revealedMonth, setRevealedMonth] = useState(null);
+  useEffect(() => {
+    if (!active) setRevealedMonth(null);
+  }, [active]);
+  const profitVisible = active && revealedMonth === ym;
+
   const profitColor = netProfit >= 0 ? 'text-leaf' : 'text-coral';
   const profitLabel = netProfit >= 0 ? 'Net Profit' : 'Net Loss';
   const hasData = totalIncome > 0 || totalExpenses > 0 || rentBilled > 0;
 
   return (
     <div className="flex flex-col gap-4">
-      <MonthNav ym={ym} onChange={setYm} />
+      <MonthNav ym={ym} onChange={month => { setRevealedMonth(null); setYm(month); }} />
 
       {loadedKey !== requestKey && financeIds.length ? (
         <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-slate2" /></div>
@@ -1013,10 +1019,17 @@ function PLTab({ financeIds, includeShared }) {
       ) : (
         <>
           {/* Net result — big call-out */}
-          <div className={`rounded-xl border-2 px-5 py-4 text-center ${netProfit >= 0 ? 'border-leaf/30 bg-leaf/5' : 'border-coral/30 bg-coral/5'}`}>
-            <Label>{profitLabel}{ym === ymNow() ? " so far" : ""}</Label>
+          <div className={`rounded-xl border-2 px-5 py-4 text-center ${!profitVisible ? 'border-border bg-white' : netProfit >= 0 ? 'border-leaf/30 bg-leaf/5' : 'border-coral/30 bg-coral/5'}`}>
+            <Label>{profitVisible ? profitLabel : "Net Profit"}{ym === ymNow() ? " so far" : ""}</Label>
             <p className="mt-1 text-xs text-slate2">Recorded income minus operating expenses</p>
-            <p className={`mt-1 text-4xl font-bold tabular-nums ${profitColor}`}>{fmt(Math.abs(netProfit))}</p>
+            <button
+              type="button"
+              aria-label={profitVisible ? 'Hide net result' : 'Show net result'}
+              onClick={() => setRevealedMonth(profitVisible ? null : ym)}
+              className={`mt-1 min-h-11 rounded-md px-2 text-4xl font-bold tabular-nums focus-visible:outline focus-visible:outline-2 ${profitVisible ? profitColor : 'text-ink'}`}
+            >
+              {profitVisible ? fmt(Math.abs(netProfit)) : '₹*****'}
+            </button>
             <p className="mt-1 text-xs text-slate2">{ymLabel(ym)}</p>
           </div>
 
@@ -1092,7 +1105,7 @@ function PLTab({ financeIds, includeShared }) {
 
 // ─── Root ─────────────────────────────────────────────────────────────────────
 
-export default function FinancePage({ properties, selectedPropertyId, propertyName, organizationId, tenants, onViewTenant, onPaymentChange, openTabRequest, onTabChange, canDelete = true, canManageBills = false }) {
+export default function FinancePage({ active, properties, selectedPropertyId, propertyName, organizationId, tenants, onViewTenant, onPaymentChange, openTabRequest, onTabChange, canDelete = true, canManageBills = false }) {
   const [scope, setScope] = useState('all');
   const [entryProperty, setEntryProperty] = useState('');
   const buildings = useMemo(() => (properties ?? []).filter(p => p.organization_id === organizationId && !p.is_demo), [properties, organizationId]);
@@ -1138,7 +1151,7 @@ export default function FinancePage({ properties, selectedPropertyId, propertyNa
       {tab === 'expenses'  && <ExpensesTab key={entryId} financeIds={financeIds} selectedPropertyId={entryId} propertyName={scope === "all" && buildings.length > 1 ? "All StayB" : buildings.find(p => p.id === entryId)?.name ?? propertyName} addRequest={addRequest} canDelete={canDelete} includeShared={scope === 'all'} />}
       {tab === 'income' && <IncomeTab key={entryId} financeIds={financeIds} selectedPropertyId={entryId} organizationId={organizationId} tenants={tenants} />}
       {tab === 'upcoming' && <UpcomingPayments key={organizationId} organizationId={organizationId} buildings={buildings} propertyFilter={scope === 'all' ? null : entryId} canManage={canManageBills} />}
-      {tab === 'pl' && <PLTab key={financeIds.join(",")} financeIds={financeIds} includeShared={scope === 'all'} />}
+      {tab === 'pl' && <PLTab active={active} key={financeIds.join(",")} financeIds={financeIds} includeShared={scope === 'all'} />}
     </div>
   );
 }
