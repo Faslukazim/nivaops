@@ -562,13 +562,15 @@ export function isValidPhone(raw) {
 // ─── MoneyInput ───────────────────────────────────────────────────────────────
 // [-] value [+] with ₹500 step. Hides native spinners. Large touch targets.
 
-export function MoneyInput({ value, onChange, min = 0, className = '' }) {
+export function MoneyInput({ value, onChange, min = 0, max = Infinity, label, className = '' }) {
   const num = Number(value) || 0;
+  const adjust = delta => onChange(String(Math.min(max, Math.max(min, Math.round((num + delta) * 100) / 100))));
   return (
     <div className={`flex items-center rounded-lg border border-border bg-white overflow-hidden ${className}`}>
       <button
         type="button"
-        onClick={() => onChange(String(Math.max(min, num - 500)))}
+        aria-label="Decrease by ₹500"
+        onClick={() => adjust(-500)}
         className="flex items-center justify-center w-12 self-stretch text-2xl font-light text-slate2 hover:bg-mist active:bg-border transition-colors shrink-0 select-none"
       >
         −
@@ -579,17 +581,20 @@ export function MoneyInput({ value, onChange, min = 0, className = '' }) {
         inputMode="decimal"
         value={value}
         onChange={e => onChange(e.target.value)}
+        aria-label={label}
         min={min}
+        max={Number.isFinite(max) ? max : undefined}
         onKeyDown={e => {
           if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
           e.preventDefault();
-          onChange(String(Math.max(min, num + (e.key === 'ArrowUp' ? 500 : -500))));
+          adjust(e.key === 'ArrowUp' ? 500 : -500);
         }}
         className="flex-1 min-w-0 text-center text-sm font-bold text-ink bg-transparent py-3 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
       />
       <button
         type="button"
-        onClick={() => onChange(String(num + 500))}
+        aria-label="Increase by ₹500"
+        onClick={() => adjust(500)}
         className="flex items-center justify-center w-12 self-stretch text-2xl font-light text-slate2 hover:bg-mist active:bg-border transition-colors shrink-0 select-none"
       >
         +
@@ -649,10 +654,10 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
       ref={dialog}
       aria-labelledby={titleId}
       onCancel={event => { event.preventDefault(); if (!saving.current) onCancel(); }}
-      className="fixed inset-x-0 bottom-0 top-auto m-0 w-full max-h-[90dvh] max-w-none overflow-y-auto rounded-t-2xl border border-border bg-white p-0 text-ink shadow-lift backdrop:bg-ink/40 sm:inset-0 sm:m-auto sm:max-w-sm sm:rounded-2xl"
+      className="fixed inset-x-0 bottom-0 top-auto m-0 w-full max-h-[90dvh] max-w-none overflow-hidden rounded-t-2xl border border-border bg-white p-0 text-ink shadow-lift backdrop:bg-ink/40 sm:inset-0 sm:m-auto sm:max-w-sm sm:rounded-2xl"
     >
-      <form onSubmit={handleSubmit}>
-        <div className="space-y-4 p-5">
+      <form onSubmit={handleSubmit} className="flex max-h-[89dvh] flex-col">
+        <div className="min-h-0 space-y-3 overflow-y-auto p-5">
           <div>
             <h2 id={titleId} className="text-lg font-semibold">Record payment</h2>
             <p className="mt-1 break-words text-sm text-slate2">{record.name} · Room {record.roomNumber} · Bed {record.bedNumber}</p>
@@ -684,10 +689,8 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
             <div className="rounded-xl border border-border p-3">
               <p className="text-sm font-medium">Correct amount due</p>
               <div className="mt-2 flex items-center gap-2">
-                <input aria-label="Corrected amount due" type="number" min="0.01" step="any"
-                  inputMode="decimal" defaultValue={record.amount}
-                  onChange={event => setCorrectedDue(event.target.value)}
-                  className="min-h-11 w-full rounded-xl border border-border px-3" />
+                <MoneyInput label="Corrected amount due" min={0.01} value={correctedDue}
+                  onChange={setCorrectedDue} className="min-w-0 flex-1" />
                 <Btn type="button" disabled={busy || !(Number(correctedDue) > 0)} onClick={async () => {
                   if (saving.current) return;
                   saving.current = true;
@@ -712,15 +715,10 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
           <p className="text-sm text-slate2">Verify the bank credit before saving.</p>
           <div className="rounded-xl border border-border">
             <fieldset disabled={busy || editingDue} className="space-y-3 p-3">
-              <label className="block text-sm font-medium">
-                Amount received (₹)
-                <input type="number" min="0.01" max={duePaise / 100} step="any" inputMode="decimal"
-                  value={amount} onChange={event => setAmount(event.target.value)}
-                  className="mt-1.5 min-h-11 w-full rounded-xl border border-border px-3 text-base" />
-              </label>
-              <div className="flex gap-2">
-                <Btn type="button" onClick={() => setAmount(String(Math.max(0.01, (amountPaise - 50000) / 100)))}>− ₹500</Btn>
-                <Btn type="button" onClick={() => setAmount(String(Math.min(duePaise, amountPaise + 50000) / 100))}>+ ₹500</Btn>
+              <div>
+                <p className="mb-1.5 text-sm font-medium">Amount received (₹)</p>
+                <MoneyInput label="Amount received" min={0.01} max={duePaise / 100}
+                  value={amount} onChange={setAmount} />
               </div>
               {chooseReceiptDate && (
                 <label className="block text-sm font-medium">
@@ -748,7 +746,7 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
           {error && <p role="alert" className="text-sm text-coral">{error}</p>}
         </div>
 
-        <div className="flex gap-2 border-t border-border bg-white px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="flex shrink-0 gap-2 border-t border-border bg-white px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <Btn variant="secondary" disabled={busy} onClick={onCancel} className="min-h-11 flex-1">Cancel</Btn>
           <Btn type="submit" variant="primary" disabled={busy || editingDue || !canSave} className="min-h-11 flex-[2] disabled:opacity-50">
             {busy ? 'Saving…' : canSave ? `Record ${fmt(amountPaise / 100, 2)}` : 'Record payment'}
