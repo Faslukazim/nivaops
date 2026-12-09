@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, MessageCircle, CheckCircle2, LogOut, Link2, X, UserMinus } from 'lucide-react';
 import { createPaymentLink } from '../services/paymentLinkService';
-import { fetchCurrentMonthPaymentRecord, updatePaymentRecordAmount } from '../services/paymentService';
+import { fetchCurrentMonthPaymentRecord } from '../services/paymentService';
 import { dateInIndia } from '../utils/receiptDate';
 import { useToast } from '../lib/toast.jsx';
 
@@ -382,10 +382,9 @@ export function PaymentLinkBtn({ propertyId, tenantId, phone, name, amount, labe
 
       const targetAmount = (amount != null && Number(amount) > 0) ? Number(amount) : Number(record.amount || 0);
 
-      // If requested amount differs from recorded invoice amount and invoice is not yet paid, sync payment record
-      if (targetAmount > 0 && Math.round(targetAmount * 100) !== Math.round(Number(record.amount) * 100) && record.status !== 'paid') {
-        await updatePaymentRecordAmount(record.id, targetAmount);
-        record.amount = targetAmount;
+      if (record.status === 'paid') throw new Error('This rent is already paid.');
+      if (Math.round(targetAmount * 100) !== Math.round(Number(record.amount) * 100)) {
+        throw new Error('The displayed balance differs from the rent invoice. Review the invoice in Finance before creating a link.');
       }
 
       setLink(record.payment_link || await createPaymentLink({

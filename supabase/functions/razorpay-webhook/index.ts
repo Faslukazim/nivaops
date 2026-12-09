@@ -131,16 +131,22 @@ Deno.serve(async (req: Request) => {
     }
 
     const paidAt = new Date().toISOString();
-    const { error: updateErr } = await supabase
+    const { data: updated, error: updateErr } = await supabase
       .from('payment_records')
-      .update({ status: 'paid', paid_at: paidAt })
+      .update({ status: 'paid', paid_at: paidAt, amount_collected: paidAmountPaise / 100 })
       .eq('id', record.id)
-      .neq('status', 'paid');
+      .eq('payment_link_id', linkId)
+      .eq('amount', record.amount)
+      .neq('status', 'paid')
+      .select('id')
+      .maybeSingle();
 
     if (updateErr) {
       console.error('payment_records update failed', updateErr);
       return new Response('Database error', { status: 500 });
     }
+
+    if (!updated) return new Response('ok');
 
     // Keep the existing tenant-facing status in sync. payment_records remains
     // the financial source of truth.

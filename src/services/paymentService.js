@@ -232,12 +232,13 @@ export async function fetchTenantPaymentHistory(tenantId, limit = 12) {
 // having to already know the record id.
 export async function fetchCurrentMonthPaymentRecord(propertyId, tenantId) {
   if (!hasSupabaseConfig) return null;
-  const yearMonth = new Date().toISOString().slice(0, 7);
+  const yearMonth = dateInIndia().slice(0, 7);
 
   let { data, error } = await supabase
     .from('payment_records')
-    .select('id, amount, payment_link')
-    .eq('tenant_id', tenantId)
+    .select('id, amount, payment_link, status')
+    .eq('property_id', propertyId)
+      .eq('tenant_id', tenantId)
     .eq('month', yearMonth)
     .maybeSingle();
   if (error) throw error;
@@ -246,7 +247,8 @@ export async function fetchCurrentMonthPaymentRecord(propertyId, tenantId) {
     await ensurePaymentRecords(propertyId, yearMonth);
     ({ data, error } = await supabase
       .from('payment_records')
-      .select('id, amount, payment_link')
+      .select('id, amount, payment_link, status')
+      .eq('property_id', propertyId)
       .eq('tenant_id', tenantId)
       .eq('month', yearMonth)
       .maybeSingle());
