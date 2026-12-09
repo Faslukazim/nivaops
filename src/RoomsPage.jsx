@@ -882,12 +882,16 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   }, [load, roomsVersion]);
 
   const stats = useMemo(() => {
-    const totalBeds = rooms.reduce((s, r) => s + r.beds.length, 0);
+    const totalBeds = properties.reduce((sum, property) => {
+      const recordedBeds = rooms.filter(room => room.property.id === property.id)
+        .reduce((count, room) => count + room.beds.length, 0);
+      return sum + (property.total_beds || recordedBeds);
+    }, 0);
     const occupied = rooms.reduce((s, r) => s + r.beds.filter(b => b.tenant).length, 0);
     const reserved = rooms.reduce((s, r) => s + r.beds.filter(b => !b.tenant && b.booking).length, 0);
     const unpaidRooms = rooms.filter(r => r.beds.some(b => b.occupancy?.payment_status === 'Unpaid')).length;
-    return { totalBeds, occupied, reserved, unpaidRooms };
-  }, [rooms]);
+    return { totalBeds, occupied, reserved, unpaidRooms, vacant: Math.max(0, totalBeds - occupied - reserved) };
+  }, [rooms, properties]);
 
   const allBookedBeds = useMemo(() => {
     const list = [];
@@ -952,7 +956,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
       <StatStrip stats={[
         { label: 'Total rooms',     value: rooms.length,                          color: 'text-ink' },
         { label: 'Occupancy',       value: `${Math.round((stats.occupied / (stats.totalBeds || 1)) * 100)}%` },
-        { label: 'Vacant beds',     value: stats.totalBeds - stats.occupied - stats.reserved,      color: (stats.totalBeds - stats.occupied - stats.reserved) > 0 ? 'text-amber' : 'text-success' },
+        { label: 'Vacant beds',     value: stats.vacant,      color: (stats.vacant) > 0 ? 'text-amber' : 'text-success' },
         { label: 'Reserved / Booked', value: stats.reserved,                     color: stats.reserved > 0 ? 'text-amber' : 'text-slate2' },
       ]} />
 

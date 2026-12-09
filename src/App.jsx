@@ -1427,7 +1427,7 @@ function MovedOutThisMonth({ tenants }) {
   );
 }
 
-function HomeScope({ properties, selectedPropertyId, active, onRooms, children }) {
+function HomeScope({ properties, selectedPropertyId, active, roomsVersion, onRooms, children }) {
   const [result, setResult] = useState(null);
   const [retry, setRetry] = useState(0);
   const selected = properties.find(property => property.id === selectedPropertyId);
@@ -1444,16 +1444,19 @@ function HomeScope({ properties, selectedPropertyId, active, onRooms, children }
       const beds = rooms.flatMap(room => room.beds ?? []);
       return { id, rooms: rooms.length, beds: beds.length,
         occupied: beds.filter(bed => bed.status === 'occupied').length,
-        vacant: beds.filter(bed => bed.status === 'available').length,
         reserved: beds.filter(bed => bed.status === 'reserved').length };
     })).then(rows => { if (current) setResult({ ids, rows }); })
       .catch(() => { if (current) setResult({ ids, error: true }); });
     return () => { current = false; };
-  }, [active, showCombined, ids, retry]);
+  }, [active, showCombined, ids, retry, roomsVersion]);
 
   if (buildings.length < 2 || selected?.is_demo) return children;
   const snapshot = result?.ids === ids ? result : null;
-  const totals = snapshot?.rows?.reduce((sum, row) => ({
+  const rows = snapshot?.rows?.map(row => {
+    const capacity = buildings.find(property => property.id === row.id)?.total_beds || row.beds;
+    return { ...row, beds: capacity, vacant: Math.max(0, capacity - row.occupied - row.reserved) };
+  });
+  const totals = rows?.reduce((sum, row) => ({
     rooms: sum.rooms + row.rooms, beds: sum.beds + row.beds,
     occupied: sum.occupied + row.occupied, vacant: sum.vacant + row.vacant,
     reserved: sum.reserved + row.reserved,
@@ -1472,7 +1475,7 @@ function HomeScope({ properties, selectedPropertyId, active, onRooms, children }
       </div>
       <Card className="divide-y divide-border">
         {buildings.map(property => {
-          const row = snapshot?.rows?.find(item => item.id === property.id);
+          const row = rows?.find(item => item.id === property.id);
           return <button type="button" key={property.id} className="flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left hover:bg-mist"
             onClick={() => onRooms(property.id)}>
             <span className="flex-1 font-semibold text-ink">{property.name}</span>
@@ -2999,6 +3002,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
               )}
               <div className={page !== 'dashboard' ? 'hidden' : enteringPage === 'dashboard' ? 'page-enter' : undefined}>
                 {mountedPages.has('dashboard') && <HomeScope
+                  roomsVersion={roomsVersion}
                   properties={properties} selectedPropertyId={selectedPropertyId} active={page === 'dashboard'}
                   onRooms={id => { changeProperty(id); navigateTo('rooms'); }}
                 ><DashboardPage
