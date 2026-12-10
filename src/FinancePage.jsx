@@ -31,7 +31,7 @@ import {
 import {
   INCOME_CATEGORIES, fetchIncomeRecords, addIncomeRecord, deleteIncomeRecord, uploadIdPhoto,
 } from './services/incomeService';
-import { reconcileMonthlyAccounts } from './utils/financialEngine';
+import { reconcileMonthlyAccounts, isBusinessExpense } from './utils/financialEngine';
 
 // ─── Shared helpers ───────────────────────────────────────────────────────────
 
@@ -1043,7 +1043,7 @@ function PLTab({ active, financeIds, includeShared, properties, organizationId }
           {/* Net result — big call-out */}
           <div className={`rounded-xl border-2 px-5 py-4 text-center ${!profitVisible ? 'border-border bg-white' : netProfit >= 0 ? 'border-leaf/30 bg-leaf/5' : 'border-coral/30 bg-coral/5'}`}>
             <Label>{profitVisible ? profitLabel : "Net Profit"}{ym === ymNow() ? " so far" : ""}</Label>
-            <p className="mt-1 text-xs text-slate2">Recorded income minus operating expenses</p>
+            <p className="mt-1 text-xs text-slate2">Recorded income minus business expenses, including EMI</p>
             <button
               type="button"
               aria-label={profitVisible ? 'Hide net result' : 'Show net result'}
@@ -1109,7 +1109,7 @@ function PLTab({ active, financeIds, includeShared, properties, organizationId }
                 No expenses recorded for this month. Go to the Expenses tab to add them.
               </div>
             ) : (
-              <ExpenseBreakdown expenses={expenses.filter(e => e.category !== 'deposit_refund')} properties={properties} />
+              <ExpenseBreakdown expenses={expenses.filter(isBusinessExpense)} properties={properties} />
             )}
           </Card>
         </>

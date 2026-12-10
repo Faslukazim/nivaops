@@ -183,6 +183,11 @@ export function calculateBookingFinancials({
  * Ensures booking advances, rent collections, admission fees, and deposits
  * are accounted accurately without double counting.
  */
+// Management reporting: count full loan/EMI payments as business running costs.
+export function isBusinessExpense(expense) {
+  return !['deposit_refund', 'asset_purchase', 'owner_withdrawal'].includes(expense.category);
+}
+
 export function reconcileMonthlyAccounts({
   paymentRecords = [],
   expenses = [],
@@ -240,7 +245,7 @@ export function reconcileMonthlyAccounts({
   const depositRefunds = expenses
     .filter(e => e.category === 'deposit_refund')
     .reduce((sum, e) => sum + Number(e.amount || 0), 0);
-  const operationalExpenses = totalExpenses - depositRefunds;
+  const operationalExpenses = expenses.filter(isBusinessExpense).reduce((sum, e) => sum + Number(e.amount || 0), 0);
 
   const netCashflow = totalInflow - totalExpenses;
 

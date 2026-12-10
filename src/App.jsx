@@ -16,7 +16,7 @@ import { seedSampleWorkspace, clearSampleWorkspace } from './services/seedServic
 import { fetchBookings, convertBooking } from './services/bookingService';
 import { hasSupabaseConfig } from './lib/supabase';
 import { STATUS, computeRecordStatus, computeTenantStatus } from './utils/paymentStatus';
-import { calculateMoveInFinancials } from './utils/financialEngine';
+import { calculateMoveInFinancials, isBusinessExpense } from './utils/financialEngine';
 import RoomsPage from './RoomsPage';
 import FinancePage from './FinancePage';
 import ExpenseBreakdown from './components/ExpenseBreakdown';
@@ -1181,7 +1181,7 @@ function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
   const deductions = data.receipts.reduce((total, r) => total + Math.max(0, Number(r.amount || 0) - Number(r.amountCollected ?? r.amount ?? 0)), 0);
   const income = collected + sum(data.income, 'amount');
   const paidExpenses = sum(data.expenses, 'amount');
-  const operating = sum(data.expenses.filter(e => !['deposit_refund','loan_emi','asset_purchase','owner_withdrawal'].includes(e.category)), 'amount');
+  const operating = sum(data.expenses.filter(isBusinessExpense), 'amount');
   const result = income - operating;
   const cashResult = income - paidExpenses;
   const month = new Date(ym + '-02').toLocaleDateString('en-IN', {month:'long',year:'numeric'});
@@ -1196,7 +1196,7 @@ function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
       { label:'Total Income', value:fmt(income), color:'text-leaf' },
       { label:'Total Cash Outflow', value:fmt(paidExpenses), color:'text-coral' },
       { label:'Operating Expenses', value:fmt(operating), color:'text-coral' },
-      { label:'Business Profit', value:fmt(result), sub:'Income minus running costs', color:result>=0?'text-leaf':'text-coral' },
+      { label:'Business Profit', value:fmt(result), sub:'Income minus business expenses, including EMI', color:result>=0?'text-leaf':'text-coral' },
       { label:'Cash Remaining', value:fmt(cashResult), sub:'Recorded income minus all payments · not bank balance', color:cashResult>=0?'text-leaf':'text-coral' },
       { label:'Rent deductions', value:fmt(deductions), sub:'On receipts this month' },
     ]} />
