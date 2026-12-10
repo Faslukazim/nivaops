@@ -116,22 +116,6 @@ async function setBedStatus(bedId, status) {
   if (error) throw error;
 }
 
-// A returned deposit is real cash leaving the business — StayB is an
-// already-running firm, not a fresh books setup, so it needs to land as an
-// actual Expenses-tab row in the month it's actually paid out, not just be
-// folded into a P&L subtotal that never shows up as a line item anywhere.
-async function postDepositRefundExpense(propertyId, amount, tenantName) {
-  if (!amount || amount <= 0) return;
-  const { error } = await supabase.from('expenses').insert({
-    property_id: propertyId,
-    category: 'deposit_refund',
-    amount,
-    description: `Security deposit returned${tenantName ? ` — ${tenantName}` : ''}`,
-    expense_date: new Date().toISOString().slice(0, 10),
-  });
-  if (error) throw error;
-}
-
 // Advance notice does not end occupancy; checkout must be explicitly confirmed.
 export async function giveVacateNotice(id, { endDate, depositAction = 'later' } = {}) {
   if (!hasSupabaseConfig) return id;
@@ -310,7 +294,7 @@ export async function returnDeposit(id) {
     .eq('id', occ.id);
   if (error) throw error;
 
-  await postDepositRefundExpense(occ.property_id, occ.deposit_amount, occ.tenant?.name);
+  // Status only. Actual refund payments are recorded manually in Expenses.
 }
 
 export async function forfeitDeposit(id) {
@@ -412,25 +396,20 @@ export async function fetchMovedOutThisMonth(propertyId) {
   return data.map(o => ({ ...toUiTenant(o), endDate: o.end_date ?? null, status: 'vacated' }));
 }
 
-// Proper vacate: set end date + settle deposit in one step
-export async function vacateTenant(id, { endDate, depositAction = 'later' } = {}) {
+// Checkout releases the bed without settling the refundable deposit or posting expenses.
+export async function vacateTenant(id, { endDate } = {}) {
   if (!hasSupabaseConfig) {
     writeLocalTenants(readLocalTenants().filter(t => t.id !== id));
     return id;
   }
   const occupancy = await fetchOccupancyByTenantId(id);
   const patch = { status: 'ended', end_date: endDate || new Date().toISOString().slice(0, 10), notice_end_date: null, notice_deposit_action: null };
-  if (depositAction === 'returned') { patch.deposit_status = 'returned'; patch.deposit_settled_at = new Date().toISOString(); }
-  if (depositAction === 'forfeited') { patch.deposit_status = 'forfeited'; patch.deposit_settled_at = new Date().toISOString(); }
 
   const { error: occErr } = await supabase.from('occupancies').update(patch).eq('id', occupancy.id);
   if (occErr) throw occErr;
   const { error: tenErr } = await supabase.from('tenants').update({ status: 'archived' }).eq('id', id);
   if (tenErr) throw tenErr;
   await setBedStatus(occupancy.bed_id, 'available');
-  if (depositAction === 'returned') {
-    await postDepositRefundExpense(occupancy.property_id, occupancy.deposit_amount, occupancy.tenant?.name);
-  }
   return id;
 }
 

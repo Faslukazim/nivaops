@@ -1115,7 +1115,7 @@ function VacatedTenantRow({ tenant, onReturnDeposit, onForfeitDeposit, onDelete,
             <p className="font-medium text-ink">Deposit {fmt(tenant.depositAmount, 2)} <span className="text-slate2">· {depositLabel}</span></p>
             {depositLabel === 'Pending' && (
               <div className="flex flex-wrap gap-2">
-                <Btn size="sm" variant="secondary" disabled={busy} onClick={() => run(onReturnDeposit)}>Return deposit</Btn>
+                <Btn size="sm" variant="secondary" disabled={busy} onClick={() => run(onReturnDeposit)}>Mark refunded</Btn>
                 <Btn size="sm" variant="danger" disabled={busy} onClick={() => run(onForfeitDeposit)}>Not refundable</Btn>
               </div>
             )}
@@ -2708,7 +2708,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       setTenants(cur => cur.map(t => t.id === tenant.id ? { ...t, depositStatus: 'returned' } : t));
       const orgId = properties.find(p=>p.id===tenant.propertyId)?.organization_id;
       logActivity(tenant.propertyId, orgId, 'deposit_returned', `${tenant.name} deposit returned`);
-      toast.success(`${tenant.name}'s deposit returned`);
+      toast.success(`Deposit marked refunded. Record the actual payment manually in Expenses if not already entered.`);
       return true;
     } catch (e) {
       toast.error(e.message);

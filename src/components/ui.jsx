@@ -163,7 +163,6 @@ export function IconBtn({ children, className = '', variant = 'ghost', title, ..
 export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly = false, initialDate }) {
   const today = dateInIndia();
   const [endDate, setEndDate] = useState(() => scheduleOnly ? (initialDate && initialDate >= today ? initialDate : today) : today);
-  const [depositAction, setDepositAction] = useState('later');
   const hasDeposit = tenant.depositAmount > 0;
   const depositAlreadySettled = hasDeposit && (tenant.depositStatus === 'returned' || tenant.depositStatus === 'forfeited');
   const depositHeld = hasDeposit && tenant.depositStatus === 'held';
@@ -212,32 +211,7 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly 
               </span>
             </div>
           )}
-          {depositHeld && !scheduleOnly && endDate <= today && (
-            <div>
-              <Label>Security Deposit — {fmt(tenant.depositAmount)}</Label>
-              <div className="mt-1.5 flex flex-col gap-2">
-                {[
-                  { id: 'returned', label: 'Return to tenant', color: 'text-success', border: 'border-success/40', bg: 'bg-success/5' },
-                  { id: 'forfeited', label: 'Not refundable', color: 'text-coral', border: 'border-coral/40', bg: 'bg-coral/5' },
-                  { id: 'later', label: 'Settle later', color: 'text-slate2', border: 'border-border', bg: 'bg-mist' },
-                ].map(opt => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setDepositAction(opt.id)}
-                    className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 text-sm font-semibold transition-colors text-left ${
-                      depositAction === opt.id ? `${opt.border} ${opt.bg} ${opt.color}` : 'border-border text-slate2 hover:bg-mist'
-                    }`}
-                  >
-                    <span className={`h-3.5 w-3.5 rounded-full border-2 shrink-0 flex items-center justify-center ${depositAction === opt.id ? opt.border : 'border-border'}`}>
-                      {depositAction === opt.id && <span className={`h-1.5 w-1.5 rounded-full ${opt.id === 'returned' ? 'bg-success' : opt.id === 'forfeited' ? 'bg-coral' : 'bg-slate2'}`} />}
-                    </span>
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          {depositHeld && !scheduleOnly && <div className="rounded-xl border border-border bg-mist p-3 text-sm"><p className="font-medium text-ink">Deposit pending · {fmt(tenant.depositAmount)}</p><p className="mt-1 text-xs text-slate2">After you actually refund the tenant, manually add a Deposit Refund expense with the payment date. No expense will be created at checkout.</p></div>}
 
           {/* Summary */}
           <div className="rounded-lg bg-mist px-3 py-2.5 text-xs text-slate2 space-y-0.5">
@@ -246,9 +220,6 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly 
             ) : (
               <p>· Bed {tenant.bedNumber} will be marked <span className="font-semibold text-ink">available</span></p>
             )}
-            {depositHeld && !scheduleOnly && endDate <= today && depositAction === 'returned'  && <p>· Deposit <span className="font-semibold text-success">returned</span></p>}
-            {depositHeld && !scheduleOnly && endDate <= today && depositAction === 'forfeited' && <p>· Deposit marked <span className="font-semibold text-coral">not refundable</span></p>}
-            {depositHeld && !scheduleOnly && endDate <= today && depositAction === 'later'     && <p>· Deposit appears in <span className="font-semibold text-amber">Deposits to Review</span></p>}
           </div>
 
           <div className="flex gap-2">
@@ -257,7 +228,7 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly 
               variant={scheduleOnly ? 'primary' : 'danger'}
               className="flex-1 justify-center"
               disabled={saving || !endDate || (scheduleOnly && endDate < today) || (!scheduleOnly && (endDate > today || (tenant.joinDate && endDate < tenant.joinDate)))}
-              onClick={() => onConfirm({ endDate, depositAction: scheduleOnly || endDate > today ? 'later' : depositAction })}
+              onClick={() => onConfirm({ endDate, depositAction: 'later' })}
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserMinus className="h-4 w-4" />}
               {scheduleOnly || endDate > today ? 'Save Notice' : 'Confirm Vacate'}

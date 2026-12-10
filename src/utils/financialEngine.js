@@ -185,7 +185,7 @@ export function calculateBookingFinancials({
  */
 // Management reporting: count full loan/EMI payments as business running costs.
 export function isBusinessExpense(expense) {
-  return !['deposit_refund', 'asset_purchase', 'owner_withdrawal'].includes(expense.category);
+  return !['asset_purchase', 'owner_withdrawal'].includes(expense.category);
 }
 
 export function reconcileMonthlyAccounts({

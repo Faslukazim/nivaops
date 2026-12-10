@@ -30,7 +30,7 @@ export default function ExpenseBreakdown({ expenses, properties = [], onEdit }) 
               <p className="break-words text-sm font-medium text-ink">{exp.description?.trim() || 'No description recorded'}</p>
               <p className="mt-0.5 text-xs text-slate2">{[exp.expenseDate, exp.shared ? 'Common' : names.get(exp.propertyId)].filter(Boolean).join(' · ')}</p>
             </div>
-            <div className="shrink-0 text-right"><span className="text-sm font-semibold tabular-nums text-ink">{fmt(exp.amount, 2)}</span>{onEdit && !exp.scheduled && exp.category !== 'deposit_refund' && <button type="button" className="block min-h-11 w-full text-xs font-semibold text-green-hover" onClick={() => onEdit(exp)}>Edit</button>}</div>
+            <div className="shrink-0 text-right"><span className="text-sm font-semibold tabular-nums text-ink">{fmt(exp.amount, 2)}</span>{onEdit && !exp.scheduled && <button type="button" className="block min-h-11 w-full text-xs font-semibold text-green-hover" onClick={() => onEdit(exp)}>Edit</button>}</div>
           </div>
         ))}
       </div>

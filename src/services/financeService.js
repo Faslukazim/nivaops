@@ -108,7 +108,7 @@ export async function updateExpense(id, propertyId, expense) {
   if (!hasSupabaseConfig) {
     const rows = readLocal(EXP_KEY);
     const existing = rows.find(e => e.id === id);
-    if (!existing || existing.scheduled || existing.category === 'deposit_refund') throw new Error('This expense cannot be edited here.');
+    if (!existing || existing.scheduled) throw new Error('This expense cannot be edited here.');
     const item = { ...existing, ...patch };
     writeLocal(EXP_KEY, rows.map(e => e.id === id ? item : e));
     return item;
@@ -116,7 +116,7 @@ export async function updateExpense(id, propertyId, expense) {
   const { data, error } = await supabase.from('expenses').update({
     property_id: propertyId, category: patch.category, amount: patch.amount,
     description: patch.description || null, expense_date: patch.expenseDate, is_shared: patch.shared,
-  }).eq('id', id).eq('is_scheduled_payment', false).neq('category', 'deposit_refund').select().single();
+  }).eq('id', id).eq('is_scheduled_payment', false).select().single();
   if (error) throw error;
   return toUiExpense(data);
 }

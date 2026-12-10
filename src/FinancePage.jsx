@@ -670,7 +670,7 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
                   <p className="text-xs text-slate2">{exp.shared ? "Common · " : `${properties.find(p => p.id === exp.propertyId)?.name || "Property"} · `}{exp.expenseDate}{exp.description ? ` · ${exp.description}` : ''}</p>
                 </div>
                 <span className="text-sm font-bold tabular-nums text-coral shrink-0">{fmt(exp.amount, 2)}</span>
-                {canDelete && !exp.scheduled && exp.category !== "deposit_refund" && <IconBtn aria-label={`Edit ${catLabel(exp.category)} expense`} onClick={() => openEdit(exp)} disabled={saving}><Pencil className="h-4 w-4" /></IconBtn>}
+                {canDelete && !exp.scheduled && <IconBtn aria-label={`Edit ${catLabel(exp.category)} expense`} onClick={() => openEdit(exp)} disabled={saving}><Pencil className="h-4 w-4" /></IconBtn>}
                 {canDelete && !exp.scheduled && (
                   <IconBtn
                     variant="ghost"
