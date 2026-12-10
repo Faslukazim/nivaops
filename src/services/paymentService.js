@@ -156,11 +156,11 @@ export async function fetchRentReceipts(propertyId, yearMonth) {
     );
   }
   const { data, error } = await supabase.from('payment_records')
-    .select('id,amount,amount_collected,status')
+    .select('id,tenant_id,amount,amount_collected,status,paid_at,month,deduction_reason,tenant:tenants(name)')
     .eq('property_id', propertyId).eq('status', 'paid')
     .gte('paid_at', boundary(0)).lt('paid_at', boundary(1));
   if (error) throw error;
-  return data.map(record => ({ ...record, amountCollected: record.amount_collected }));
+  return data.map(record => ({ ...record, name: record.tenant?.name ?? 'Unknown tenant', paidAt: record.paid_at, deductionReason: record.deduction_reason, amountCollected: record.amount_collected }));
 }
 
 export async function updatePaymentRecordAmount(recordId, amount) {

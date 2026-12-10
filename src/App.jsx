@@ -1145,7 +1145,54 @@ function VacatedTenantRow({ tenant, onReturnDeposit, onForfeitDeposit, onDelete,
 
 // ─── dashboard: business health ──────────────────────────────────────────────
 
+function DeductionReport({ properties, currentMonth, currentReceipts, onClose }) {
+  const [month, setMonth] = useState(currentMonth);
+  const [snapshot, setSnapshot] = useState(null);
+  const [retry, setRetry] = useState(0);
+  const ids = properties.map(p => p.id).join(',');
+  useEffect(() => {
+    if (month === currentMonth) return;
+    let live = true;
+    Promise.all(ids.split(',').filter(Boolean).map(async id => (await fetchRentReceipts(id, month)).map(r => ({ ...r, propertyId: id }))))
+      .then(groups => { if (live) setSnapshot({ ids, month, retry, rows: groups.flat() }); })
+      .catch(() => { if (live) setSnapshot({ ids, month, retry, error: true }); });
+    return () => { live = false; };
+  }, [ids, month, currentMonth, retry]);
+  const data = month === currentMonth ? { rows: currentReceipts } : snapshot?.ids === ids && snapshot?.month === month && snapshot?.retry === retry ? snapshot : null;
+  const names = new Map(properties.map(p => [p.id, p.name]));
+  const rows = (data?.rows ?? []).map(r => {
+    const expected = Number(r.amount || 0);
+    const received = Number(r.amountCollected ?? r.amount ?? 0);
+    return { ...r, expected, received, deduction: Math.max(0, expected - received), reason: r.deductionReason?.trim() || 'Not specified' };
+  }).filter(r => r.deduction > 0).sort((a,b) => b.deduction-a.deduction || String(b.paidAt).localeCompare(String(a.paidAt)));
+  const sum = key => rows.reduce((total,r) => total+r[key],0);
+  const group = key => {
+    const totals = new Map();
+    for (const r of rows) { const label = key(r); const g = totals.get(label) ?? { label, total: 0, count: 0 }; g.total += r.deduction; g.count++; totals.set(label,g); }
+    return [...totals.values()].sort((a,b)=>b.total-a.total);
+  };
+  const shiftMonth = delta => { const [y,m] = month.split('-').map(Number); setMonth(new Date(Date.UTC(y,m-1+delta,1)).toISOString().slice(0,7)); };
+  return <section className="border-t border-border p-3 sm:p-4 space-y-4" aria-label="Rent deduction report">
+    <div className="flex items-center justify-between gap-2"><div><h3 className="font-semibold text-ink">Rent deductions</h3><p className="text-xs text-slate2">Both properties · By actual payment date</p></div><IconBtn aria-label="Close deductions" onClick={onClose}><X className="h-4 w-4"/></IconBtn></div>
+    <div className="flex items-center justify-between gap-2 rounded-xl border border-border p-2">
+      <button type="button" aria-label="Previous month" onClick={()=>shiftMonth(-1)} className="min-h-11 min-w-11 rounded-lg hover:bg-mist"><ChevronRight className="mx-auto h-5 w-5 rotate-180"/></button>
+      <input aria-label="Deduction report month" type="month" value={month} max={currentMonth} onChange={e=>{if (/^\\d{4}-\\d{2}$/.test(e.target.value) && e.target.value <= currentMonth) setMonth(e.target.value);}} className="min-w-0 rounded-lg bg-white px-2 py-2 text-sm font-semibold text-ink"/>
+      <button type="button" aria-label="Next month" disabled={month>=currentMonth} onClick={()=>shiftMonth(1)} className="min-h-11 min-w-11 rounded-lg hover:bg-mist disabled:opacity-30"><ChevronRight className="mx-auto h-5 w-5"/></button>
+    </div>
+    {!data ? <p role="status" className="text-sm text-slate2">Loading deductions…</p> : data.error ? <div role="alert" className="text-sm text-coral">Could not load deductions. <button className="underline" onClick={()=>setRetry(v=>v+1)}>Retry</button></div> : <>
+      <div className="rounded-xl border border-border p-4"><Label>Total deductions</Label><p className="mt-1 text-2xl font-bold text-coral tabular-nums">{fmt(sum('deduction'),2)}</p><p className="text-xs text-slate2">{rows.length} adjusted payments · {new Set(rows.map(r=>r.tenant_id ?? r.tenantId ?? r.name)).size} tenants</p></div>
+      <div className="grid grid-cols-2 gap-2 text-sm"><div className="rounded-xl bg-mist p-3"><Label>Expected rent</Label><p className="font-semibold tabular-nums">{fmt(sum('expected'),2)}</p></div><div className="rounded-xl bg-mist p-3"><Label>Received rent</Label><p className="font-semibold tabular-nums text-leaf">{fmt(sum('received'),2)}</p></div></div>
+      {rows.length ? <>
+        <div className="grid gap-3 md:grid-cols-2">{[['By reason',group(r=>r.reason)],['By property',group(r=>names.get(r.propertyId) ?? 'Unknown property')]].map(([title,groups])=><div key={title} className="rounded-xl border border-border divide-y divide-border"><h4 className="px-3 py-2 text-xs font-semibold text-slate2">{title}</h4>{groups.map(g=><div key={g.label} className="flex items-center justify-between gap-2 px-3 py-2.5 text-sm"><span className="min-w-0 break-words">{g.label}<span className="block text-xs text-slate2">{g.count} payments</span></span><span className="shrink-0 font-semibold tabular-nums">{fmt(g.total,2)}</span></div>)}</div>)}</div>
+        <div className="rounded-xl border border-border divide-y divide-border"><h4 className="px-3 py-2 text-xs font-semibold text-slate2">Tenant details</h4>{rows.map(r=><div key={r.id} className="p-3"><div className="flex justify-between gap-2"><span className="font-semibold text-sm text-ink">{r.name ?? 'Unknown tenant'}</span><span className="font-semibold tabular-nums text-coral">{fmt(r.deduction,2)}</span></div><p className="text-xs text-slate2 mt-1">{names.get(r.propertyId)} · {r.reason}</p><p className="text-xs text-slate2 mt-1">Expected {fmt(r.expected,2)} · Received {fmt(r.received,2)}{r.paidAt ? ' · '+new Date(r.paidAt).toLocaleDateString('en-IN',{day:'numeric',month:'short',timeZone:'Asia/Kolkata'}) : ''}</p></div>)}</div>
+      </> : <p className="text-sm text-slate2">No rent deductions recorded for this month.</p>}
+      <p className="text-xs text-slate2">Expected and received totals above cover adjusted payments only. Deductions are already reflected in collected rent and are not a separate expense.</p>
+    </>}
+  </section>;
+}
+
 function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
+  const [showDeductions, setShowDeductions] = useState(false);
   const ym = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
   const ids = properties.map(p => p.id).join(',');
   const orgId = properties[0]?.organization_id;
@@ -1162,7 +1209,7 @@ function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
           fetchPaymentRecords(id, ym, { includeFormer: true }), fetchRentReceipts(id, ym),
           fetchExpenses(id, ym), fetchIncomeRecords(id, ym),
         ]);
-        return { billed, receipts, expenses, income };
+        return { billed, receipts: receipts.map(r => ({ ...r, propertyId: id })), expenses, income };
       }));
       const commonResult = await commonRequest;
       if (commonResult.error) throw commonResult.error;
@@ -1201,8 +1248,9 @@ function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
       { label:'Operating Expenses', value:fmt(operating), color:'text-coral' },
       { label:'Business Profit', value:fmt(result), sub:'Income minus business expenses, including EMI', color:result>=0?'text-leaf':'text-coral' },
       { label:'Cash Remaining', value:fmt(cashResult), sub:'Recorded income minus all payments · not bank balance', color:cashResult>=0?'text-leaf':'text-coral' },
-      { label:'Rent deductions', value:fmt(deductions), sub:'On receipts this month' },
+      { label:'Rent deductions', value:fmt(deductions), sub:showDeductions?'Hide details':'View details & history', color:'text-coral', onClick:()=>setShowDeductions(v=>!v) },
     ]} />
+    {showDeductions && <DeductionReport properties={properties} currentMonth={ym} currentReceipts={data.receipts} onClose={()=>setShowDeductions(false)} />}
     <div className="p-3"><Btn className="w-full" onClick={()=>onOpenFinanceTab('pl')}>View P&L</Btn></div>
   </Card>;
 }

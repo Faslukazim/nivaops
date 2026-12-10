@@ -460,13 +460,14 @@ export function StatStrip({ stats }) {
   return (
     <Card className="overflow-hidden">
       <div className="grid grid-cols-2 gap-px bg-black/[0.06] sm:grid-cols-4">
-        {stats.map(s => (
-          <div key={s.label} className="min-w-0 bg-white px-3 py-3 sm:px-4 sm:py-4">
+        {stats.map(s => {
+          const Tile = s.onClick ? "button" : "div";
+          return <Tile key={s.label} {...(s.onClick ? { type: "button", onClick: s.onClick } : {})} className={`min-w-0 bg-white px-3 py-3 sm:px-4 sm:py-4 text-left ${s.onClick ? "cursor-pointer hover:bg-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-leaf" : ""}`}>
             <Label>{s.label}</Label>
             <p className={`mt-1.5 text-xl font-bold tabular-nums tracking-tight ${s.color ?? 'text-ink'}`}>{s.value}</p>
             {s.sub && <p className="mt-0.5 text-xs text-slate2">{s.sub}</p>}
-          </div>
-        ))}
+          </Tile>;
+        })}
       </div>
     </Card>
   );
