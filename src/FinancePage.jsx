@@ -10,11 +10,11 @@ import { useToast } from './lib/toast.jsx';
 import { supabase } from './lib/supabase';
 import {
   ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, Plus, Trash2,
-  Loader2, CreditCard, TrendingUp, TrendingDown, Camera, Copy,
+  Loader2, CreditCard, TrendingUp, TrendingDown, Camera,
 } from 'lucide-react';
 import {
   fmt, Label, Card, SectionHeader, Btn, IconBtn,
-  StatusBadge, WhatsAppLink, PaymentLinkBtn, EmptyState, CollectModal, MoneyInput, normalizePhone,
+  StatusBadge, WhatsAppLink, EmptyState, CollectModal, MoneyInput, normalizePhone,
 } from './components/ui';
 import {
   ensurePaymentRecords, fetchPaymentRecords, fetchRentReceipts,
@@ -133,8 +133,10 @@ function rentRecordDueDate(ym, day) {
   return `${ym}-${String(Math.min(Math.max(1, Number(day) || 1), new Date(y, m, 0).getDate())).padStart(2, '0')}`;
 }
 
-function RentStatusRow({ organizationId, r, ym, propertyId, onMarkPaid, onMarkUnpaid, onViewTenant, upiId, onScheduleVacate, onConfirmVacate, onCancelVacateNotice }) {
+function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid, onViewTenant, upiId, onScheduleVacate, onConfirmVacate, onCancelVacateNotice }) {
   const [confirmUndo, setConfirmUndo] = useState(false);
+  const menu = useRef(null);
+  function selectAction(action) { if (menu.current) menu.current.open = false; action(); }
   const st = computeRecordStatus(r, ym);
   const toast = useToast();
   const phone = normalizePhone(r.phone) || String(r.phone ?? '').trim();
@@ -150,7 +152,7 @@ function RentStatusRow({ organizationId, r, ym, propertyId, onMarkPaid, onMarkUn
       await navigator.clipboard.writeText(phone);
       toast.success('Phone number copied');
     } catch {
-      toast.error('Could not copy. Select the phone number and copy it manually.');
+      toast.error('Could not copy. Open the tenant profile to view the number.');
     }
   }
 
@@ -176,73 +178,53 @@ function RentStatusRow({ organizationId, r, ym, propertyId, onMarkPaid, onMarkUn
     statusLine = <p className="text-xs text-slate2">Due on day {r.dueDay ?? 1}</p>;
   }
 
+  const menuItem = 'block min-h-11 w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-ink hover:bg-mist focus-visible:outline focus-visible:outline-2';
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
-      <div className="min-w-0 flex-1 basis-36">
-        <button
-          type="button"
-          onClick={() => onViewTenant?.(r.tenantId)}
-          className="w-full break-words text-left text-sm font-semibold text-ink hover:underline"
-        >
-          {r.name}
-        </button>
-        <p className="text-sm text-slate2">{r.propertyName && `${r.propertyName} · `}Room {r.roomNumber} · Bed {r.bedNumber} <span className="font-semibold tabular-nums text-ink">· {fmt(r.amount)}</span></p>
-        {r.bookingAdvance > 0 && r.isMoveInMonth && (
-          <p className="text-[11px] text-slate2 mt-0.5">
-            Booking advance credited: <span className="font-semibold text-leaf">{fmt(r.bookingAdvance)}</span>
-          </p>
-        )}
-        {renewalOnNotice ? <p className="text-xs font-semibold text-amber">Renewal on hold — confirm checkout or cancel notice</p> : statusLine}
-        {notice && <p className="mt-1 text-xs font-semibold text-amber">Vacating {notice}{notice <= today ? ' · Checkout pending' : ''}</p>}
-        {st !== STATUS.PAID && phone && (
-          <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate2">
-            <span className="select-text tabular-nums">{phone}</span>
-            <button type="button" onClick={copyPhone}
-              className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 font-semibold text-ink hover:bg-mist">
-              <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Copy
-            </button>
-          </div>
-        )}
+    <div className="px-4 py-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <button type="button" onClick={() => onViewTenant?.(r.tenantId)}
+            className="break-words text-left text-sm font-semibold text-ink hover:underline">{r.name}</button>
+          <p className="mt-0.5 text-xs text-slate2">{r.propertyName && `${r.propertyName} · `}Room {r.roomNumber} · Bed {r.bedNumber}</p>
+        </div>
+        <span className="shrink-0 text-base font-semibold tabular-nums text-ink">{fmt(r.amount)}</span>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="mt-1 space-y-1">
+        {r.bookingAdvance > 0 && r.isMoveInMonth && <p className="text-xs text-slate2">Booking advance credited: <span className="font-semibold text-leaf">{fmt(r.bookingAdvance)}</span></p>}
+        {renewalOnNotice ? <p className="text-xs font-semibold text-amber">Renewal on hold — confirm checkout or cancel notice</p> : statusLine}
+        {notice && <p className="text-xs font-semibold text-amber">Vacating {notice}{notice <= today ? ' · Checkout pending' : ''}</p>}
+      </div>
+      <div className="mt-3 flex items-center gap-2">
         {st !== STATUS.PAID ? (
           <>
-            {r.phone && !renewalOnNotice && (
-              <WhatsAppLink organizationId={organizationId} name={r.name} phone={r.phone} roomNumber={r.roomNumber} bedNumber={r.bedNumber}
-                rent={r.amount} label="WhatsApp" upiId={upiId} advance={r.isMoveInMonth ? r.bookingAdvance : 0}
-                billMonth={ymLabel(ym)} className="min-h-11" />
-            )}
-            <Btn size="sm" variant={renewalOnNotice ? 'secondary' : 'primary'} className="min-h-11" onClick={() => onMarkPaid(r)}>Record payment</Btn>
-            {canSchedule && !notice && <Btn size="sm" variant="secondary" className="min-h-11" onClick={() => onScheduleVacate?.(tenant, dueDate)}>Schedule vacate</Btn>}
-            {r.phone && !renewalOnNotice && ym === ymNow() && (
-              <details className="relative">
-                <summary aria-label="More payment options" className="flex h-11 w-9 cursor-pointer list-none items-center justify-center rounded-lg text-slate2 hover:bg-mist [&::-webkit-details-marker]:hidden">
-                  <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
-                </summary>
-                <div className="mt-1 rounded-xl border border-border bg-white p-2">
-                  <PaymentLinkBtn propertyId={propertyId} tenantId={r.tenantId} phone={r.phone} name={r.name} amount={r.amount} label="Pay link" />
-                </div>
-              </details>
-            )}
+            {r.phone && !renewalOnNotice && <WhatsAppLink organizationId={organizationId} name={r.name} phone={r.phone} roomNumber={r.roomNumber} bedNumber={r.bedNumber}
+              rent={r.amount} label="WhatsApp" upiId={upiId} advance={r.isMoveInMonth ? r.bookingAdvance : 0}
+              billMonth={ymLabel(ym)} className="min-h-11 flex-1 whitespace-nowrap" />}
+            <Btn size="sm" variant={renewalOnNotice ? 'secondary' : 'primary'} className="min-h-11 min-w-0 flex-1 justify-center whitespace-nowrap px-2" onClick={() => onMarkPaid(r)}>Record payment</Btn>
           </>
-        ) : confirmUndo ? (
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-slate2">Undo payment?</span>
-            <button type="button" onClick={() => { onMarkUnpaid(r); setConfirmUndo(false); }} className="text-xs font-semibold text-coral hover:underline">Yes</button>
-            <button type="button" onClick={() => setConfirmUndo(false)} className="text-xs text-slate2 hover:underline">No</button>
+        ) : <div className="flex-1"><StatusBadge status="paid" /></div>}
+        <details ref={menu} className="relative shrink-0" onKeyDown={event => { if (event.key === 'Escape') { menu.current.open = false; menu.current.querySelector('summary')?.focus(); } }}>
+          <summary aria-label={`More actions for ${r.name}`} className="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-xl border border-border text-slate2 hover:bg-mist [&::-webkit-details-marker]:hidden">
+            <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+          </summary>
+          <div className="absolute right-0 top-full z-30 mt-1 w-52 rounded-xl border border-border bg-white p-1 shadow-lift">
+            {canSchedule && !notice && st !== STATUS.PAID && <button type="button" className={menuItem} onClick={() => selectAction(() => onScheduleVacate?.(tenant, dueDate))}>Schedule vacate</button>}
+            {canSchedule && notice && <>
+              <button type="button" className={menuItem} onClick={() => selectAction(() => onScheduleVacate?.(tenant, notice))}>Edit notice</button>
+              <button type="button" className={menuItem} onClick={() => selectAction(() => onCancelVacateNotice?.(tenant))}>Cancel notice</button>
+              {notice <= today && <button type="button" className={menuItem + ' text-coral'} onClick={() => selectAction(() => onConfirmVacate?.(tenant))}>Confirm vacate</button>}
+            </>}
+            {phone && <button type="button" className={menuItem} onClick={() => selectAction(copyPhone)}>Copy number</button>}
+            <button type="button" className={menuItem} onClick={() => selectAction(() => onViewTenant?.(r.tenantId))}>View tenant</button>
+            {st === STATUS.PAID && <button type="button" className={menuItem + ' text-coral'} onClick={() => selectAction(() => setConfirmUndo(true))}>Undo payment</button>}
           </div>
-        ) : (
-          <>
-            <StatusBadge status="paid" />
-            <Btn size="sm" variant="ghost" onClick={() => setConfirmUndo(true)}>Undo</Btn>
-          </>
-        )}
-        {canSchedule && notice && <>
-          <Btn size="sm" variant="secondary" className="min-h-11" onClick={() => onScheduleVacate?.(tenant, notice)}>Edit notice</Btn>
-          <Btn size="sm" variant="ghost" className="min-h-11" onClick={() => onCancelVacateNotice?.(tenant)}>Cancel notice</Btn>
-          {notice <= today && <Btn size="sm" variant="danger" className="min-h-11" onClick={() => onConfirmVacate?.(tenant)}>Confirm vacate</Btn>}
-        </>}
+        </details>
       </div>
+      {confirmUndo && <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-mist px-3 py-2 text-xs">
+        <span className="flex-1 text-slate2">Undo payment?</span>
+        <Btn size="sm" variant="danger" onClick={() => { onMarkUnpaid(r); setConfirmUndo(false); }}>Yes, undo</Btn>
+        <Btn size="sm" variant="ghost" onClick={() => setConfirmUndo(false)}>Cancel</Btn>
+      </div>}
     </div>
   );
 }
@@ -250,17 +232,17 @@ function RentStatusRow({ organizationId, r, ym, propertyId, onMarkPaid, onMarkUn
 function RentSection({ organizationId, title, meta, records, ym, onMarkPaid, onMarkUnpaid, onViewTenant, onScheduleVacate, onConfirmVacate, onCancelVacateNotice }) {
   if (records.length === 0) return null;
   return (
-    <div className={`rounded-xl border overflow-hidden ${meta.border}`}>
-      <div className={`flex items-center justify-between px-4 py-2.5 ${meta.bg}`}>
+    <div className={`rounded-xl border ${meta.border}`}>
+      <div className={`flex items-center justify-between rounded-t-xl px-4 py-2.5 ${meta.bg}`}>
         <div className="flex items-center gap-2">
           <span className={`h-2 w-2 rounded-full ${meta.dot}`} />
           <span className={`text-xs font-bold uppercase tracking-wide ${meta.text}`}>{title}</span>
         </div>
         <span className={`text-xs font-semibold ${meta.text}`}>{records.length}</span>
       </div>
-      <div className="divide-y divide-border bg-white">
+      <div className="divide-y divide-border rounded-b-xl bg-white">
         {records.map(r => (
-          <RentStatusRow organizationId={organizationId} key={r.id} r={r} ym={ym} propertyId={r.propertyId} onMarkPaid={onMarkPaid} onMarkUnpaid={onMarkUnpaid} onViewTenant={onViewTenant} upiId={r.upiId} onScheduleVacate={onScheduleVacate} onConfirmVacate={onConfirmVacate} onCancelVacateNotice={onCancelVacateNotice} />
+          <RentStatusRow organizationId={organizationId} key={r.id} r={r} ym={ym} onMarkPaid={onMarkPaid} onMarkUnpaid={onMarkUnpaid} onViewTenant={onViewTenant} upiId={r.upiId} onScheduleVacate={onScheduleVacate} onConfirmVacate={onConfirmVacate} onCancelVacateNotice={onCancelVacateNotice} />
         ))}
       </div>
     </div>
