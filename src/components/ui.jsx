@@ -325,7 +325,7 @@ export function WhatsAppLink({ name, phone, roomNumber, bedNumber, rent, label, 
   const msg = organizationId === 'd58a3cb8-9b68-4947-b743-0da9f0e27a41'
     ? [
         `Hi ${name},`,
-        `🔴 *Rent Due: ${fmt(rent, 2)}*`,
+        `*Rent Due: ${fmt(rent, 2)}*`,
         'Please make the payment to the following number.',
         '*Fasalul Abid CK*',
         '9037734074',
