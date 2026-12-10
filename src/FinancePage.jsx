@@ -1142,9 +1142,17 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
             <option value="all">All StayB</option>
             {buildings.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select></label>
-          {scope === 'all' && ['expenses', 'income'].includes(tab) && <label>Record new entries under <select value={entryId} onChange={e => setEntryProperty(e.target.value)}>
-            {buildings.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select></label>}
+          {scope === 'all' && ['expenses', 'income'].includes(tab) && (
+            <label className="flex w-full min-w-0 items-center justify-between gap-3 rounded-xl border border-border bg-white px-3 py-2">
+              <span className="min-w-0 text-xs font-medium text-slate2">Record new entries under</span>
+              <span className="relative min-w-0 max-w-[55%] shrink-0">
+                <select aria-label="Property for new entries" className="min-h-11 w-full appearance-none rounded-lg border border-border bg-mist py-2 pl-3 pr-9 text-sm font-semibold text-ink focus:ring-2 focus:ring-green/30" value={entryId} onChange={e => setEntryProperty(e.target.value)}>
+                  {buildings.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate2" aria-hidden="true" />
+              </span>
+            </label>
+          )}
         </div>
       )}
       {tab === 'rent' && <RentTab organizationId={organizationId} rentProperties={rentProperties} tenants={tenants} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} onScheduleVacate={onScheduleVacate} onConfirmVacate={onConfirmVacate} onCancelVacateNotice={onCancelVacateNotice} checkRequest={openTabRequest?.action === 'check' ? openTabRequest : null} />}
