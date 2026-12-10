@@ -91,16 +91,16 @@ function SubNav({ active, onChange }) {
   }
 
   return (
-    <nav aria-label="Finance" className="flex min-w-0 items-stretch gap-1 rounded-2xl bg-border/50 p-1 sm:w-fit">
+    <nav aria-label="Finance" className="flex min-w-0 items-stretch gap-1 rounded-xl border border-border bg-white p-1 sm:w-fit">
       {SUB_TABS.slice(0, 3).map(tab => (
         <button key={tab.id} type="button" aria-current={active === tab.id ? 'page' : undefined}
           onClick={() => select(tab.id)}
-          className={`min-h-11 min-w-0 flex-1 rounded-xl px-1 sm:px-4 text-xs sm:text-sm font-semibold ${active === tab.id ? 'bg-white text-ink shadow-sm' : 'text-slate2 hover:bg-white/60'}`}>
+          className={`min-h-11 min-w-0 flex-1 rounded-xl px-1 sm:px-4 text-xs sm:text-sm font-semibold ${active === tab.id ? 'bg-tint-mint text-green-hover' : 'text-slate2 hover:bg-mist'}`}>
           {tab.label}
         </button>
       ))}
       <details ref={moreMenu} className="relative">
-        <summary className={`flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl px-2 sm:px-3 text-xs sm:text-sm font-semibold [&::-webkit-details-marker]:hidden ${report ? 'bg-white text-ink shadow-sm' : 'text-slate2 hover:bg-white/60'}`}>
+        <summary className={`flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl px-2 sm:px-3 text-xs sm:text-sm font-semibold [&::-webkit-details-marker]:hidden ${report ? 'bg-tint-mint text-green-hover' : 'text-slate2 hover:bg-mist'}`}>
           {report?.label ?? 'More'}
           <ChevronDown className="h-4 w-4" aria-hidden="true" />
         </summary>
@@ -1149,11 +1149,12 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
   }, [openTabRequest]);
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex min-w-0 flex-col gap-4">
+      <div><h1 className="text-xl font-semibold tracking-tight text-ink">Finance</h1><p className="mt-1 text-sm text-slate2">Collections, expenses and business accounts.</p></div>
       <SubNav active={tab} onChange={changeTab} />
       {['rent', 'expenses', 'income', 'pl', 'upcoming'].includes(tab) && buildings.length > 1 && (
         <div className="flex flex-wrap gap-3 text-sm">
-          <label className="flex w-full flex-col gap-1 font-semibold text-slate2">Finance scope <select className="min-h-11 w-full min-w-0 rounded-xl border border-border bg-white px-3 py-2 text-ink" value={scope} onChange={e => setScope(e.target.value)}>
+          <label className="flex w-full flex-col gap-1 text-xs font-medium text-slate2 sm:max-w-xs">Finance scope <select className="min-h-11 w-full min-w-0 rounded-xl border border-border bg-white px-3 py-2 text-ink" value={scope} onChange={e => setScope(e.target.value)}>
             <option value="all">All properties</option>
             {buildings.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select></label>

@@ -504,7 +504,7 @@ function Sidebar({ active, onChange, bookingCount = 0, overdueCount = 0 }) {
         <NivaLogo size={22} />
         <span className="font-bold tracking-tight text-ink text-base">Niva<span className="text-green">Ops</span></span>
       </button>
-      <nav className="flex-1 px-3 py-4 flex flex-col gap-1">
+      <nav aria-label="Main navigation" className="flex-1 px-3 py-4 flex flex-col gap-1">
         {PAGES.map(p => {
           const Icon = p.icon;
           const isActive = active === p.id;
@@ -513,6 +513,7 @@ function Sidebar({ active, onChange, bookingCount = 0, overdueCount = 0 }) {
               key={p.id}
               type="button"
               onClick={() => onChange(p.id)}
+              aria-current={isActive ? 'page' : undefined}
               className={`relative flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
                 isActive
                   ? 'bg-green/10 text-green-hover font-semibold'
@@ -531,7 +532,7 @@ function Sidebar({ active, onChange, bookingCount = 0, overdueCount = 0 }) {
 
 function TopNav({ active, onChange, bookingCount = 0, overdueCount = 0 }) {
   return (
-    <nav className="hidden sm:flex lg:hidden border-b border-black/[0.06] bg-white px-6">
+    <nav aria-label="Main navigation" className="hidden sm:flex lg:hidden border-b border-black/[0.06] bg-white px-6">
       <div className="mx-auto max-w-5xl w-full flex gap-1">
         {PAGES.map(p => {
           const Icon = p.icon;
@@ -541,6 +542,7 @@ function TopNav({ active, onChange, bookingCount = 0, overdueCount = 0 }) {
               key={p.id}
               type="button"
               onClick={() => onChange(p.id)}
+              aria-current={isActive ? 'page' : undefined}
               className={`relative inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
                 isActive
                   ? 'border-green-hover text-green-hover'
@@ -1183,6 +1185,7 @@ function DeductionReport({ properties, currentMonth, currentReceipts, onClose })
 
 function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
   const [showDeductions, setShowDeductions] = useState(false);
+  const [showAccountDetails, setShowAccountDetails] = useState(false);
   const ym = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
   const ids = properties.map(p => p.id).join(',');
   const orgId = properties[0]?.organization_id;
@@ -1228,18 +1231,25 @@ function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
   return <Card className="overflow-hidden">
     <SectionHeader title={`Business accounts · ${month}`} />
     <p className="px-4 pb-3 text-xs text-slate2">All properties · Recorded income and payments for this month.</p>
-    <StatStrip stats={[
-      { label:'Rent billed', value:fmt(billed), sub:'Billing month', tint:'blue', color:'text-tone-blue' },
-      { label:'Pending rent', value:fmt(pending), sub:`${unpaid.length} unpaid records · billing month`, color:'text-amber', onClick:()=>onOpenFinanceTab('rent') },
-      { label:'Rent received', value:fmt(collected), sub:'By receipt date', color:'text-leaf', tint:'mint' },
-      { label:'Other income', value:fmt(sum(data.income,'amount')) },
-      { label:'Total Income', value:fmt(income), color:'text-leaf', tint:'mint' },
-      { label:'Total Cash Outflow', value:fmt(paidExpenses), color:'text-ink' },
-      { label:'Operating Expenses', value:fmt(operating), color:'text-tone-blue', tint:'blue' },
-      { label:'Business Profit', value:fmt(result), sub:'Income minus business expenses, including EMI', color:result>=0?'text-leaf':'text-coral', tint:result>=0?'mint':'rose' },
-      { label:'Cash Remaining', value:fmt(cashResult), sub:'Recorded income minus all payments · not bank balance', color:cashResult>=0?'text-tone-violet':'text-coral', tint:cashResult>=0?'violet':'rose' },
-      { label:'Rent deductions', value:fmt(deductions), sub:showDeductions?'Hide details':'View details & history', color:'text-ink', onClick:()=>setShowDeductions(v=>!v) },
-    ]} />
+    <div className="px-3 sm:px-4 space-y-3">
+      <StatStrip stats={[
+        { label:'Total Income', value:fmt(income), color:'text-leaf', tint:'mint' },
+        { label:'Business Profit', value:fmt(result), color:result>=0?'text-leaf':'text-coral', tint:result>=0?'mint':'rose' },
+        { label:'Pending rent', value:fmt(pending), sub:`${unpaid.length} unpaid records`, color:pending>0?'text-amber':'text-ink', onClick:()=>onOpenFinanceTab('rent') },
+        { label:'Total Cash Outflow', value:fmt(paidExpenses), color:'text-ink' },
+      ]} />
+      <div className="flex flex-wrap gap-2">
+        <Btn variant="secondary" className="min-w-0 flex-1 justify-between" aria-expanded={showDeductions} onClick={()=>setShowDeductions(v=>!v)}><span className="min-w-0 text-left">Rent deductions <span className="block tabular-nums">{fmt(deductions)}</span></span><ChevronDown className={`h-4 w-4 shrink-0 ${showDeductions?'rotate-180':''}`}/></Btn>
+        <Btn variant="secondary" className="min-w-0 flex-1 justify-between" aria-expanded={showAccountDetails} onClick={()=>setShowAccountDetails(v=>!v)}>Account details <ChevronDown className={`h-4 w-4 shrink-0 ${showAccountDetails?'rotate-180':''}`}/></Btn>
+      </div>
+      {showAccountDetails && <StatStrip stats={[
+        { label:'Rent billed', value:fmt(billed), sub:'Billing month' },
+        { label:'Rent received', value:fmt(collected), sub:'By receipt date' },
+        { label:'Other income', value:fmt(sum(data.income,'amount')) },
+        { label:'Operating Expenses', value:fmt(operating) },
+        { label:'Cash Remaining', value:fmt(cashResult), sub:'Recorded income minus all payments · not bank balance', color:cashResult>=0?'text-tone-violet':'text-coral' },
+      ]} />}
+    </div>
     {showDeductions && <DeductionReport properties={properties} currentMonth={ym} currentReceipts={data.receipts} onClose={()=>setShowDeductions(false)} />}
     <div className="p-3"><Btn className="w-full" onClick={()=>onOpenFinanceTab('pl')}>View P&L</Btn></div>
   </Card>;
@@ -1452,9 +1462,10 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, tota
 
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-2"><div><h1 className="text-xl font-semibold tracking-tight text-ink">Daily workspace</h1><p className="mt-1 text-sm text-slate2">Rent, admissions and bed availability.</p></div><span className="text-xs font-medium text-slate2">{new Date().toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"long",timeZone:"Asia/Kolkata"})}</span></div>
       <div className="grid gap-3 md:grid-cols-2">
-        <Card className="p-4 sm:p-5 !border-[#CDE7DB] !bg-gradient-to-br !from-[#E6F5EF] !to-white">
-          <h1 className="text-lg font-semibold tracking-tight text-[#145B48]">Rent collection</h1>
+        <Card className="p-4 sm:p-5 !border-green/15 !bg-tint-mint">
+          <h2 className="text-lg font-semibold tracking-tight text-green-hover">Rent collection</h2>
           <p className="mt-1 text-sm text-slate2">Review rent due, send reminders or record a payment.</p>
           <Btn variant="primary" className="mt-4 min-h-11 w-full justify-between"
             onClick={() => onOpenFinanceTab('rent', 'check')}>
@@ -1464,23 +1475,23 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, tota
         </Card>
         <Card className="divide-y divide-border overflow-hidden">
           <button type="button" onClick={() => onOpenFinanceTab('expenses', 'add')}
-            className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-amber-50/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-amber-600">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700"><ReceiptText className="h-5 w-5" aria-hidden="true" /></span>
+            className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-tint-amber/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-amber">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tint-amber text-amber"><ReceiptText className="h-5 w-5" aria-hidden="true" /></span>
             <span className="flex-1">Add expense</span>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-800 transition-colors group-hover:bg-amber-200"><Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" /></span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tint-amber text-amber transition-colors group-hover:bg-amber/15"><Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" /></span>
           </button>
           <button type="button" onClick={onGoToRooms}
-            className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-sky-50/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-sky-600">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700"><BedDouble className="h-5 w-5" aria-hidden="true" /></span>
+            className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-tint-blue/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-tone-blue">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tint-blue text-tone-blue"><BedDouble className="h-5 w-5" aria-hidden="true" /></span>
             <span className="flex-1">Rooms</span>
             <span className="text-xs font-medium tabular-nums text-slate2">{roomSummary}</span>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-50 text-sky-700 transition-colors group-hover:bg-sky-100"><ChevronRight className="h-4 w-4" aria-hidden="true" /></span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tint-blue text-tone-blue transition-colors group-hover:bg-tone-blue/10"><ChevronRight className="h-4 w-4" aria-hidden="true" /></span>
           </button>
           <button type="button" onClick={onAddTenant}
-            className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-emerald-50/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-emerald-600">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><UserPlus className="h-5 w-5" aria-hidden="true" /></span>
+            className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-tint-mint/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-green">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tint-mint text-green-hover"><UserPlus className="h-5 w-5" aria-hidden="true" /></span>
             <span className="flex-1">Add tenant</span>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 transition-colors group-hover:bg-emerald-200"><Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" /></span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tint-mint text-green-hover transition-colors group-hover:bg-green/15"><Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" /></span>
           </button>
         </Card>
       </div>
@@ -1501,7 +1512,7 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, tota
       />
       <Card>
         <details onToggle={event => setShowDetails(event.currentTarget.open)}>
-          <summary className="cursor-pointer px-4 py-3.5 text-sm font-medium text-slate2">Reports and activity</summary>
+          <summary className="group flex min-h-12 cursor-pointer list-none items-center justify-between px-4 py-3.5 text-sm font-semibold text-ink [&::-webkit-details-marker]:hidden">Reports and activity <ChevronDown className="h-4 w-4 text-slate2" aria-hidden="true"/></summary>
           {showDetails && (
             <div className="flex flex-col gap-4 border-t border-border p-3 sm:p-4">
               <PendingBookings bookings={pendingBookings} onConvertBooking={onConvertBooking} />
@@ -2081,7 +2092,8 @@ function TenantsPage({
         </div>
       )}
       <div className="flex min-w-0 flex-col gap-3">
-        <div className="flex items-center gap-2">
+        <div><h1 className="text-xl font-semibold tracking-tight text-ink">Tenants</h1><p className="mt-1 text-sm text-slate2">Manage residents, rent status and past stays.</p></div>
+        <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate2" aria-hidden="true" />
             <input

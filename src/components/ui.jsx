@@ -108,7 +108,7 @@ export function SectionHeader({ title, action }) {
 export function Btn({ children, className = '', variant = 'ghost', size = 'md', ...props }) {
   const variants = {
     primary:        'bg-green hover:bg-green-hover text-white font-semibold shadow-sm transition-colors duration-150',
-    secondary:      'bg-[#F5F5F7] hover:bg-black/[0.05] border border-black/[0.08] text-ink font-semibold transition-all duration-150',
+    secondary:      'bg-white hover:bg-mist border border-border text-ink font-semibold transition-colors duration-150',
     ghost:          'bg-transparent hover:bg-black/[0.04] text-slate2 hover:text-ink font-medium transition-all duration-150',
     destructive:    'bg-coral/10 hover:bg-coral/20 text-coral border border-coral/20 font-semibold transition-all duration-150',
     danger:         'text-coral hover:bg-coral/10',
@@ -149,7 +149,7 @@ export function LoadingBtn({ children, loading = false, loadingText, className =
 
 export function IconBtn({ children, className = '', variant = 'ghost', title, ...props }) {
   return (
-    <Btn variant={variant} size="icon" title={title} className={`min-h-11 min-w-11 shrink-0 ${className}`} {...props}>
+    <Btn variant={variant} size="icon" title={title} aria-label={title} className={`min-h-11 min-w-11 shrink-0 ${className}`} {...props}>
       {children}
     </Btn>
   );
@@ -407,9 +407,7 @@ export function PaymentLinkBtn({ propertyId, tenantId, phone, name, amount, labe
 
 export function PageLoader() {
   return (
-    <div className="flex min-h-60 items-center justify-center">
-      <Loader2 className="h-6 w-6 animate-spin text-slate2" />
-    </div>
+    <div role="status" aria-label="Loading workspace" className="space-y-3 py-2"><div className="flex items-center gap-2 px-1 text-sm text-slate2"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true"/>Loading workspace…</div><div aria-hidden="true" className="grid grid-cols-2 gap-3 sm:grid-cols-4">{[0,1,2,3].map(i=><div key={i} className="rounded-xl border border-border bg-white p-4 space-y-3"><div className="h-3 w-2/3 rounded bg-surface"/><div className="h-6 w-1/2 rounded bg-surface"/></div>)}</div><div aria-hidden="true" className="rounded-2xl border border-border bg-white p-4 space-y-4">{[0,1,2].map(i=><div key={i} className="h-10 rounded-lg bg-surface"/>)}</div></div>
   );
 }
 

@@ -130,3 +130,11 @@ dialog {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   .animate-spin { animation: none !important; }
 }
+
+/* Daily workspace refinement: existing tokens, no new palette. */
+.niva-workspace :is(input,select,textarea)::placeholder { color: var(--color-slate); opacity: .78; }
+.niva-workspace :is(input,select,textarea):focus-visible { outline-offset: 1px; }
+.niva-workspace :is(summary,button) { -webkit-tap-highlight-color: transparent; }
+.niva-workspace :is(button,summary):disabled { cursor: not-allowed; }
+.niva-workspace :is(h1,h2,h3) { text-wrap: balance; }
+@media (max-width: 639px) { .niva-workspace :is(input,select,textarea) { scroll-margin-bottom: 8rem; } }

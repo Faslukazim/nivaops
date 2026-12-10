@@ -973,7 +973,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   const summaryStrip = (
     <div className="mb-5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Rooms</h1>
+        <div><h1 className="text-xl font-semibold tracking-tight text-ink">Rooms</h1><p className="mt-1 text-sm text-slate2">Availability, bookings and room assignments.</p></div>
         <Btn variant="primary" onClick={() => setAddingRoom(true)}>
           <Plus className="h-4 w-4" /> Add room
         </Btn>
@@ -1036,7 +1036,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
                   roomNumber: room.room_number,
                   bedNumber: bed.bed_number,
                 })}
-                className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-green text-white py-1.5 text-xs font-semibold hover:bg-green-hover transition-colors shadow-2xs"
+                className="flex-1 flex min-h-11 items-center justify-center gap-1 rounded-lg bg-green text-white py-1.5 text-xs font-semibold hover:bg-green-hover transition-colors shadow-2xs"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Convert to Tenant
@@ -1044,7 +1044,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
               <button
                 type="button"
                 onClick={() => setSelectedRoom(room)}
-                className="px-2.5 py-1.5 rounded-lg border border-border text-xs font-medium text-slate2 hover:text-ink hover:bg-mist transition-colors"
+                className="min-h-11 px-2.5 py-1.5 rounded-lg border border-border text-xs font-medium text-slate2 hover:text-ink hover:bg-mist transition-colors"
               >
                 View
               </button>
@@ -1062,7 +1062,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
         <button
           type="button"
           onClick={() => setSelectedRoom(null)}
-          className="mb-3 inline-flex items-center gap-1.5 text-xs font-bold text-slate2 hover:text-ink active:scale-95 transition-all self-start px-3 py-1.5 rounded-lg bg-white border border-border shadow-xs"
+          className="mb-3 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-slate2 hover:text-ink transition-colors self-start px-3 rounded-xl bg-white border border-border"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>All Rooms</span>
