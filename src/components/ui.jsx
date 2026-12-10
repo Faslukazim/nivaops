@@ -456,10 +456,10 @@ export function EmptyState({ icon: Icon, title, body, action }) {
 
 const STAT_TONES = {
   mint: 'bg-tint-mint',
-  blue: 'bg-tint-blue',
+  blue: 'bg-white',
   amber: 'bg-tint-amber',
-  violet: 'bg-tint-violet',
-  rose: 'bg-tint-rose',
+  violet: 'bg-white',
+  rose: 'bg-coral/5',
   neutral: 'bg-white',
 };
 

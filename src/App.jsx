@@ -1247,7 +1247,7 @@ function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
         { label:'Rent received', value:fmt(collected), sub:'By receipt date' },
         { label:'Other income', value:fmt(sum(data.income,'amount')) },
         { label:'Operating Expenses', value:fmt(operating) },
-        { label:'Cash Remaining', value:fmt(cashResult), sub:'Recorded income minus all payments · not bank balance', color:cashResult>=0?'text-tone-violet':'text-coral' },
+        { label:'Cash Remaining', value:fmt(cashResult), sub:'Recorded income minus all payments · not bank balance', color:cashResult>=0?'text-leaf':'text-coral' },
       ]} />}
     </div>
     {showDeductions && <DeductionReport properties={properties} currentMonth={ym} currentReceipts={data.receipts} onClose={()=>setShowDeductions(false)} />}
@@ -1398,7 +1398,7 @@ function HomeScope({ properties, tenants, selectedPropertyId, active, roomsVersi
         {totals ? <StatStrip stats={[
           { label: 'Rooms', value: totals.rooms },
           { label: 'Occupancy', color: 'text-leaf', tint: 'mint', value: totals.beds ? `${Math.round(totals.occupied / totals.beds * 100)}%` : '—', sub: `${totals.occupied} of ${totals.beds} beds` },
-          { label: 'Vacant beds', value: totals.vacant, color: totals.vacant ? 'text-tone-blue' : 'text-slate2', tint: totals.vacant ? 'blue' : 'neutral' },
+          { label: 'Vacant beds', value: totals.vacant, color: totals.vacant ? 'text-amber' : 'text-slate2', tint: 'neutral' },
           { label: 'Vacate notice', value: vacateNoticeCount, color: vacateNoticeCount ? 'text-amber' : 'text-slate2' },
         ]} /> : snapshot?.error ? <div role="alert" className="mt-3 text-sm text-coral">
           Could not load occupancy. <button type="button" className="underline" onClick={() => setRetry(value => value + 1)}>Retry</button>
@@ -1475,17 +1475,17 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, tota
         </Card>
         <Card className="divide-y divide-border overflow-hidden">
           <button type="button" onClick={() => onOpenFinanceTab('expenses', 'add')}
-            className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-tint-amber/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-amber">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tint-amber text-amber"><ReceiptText className="h-5 w-5" aria-hidden="true" /></span>
+            className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-green">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-mist text-slate2"><ReceiptText className="h-5 w-5" aria-hidden="true" /></span>
             <span className="flex-1">Add expense</span>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tint-amber text-amber transition-colors group-hover:bg-amber/15"><Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" /></span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tint-mint text-green-hover transition-colors group-hover:bg-green/15"><Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" /></span>
           </button>
           <button type="button" onClick={onGoToRooms}
-            className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-tint-blue/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-tone-blue">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tint-blue text-tone-blue"><BedDouble className="h-5 w-5" aria-hidden="true" /></span>
+            className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-green">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-mist text-slate2"><BedDouble className="h-5 w-5" aria-hidden="true" /></span>
             <span className="flex-1">Rooms</span>
             <span className="text-xs font-medium tabular-nums text-slate2">{roomSummary}</span>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tint-blue text-tone-blue transition-colors group-hover:bg-tone-blue/10"><ChevronRight className="h-4 w-4" aria-hidden="true" /></span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-mist text-slate2 transition-colors group-hover:bg-green/10"><ChevronRight className="h-4 w-4" aria-hidden="true" /></span>
           </button>
           <button type="button" onClick={onAddTenant}
             className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-tint-mint/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-green">
@@ -1496,7 +1496,7 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, tota
         </Card>
       </div>
       <Card className="overflow-hidden">
-        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3"><div><h2 className="font-semibold text-tone-blue">Upcoming vacancies</h2><p className="text-xs text-slate2">Both properties · Expected, not confirmed</p></div><span className="text-xl font-semibold tabular-nums text-amber">{notices.length}</span></div>
+        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3"><div><h2 className="font-semibold text-ink">Upcoming vacancies</h2><p className="text-xs text-slate2">Both properties · Expected, not confirmed</p></div><span className="text-xl font-semibold tabular-nums text-amber">{notices.length}</span></div>
         {shownNotices.length ? <div className="divide-y divide-border">{shownNotices.map(t => <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"><div className="min-w-0 flex-1"><p className="text-sm font-semibold text-ink">{properties.find(p => p.id === t.propertyId)?.name ?? t.propertyName ?? 'Property'} · Room {t.roomNumber} · Bed {t.bedNumber}</p><p className="text-xs text-slate2">Checkout {noticeDateLabel(t.noticeEndDate)} · {t.name}</p></div><div className="text-right"><p className="text-xs font-semibold text-amber">{t.noticeEndDate <= today ? 'Checkout pending' : `Expected ${noticeDateLabel(nextDay(t.noticeEndDate))}`}</p></div></div>)}</div> : <p className="p-4 text-sm text-slate2">No scheduled move-outs.</p>}
         <div className="flex flex-wrap gap-2 border-t border-border p-3">{notices.length > 5 && <Btn variant="ghost" onClick={() => setShowAllNotices(v => !v)}>{showAllNotices ? 'Show less' : `Show all ${notices.length}`}</Btn>}<Btn variant="secondary" className="flex-1 min-h-11 justify-center" onClick={onGoToRooms}>Check bed availability</Btn></div>
       </Card>
