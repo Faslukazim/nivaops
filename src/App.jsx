@@ -1487,8 +1487,9 @@ function HomeScope({ properties, selectedPropertyId, active, roomsVersion, onRoo
   </div>;
 }
 
-function DashboardPage({ tenants, totalBeds, hasRooms, selectedPropertyId, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onOpenFinanceTab, onAddTenant, onConvertBooking }) {
+function DashboardPage({ tenants, allTenants, totalBeds, hasRooms, selectedPropertyId, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onOpenFinanceTab, onAddTenant, onConvertBooking }) {
   const [showDetails, setShowDetails] = useState(false);
+  const notices = (allTenants ?? tenants).filter(t => t.noticeEndDate).sort((a, b) => a.noticeEndDate.localeCompare(b.noticeEndDate));
   const roomSummary = [
     `${tenants.length} occupied`,
     pendingBookings.length > 0 ? `${pendingBookings.length} reserved` : null,
@@ -1507,6 +1508,11 @@ function DashboardPage({ tenants, totalBeds, hasRooms, selectedPropertyId, upiId
           </Btn>
         </Card>
         <Card className="divide-y divide-border">
+          <button type="button" onClick={onGoToRooms} className="flex min-h-12 w-full items-center gap-3 rounded-t-2xl px-4 py-3 text-left text-sm font-semibold text-ink hover:bg-mist">
+            <BedDouble className="h-5 w-5 shrink-0 text-slate2" aria-hidden="true" />
+            <span className="flex-1">Bed availability<span className="block text-xs font-normal text-slate2">{notices.length ? `${notices.length} on notice · Next checkout ${notices[0].noticeEndDate}` : 'Current and upcoming vacancies'}</span></span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-slate2" aria-hidden="true" />
+          </button>
           <button type="button" onClick={() => onOpenFinanceTab('expenses', 'add')}
             className="flex min-h-12 w-full items-center gap-3 rounded-t-2xl px-4 py-3 text-left text-sm font-semibold text-ink hover:bg-mist">
             <ReceiptText className="h-5 w-5 shrink-0 text-slate2" aria-hidden="true" />
@@ -2720,6 +2726,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       if (isAdvanceNotice) {
         await giveVacateNotice(tenant.id, { endDate, depositAction });
         setTenants(cur => cur.map(t => t.id === tenant.id ? { ...t, noticeEndDate: endDate, noticeDepositAction: depositAction } : t));
+        setRoomsVersion(v => v + 1);
         const orgId = properties.find(p=>p.id===tenant.propertyId)?.organization_id;
         logActivity(tenant.propertyId, orgId, 'tenant_vacate_notice', `${tenant.name} gave notice to vacate Room ${tenant.roomNumber} Bed ${tenant.bedNumber} on ${endDate}`);
         toast.success(`Notice recorded — ${tenant.name} vacates on ${endDate}`);
@@ -2742,6 +2749,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     try {
       await cancelVacateNotice(tenant.id);
       setTenants(cur => cur.map(t => t.id === tenant.id ? { ...t, noticeEndDate: null, noticeDepositAction: null } : t));
+      setRoomsVersion(v => v + 1);
       toast.success(`Vacate notice cancelled for ${tenant.name}`);
     } catch (e) { toast.error(e.message); }
   }
@@ -3009,6 +3017,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   onRooms={id => { changeProperty(id); navigateTo('rooms'); }}
                 ><DashboardPage
                   tenants={tenants.filter(tenant => !activePropertyId || tenant.propertyId === activePropertyId)}
+                  allTenants={tenants}
                   totalBeds={totalBeds}
                   hasRooms={hasRooms}
                   selectedPropertyId={selectedPropertyId}
@@ -3031,6 +3040,8 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                     key={selectedPropertyId}
                     selectedPropertyId={selectedPropertyId}
                     properties={businessProperties}
+                    active={page === 'rooms'}
+                    onOccupancyChange={() => { loadBusinessTenants().then(setTenants).catch(e => toast.error(e.message)); }}
                     roomsVersion={roomsVersion}
                     onAssignBed={prefill => { setRoomPrefill(prefill); navigateTo('tenants'); }}
                     onViewTenant={setViewingTenantId}
