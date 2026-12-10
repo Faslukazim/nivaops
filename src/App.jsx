@@ -1187,17 +1187,17 @@ function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
   const month = new Date(ym + '-02').toLocaleDateString('en-IN', {month:'long',year:'numeric'});
   return <Card className="overflow-hidden">
     <SectionHeader title={`Business accounts · ${month}`} />
-    <p className="px-4 pb-3 text-xs text-slate2">All properties · Recorded receipts and payments. Loan interest and depreciation not separately tracked.</p>
+    <p className="px-4 pb-3 text-xs text-slate2">All properties · Recorded income and payments for this month.</p>
     <StatStrip stats={[
       { label:'Rent billed', value:fmt(billed), sub:'Billing month' },
       { label:'Pending rent', value:fmt(pending), sub:`${unpaid.length} unpaid records · billing month`, color:'text-amber', onClick:()=>onOpenFinanceTab('rent') },
       { label:'Rent received', value:fmt(collected), sub:'By receipt date', color:'text-leaf' },
       { label:'Other income', value:fmt(sum(data.income,'amount')) },
-      { label:'Recorded income', value:fmt(income), color:'text-leaf' },
-      { label:'Paid expenses', value:fmt(paidExpenses), color:'text-coral' },
-      { label:'Operating expenses', value:fmt(operating), color:'text-coral' },
-      { label:'Operating surplus', value:fmt(result), color:result>=0?'text-leaf':'text-coral' },
-      { label:'Recorded cash difference', value:fmt(cashResult), sub:'Income less all paid expenses', color:cashResult>=0?'text-leaf':'text-coral' },
+      { label:'Total Income', value:fmt(income), color:'text-leaf' },
+      { label:'Total Cash Outflow', value:fmt(paidExpenses), color:'text-coral' },
+      { label:'Operating Expenses', value:fmt(operating), color:'text-coral' },
+      { label:'Business Profit', value:fmt(result), sub:'Income minus running costs', color:result>=0?'text-leaf':'text-coral' },
+      { label:'Cash Remaining', value:fmt(cashResult), sub:'Recorded income minus all payments · not bank balance', color:cashResult>=0?'text-leaf':'text-coral' },
       { label:'Rent deductions', value:fmt(deductions), sub:'On receipts this month' },
     ]} />
     <div className="p-3"><Btn className="w-full" onClick={()=>onOpenFinanceTab('pl')}>View P&L</Btn></div>
