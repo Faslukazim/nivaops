@@ -107,7 +107,7 @@ export function SectionHeader({ title, action }) {
 
 export function Btn({ children, className = '', variant = 'ghost', size = 'md', ...props }) {
   const variants = {
-    primary:        'bg-green hover:bg-green-hover text-white font-semibold shadow-sm transition-all duration-150',
+    primary:        'bg-green hover:bg-green-hover text-white font-semibold shadow-sm transition-colors duration-150',
     secondary:      'bg-[#F5F5F7] hover:bg-black/[0.05] border border-black/[0.08] text-ink font-semibold transition-all duration-150',
     ghost:          'bg-transparent hover:bg-black/[0.04] text-slate2 hover:text-ink font-medium transition-all duration-150',
     destructive:    'bg-coral/10 hover:bg-coral/20 text-coral border border-coral/20 font-semibold transition-all duration-150',
@@ -456,13 +456,22 @@ export function EmptyState({ icon: Icon, title, body, action }) {
 // One card, divided grid. Use instead of multiple StatCards in a row.
 // Pass stats as array: [{ label, value, sub?, color? }]
 
+const STAT_TONES = {
+  mint: 'bg-tint-mint',
+  blue: 'bg-tint-blue',
+  amber: 'bg-tint-amber',
+  violet: 'bg-tint-violet',
+  rose: 'bg-tint-rose',
+  neutral: 'bg-white',
+};
+
 export function StatStrip({ stats }) {
   return (
     <Card className="overflow-hidden">
       <div className="grid grid-cols-2 gap-px bg-black/[0.06] sm:grid-cols-4">
         {stats.map(s => {
           const Tile = s.onClick ? "button" : "div";
-          return <Tile key={s.label} {...(s.onClick ? { type: "button", onClick: s.onClick } : {})} className={`min-w-0 bg-white px-3 py-3 sm:px-4 sm:py-4 text-left ${s.onClick ? "cursor-pointer hover:bg-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-leaf" : ""}`}>
+          return <Tile key={s.label} {...(s.onClick ? { type: "button", onClick: s.onClick } : {})} className={`min-w-0 ${STAT_TONES[s.tint] ?? "bg-white"} px-3 py-3 sm:px-4 sm:py-4 text-left ${s.onClick ? "cursor-pointer hover:brightness-[.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-leaf" : ""}`}>
             <Label>{s.label}</Label>
             <p className={`mt-1.5 text-xl font-bold tabular-nums tracking-tight ${s.color ?? 'text-ink'}`}>{s.value}</p>
             {s.sub && <p className="mt-0.5 text-xs text-slate2">{s.sub}</p>}

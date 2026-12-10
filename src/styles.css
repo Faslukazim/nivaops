@@ -4,17 +4,17 @@
 
 :root {
   --color-midnight:    #111827;
-  --color-green:       #16A34A;
-  --color-green-hover: #15803D;
-  --color-green-light: #DCFCE7;
+  --color-green:       #087F65;
+  --color-green-hover: #05644F;
+  --color-green-light: #DDF4EB;
   --color-white:       #FFFFFF;
   --color-light:       #F8FAFC;
   --color-surface:     #F1F5F9;
-  --color-border:      #E2E8F0;
+  --color-border:      #DEE7E7;
   --color-charcoal:    #0F172A;
   --color-slate:       #475569;
   --color-muted:       #94A3B8;
-  --color-success:     #16A34A;
+  --color-success:     #087F65;
   --color-warning:     #F59E0B;
   --color-error:       #DC2626;
   --color-info:        #2563EB;
@@ -33,7 +33,7 @@ body {
   min-width: 320px;
   font-family: 'Geist', 'Inter', system-ui, sans-serif;
   color: #0F172A;
-  background: #F5F7F5;
+  background: #F4F7F8;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -67,7 +67,7 @@ select {
 }
 
 .skeleton {
-  background: linear-gradient(90deg, #F1F5F9 25%, #E2E8F0 50%, #F1F5F9 75%);
+  background: linear-gradient(90deg, #F1F5F9 25%, #DEE7E7 50%, #F1F5F9 75%);
   background-size: 200% 100%;
   animation: none;
   border-radius: 6px;

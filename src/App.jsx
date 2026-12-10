@@ -1229,15 +1229,15 @@ function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
     <SectionHeader title={`Business accounts · ${month}`} />
     <p className="px-4 pb-3 text-xs text-slate2">All properties · Recorded income and payments for this month.</p>
     <StatStrip stats={[
-      { label:'Rent billed', value:fmt(billed), sub:'Billing month' },
+      { label:'Rent billed', value:fmt(billed), sub:'Billing month', tint:'blue', color:'text-tone-blue' },
       { label:'Pending rent', value:fmt(pending), sub:`${unpaid.length} unpaid records · billing month`, color:'text-amber', onClick:()=>onOpenFinanceTab('rent') },
-      { label:'Rent received', value:fmt(collected), sub:'By receipt date', color:'text-leaf' },
+      { label:'Rent received', value:fmt(collected), sub:'By receipt date', color:'text-leaf', tint:'mint' },
       { label:'Other income', value:fmt(sum(data.income,'amount')) },
-      { label:'Total Income', value:fmt(income), color:'text-leaf' },
+      { label:'Total Income', value:fmt(income), color:'text-leaf', tint:'mint' },
       { label:'Total Cash Outflow', value:fmt(paidExpenses), color:'text-ink' },
-      { label:'Operating Expenses', value:fmt(operating), color:'text-ink' },
-      { label:'Business Profit', value:fmt(result), sub:'Income minus business expenses, including EMI', color:result>=0?'text-leaf':'text-coral' },
-      { label:'Cash Remaining', value:fmt(cashResult), sub:'Recorded income minus all payments · not bank balance', color:cashResult>=0?'text-leaf':'text-coral' },
+      { label:'Operating Expenses', value:fmt(operating), color:'text-tone-blue', tint:'blue' },
+      { label:'Business Profit', value:fmt(result), sub:'Income minus business expenses, including EMI', color:result>=0?'text-leaf':'text-coral', tint:result>=0?'mint':'rose' },
+      { label:'Cash Remaining', value:fmt(cashResult), sub:'Recorded income minus all payments · not bank balance', color:cashResult>=0?'text-tone-violet':'text-coral', tint:cashResult>=0?'violet':'rose' },
       { label:'Rent deductions', value:fmt(deductions), sub:showDeductions?'Hide details':'View details & history', color:'text-ink', onClick:()=>setShowDeductions(v=>!v) },
     ]} />
     {showDeductions && <DeductionReport properties={properties} currentMonth={ym} currentReceipts={data.receipts} onClose={()=>setShowDeductions(false)} />}
@@ -1387,8 +1387,8 @@ function HomeScope({ properties, tenants, selectedPropertyId, active, roomsVersi
       <div>
         {totals ? <StatStrip stats={[
           { label: 'Rooms', value: totals.rooms },
-          { label: 'Occupancy', color: 'text-leaf', value: totals.beds ? `${Math.round(totals.occupied / totals.beds * 100)}%` : '—', sub: `${totals.occupied} of ${totals.beds} beds` },
-          { label: 'Vacant beds', value: totals.vacant, color: totals.vacant ? 'text-amber' : 'text-slate2' },
+          { label: 'Occupancy', color: 'text-leaf', tint: 'mint', value: totals.beds ? `${Math.round(totals.occupied / totals.beds * 100)}%` : '—', sub: `${totals.occupied} of ${totals.beds} beds` },
+          { label: 'Vacant beds', value: totals.vacant, color: totals.vacant ? 'text-tone-blue' : 'text-slate2', tint: totals.vacant ? 'blue' : 'neutral' },
           { label: 'Vacate notice', value: vacateNoticeCount, color: vacateNoticeCount ? 'text-amber' : 'text-slate2' },
         ]} /> : snapshot?.error ? <div role="alert" className="mt-3 text-sm text-coral">
           Could not load occupancy. <button type="button" className="underline" onClick={() => setRetry(value => value + 1)}>Retry</button>
@@ -1453,8 +1453,8 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, tota
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 md:grid-cols-2">
-        <Card className="p-4 sm:p-5">
-          <h1 className="text-lg font-semibold tracking-tight text-ink">Rent collection</h1>
+        <Card className="p-4 sm:p-5 !border-[#CDE7DB] !bg-gradient-to-br !from-[#E6F5EF] !to-white">
+          <h1 className="text-lg font-semibold tracking-tight text-[#145B48]">Rent collection</h1>
           <p className="mt-1 text-sm text-slate2">Review rent due, send reminders or record a payment.</p>
           <Btn variant="primary" className="mt-4 min-h-11 w-full justify-between"
             onClick={() => onOpenFinanceTab('rent', 'check')}>
@@ -1485,7 +1485,7 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, tota
         </Card>
       </div>
       <Card className="overflow-hidden">
-        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3"><div><h2 className="font-semibold text-ink">Upcoming vacancies</h2><p className="text-xs text-slate2">Both properties · Expected, not confirmed</p></div><span className="text-xl font-semibold tabular-nums text-amber">{notices.length}</span></div>
+        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3"><div><h2 className="font-semibold text-tone-blue">Upcoming vacancies</h2><p className="text-xs text-slate2">Both properties · Expected, not confirmed</p></div><span className="text-xl font-semibold tabular-nums text-amber">{notices.length}</span></div>
         {shownNotices.length ? <div className="divide-y divide-border">{shownNotices.map(t => <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"><div className="min-w-0 flex-1"><p className="text-sm font-semibold text-ink">{properties.find(p => p.id === t.propertyId)?.name ?? t.propertyName ?? 'Property'} · Room {t.roomNumber} · Bed {t.bedNumber}</p><p className="text-xs text-slate2">Checkout {noticeDateLabel(t.noticeEndDate)} · {t.name}</p></div><div className="text-right"><p className="text-xs font-semibold text-amber">{t.noticeEndDate <= today ? 'Checkout pending' : `Expected ${noticeDateLabel(nextDay(t.noticeEndDate))}`}</p></div></div>)}</div> : <p className="p-4 text-sm text-slate2">No scheduled move-outs.</p>}
         <div className="flex flex-wrap gap-2 border-t border-border p-3">{notices.length > 5 && <Btn variant="ghost" onClick={() => setShowAllNotices(v => !v)}>{showAllNotices ? 'Show less' : `Show all ${notices.length}`}</Btn>}<Btn variant="secondary" className="flex-1 min-h-11 justify-center" onClick={onGoToRooms}>Check bed availability</Btn></div>
       </Card>
