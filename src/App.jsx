@@ -1424,25 +1424,25 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, tota
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </Btn>
         </Card>
-        <Card className="divide-y divide-border">
+        <Card className="divide-y divide-border overflow-hidden">
           <button type="button" onClick={() => onOpenFinanceTab('expenses', 'add')}
-            className="flex min-h-12 w-full items-center gap-3 rounded-t-2xl px-4 py-3 text-left text-sm font-semibold text-ink hover:bg-mist">
-            <ReceiptText className="h-5 w-5 shrink-0 text-slate2" aria-hidden="true" />
+            className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-amber-50/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-amber-600">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700"><ReceiptText className="h-5 w-5" aria-hidden="true" /></span>
             <span className="flex-1">Add expense</span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-slate2" aria-hidden="true" />
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-800 transition-colors group-hover:bg-amber-200"><Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" /></span>
           </button>
           <button type="button" onClick={onGoToRooms}
-            className="flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left text-sm font-semibold text-ink hover:bg-mist">
-            <BedDouble className="h-5 w-5 shrink-0 text-slate2" aria-hidden="true" />
+            className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-sky-50/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-sky-600">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700"><BedDouble className="h-5 w-5" aria-hidden="true" /></span>
             <span className="flex-1">Rooms</span>
-            <span className="text-xs font-medium text-slate2">{roomSummary}</span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-slate2" aria-hidden="true" />
+            <span className="text-xs font-medium tabular-nums text-slate2">{roomSummary}</span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-50 text-sky-700 transition-colors group-hover:bg-sky-100"><ChevronRight className="h-4 w-4" aria-hidden="true" /></span>
           </button>
           <button type="button" onClick={onAddTenant}
-            className="flex min-h-12 w-full items-center gap-3 rounded-b-2xl px-4 py-3 text-left text-sm font-semibold text-ink hover:bg-mist">
-            <UserPlus className="h-5 w-5 shrink-0 text-slate2" aria-hidden="true" />
+            className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-emerald-50/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-emerald-600">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><UserPlus className="h-5 w-5" aria-hidden="true" /></span>
             <span className="flex-1">Add tenant</span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-slate2" aria-hidden="true" />
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 transition-colors group-hover:bg-emerald-200"><Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" /></span>
           </button>
         </Card>
       </div>
