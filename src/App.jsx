@@ -823,8 +823,8 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
         <div className="flex items-center gap-2">
           {!initialTenant && (
             <div className="flex rounded-lg border border-border overflow-hidden text-xs font-semibold">
-              <button type="button" aria-pressed={!dayGuestMode} onClick={() => setDayGuestMode(false)} className={`px-3 py-1.5 transition-colors ${!dayGuestMode ? 'bg-green-hover text-white' : 'text-slate2 hover:bg-mist'}`}>Monthly</button>
-              <button type="button" aria-pressed={dayGuestMode} onClick={() => setDayGuestMode(true)}  className={`px-3 py-1.5 transition-colors ${dayGuestMode  ? 'bg-green-hover text-white' : 'text-slate2 hover:bg-mist'}`}>Day Guest</button>
+              <button type="button" aria-pressed={!dayGuestMode} onClick={() => setDayGuestMode(false)} className={`min-h-11 px-3 py-1.5 transition-colors ${!dayGuestMode ? 'bg-green-hover text-white' : 'text-slate2 hover:bg-mist'}`}>Monthly</button>
+              <button type="button" aria-pressed={dayGuestMode} onClick={() => setDayGuestMode(true)}  className={`min-h-11 px-3 py-1.5 transition-colors ${dayGuestMode  ? 'bg-green-hover text-white' : 'text-slate2 hover:bg-mist'}`}>Day Guest</button>
             </div>
           )}
           <IconBtn variant="ghost" onClick={onCancel} title="Close"><X className="h-4 w-4" /></IconBtn>
@@ -898,10 +898,10 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
             <Label>Phone</Label>
             <div className="flex gap-2">
               <input aria-label="Country code" type="tel" required pattern="[+][1-9][0-9]{0,2}"
-                autoComplete="tel-country-code" value={countryCode} className={`${inputCls} max-w-24`}
+                autoComplete="tel-country-code" value={countryCode} className={`${inputCls} w-20 shrink-0`}
                 onChange={e => { setCountryCode(e.target.value); setPhoneError(''); }} />
               <input aria-label="Phone number" type="tel" required autoComplete="tel-national"
-                inputMode="numeric" value={form.phone} className={`${inputCls} min-w-0`}
+                inputMode="numeric" value={form.phone} className={`${inputCls} min-w-0 flex-1`}
                 placeholder={countryCode === '+91' ? '10-digit number' : 'Phone number'}
                 onChange={e => {
                   const raw = e.target.value;
@@ -1070,7 +1070,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
 }
 
 
-const tenantRowClass = 'flex min-h-[60px] w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-mist focus-visible:-outline-offset-2 focus-visible:outline-green';
+const tenantRowClass = 'flex min-h-[64px] w-full min-w-0 items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4 text-left hover:bg-mist focus-visible:-outline-offset-2 focus-visible:outline-green';
 
 function TenantRowName({ tenant }) {
   return (
@@ -2200,6 +2200,7 @@ function TenantsPage({
             </select>
           )}
         </div>
+        <p className="px-1 text-xs text-slate2">{visibleTenants.length} {showPast ? 'past' : 'current'} {visibleTenants.length === 1 ? 'tenant' : 'tenants'}</p>
         <Card className="overflow-hidden">
           {showPast && vacatedError ? (
             <p role="alert" className="p-4 text-sm text-coral">{vacatedError}</p>
@@ -2223,7 +2224,7 @@ function TenantsPage({
                   ) : (
                     <button type="button" className={tenantRowClass} onClick={() => onViewTenant(tenant.id)}>
                       <TenantRowName tenant={tenant} />
-                      <TenantRentStatus status={computeTenantStatus(tenant)} />
+                      {tenant.noticeEndDate ? <StatusBadge status="pending" label="On notice" /> : <TenantRentStatus status={computeTenantStatus(tenant)} />}
                       <ChevronRight className="h-4 w-4 shrink-0 text-slate2" aria-hidden="true" />
                     </button>
                   )}

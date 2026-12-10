@@ -680,7 +680,7 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
                 <p>Booking advance credited {fmt(record.bookingAdvance, 2)}</p>
               </div>
             )}
-            <p className="flex items-center justify-between gap-2 text-sm font-semibold">
+            <p className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
               <span>Amount due</span>
               <span className="flex items-center gap-2">
                 <span className="text-lg tabular-nums">{fmt(record.amount, 2)}</span>
@@ -757,7 +757,7 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
 
         <div className="flex shrink-0 gap-2 border-t border-border bg-white px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <Btn variant="secondary" disabled={busy} onClick={onCancel} className="min-h-11 flex-1">Cancel</Btn>
-          <Btn type="submit" variant="primary" disabled={busy || editingDue || !canSave} className="min-h-11 flex-[2] disabled:opacity-50">
+          <Btn type="submit" variant="primary" disabled={busy || editingDue || !canSave} className="min-h-11 min-w-0 flex-[2] break-words disabled:opacity-50">
             {busy ? 'Saving…' : canSave ? `Record ${fmt(amountPaise / 100, 2)}` : 'Record payment'}
           </Btn>
         </div>

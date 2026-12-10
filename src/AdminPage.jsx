@@ -590,7 +590,7 @@ export default function AdminPage({ onSignOut, onOpenApp }) {
 
         {/* Stats bar */}
         {!loading && approved.length > 0 && (
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {[
               { label: 'Accounts', value: approved.length, icon: Building2 },
               { label: 'Tenants',  value: totalTenants,    icon: Users },

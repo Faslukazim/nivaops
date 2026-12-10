@@ -82,8 +82,8 @@ export default function TenantProfile({ tenant, properties, onClose, onOpenRent,
         <div className="space-y-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {tenant.noticeEndDate && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber/10 p-3">
-              <p className="text-sm font-medium">Moving out on {tenant.noticeEndDate}</p>
-              <Btn size="sm" onClick={() => onCancelNotice(tenant)}>Cancel notice</Btn>
+              <p className="text-sm font-medium">Moving out on {new Date(tenant.noticeEndDate + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</p>
+              <Btn size="sm" className="min-h-11" onClick={() => onCancelNotice(tenant)}>Cancel notice</Btn>
             </div>
           )}
 
@@ -129,7 +129,7 @@ export default function TenantProfile({ tenant, properties, onClose, onOpenRent,
                         <span className="block text-xs text-slate2">Paid {dateInIndia(new Date(payment.paid_at))}</span>
                       )}
                     </span>
-                    <span className="flex items-center gap-2 font-medium tabular-nums">
+                    <span className="flex flex-wrap items-center gap-2 font-medium tabular-nums">
                       {fmt(payment.amount_collected ?? payment.amount, 2)}
                       <StatusBadge status={payment.status === 'paid' ? 'paid' : 'unpaid'} />
                     </span>
@@ -167,11 +167,11 @@ export default function TenantProfile({ tenant, properties, onClose, onOpenRent,
                 </div>
               )}
             </dl>
-            <div className="flex flex-wrap gap-2 border-t border-border p-3">
-              <Btn variant="secondary" className="min-h-11" onClick={() => onEdit(tenant)}>Edit tenant</Btn>
-              <Btn variant="danger" className="min-h-11" onClick={() => onVacate(tenant)}>Move out</Btn>
-            </div>
           </details>
+          <div className="grid grid-cols-2 gap-2">
+            <Btn variant="secondary" className="min-h-11" onClick={() => onEdit(tenant)}>Edit tenant</Btn>
+            <Btn variant="danger" className="min-h-11 border border-border" onClick={() => onVacate(tenant)}>Move out</Btn>
+          </div>
         </div>
       </div>
     </dialog>,
