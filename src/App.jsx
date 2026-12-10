@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { createTenant, deleteTenant, vacateTenant, giveVacateNotice, cancelVacateNotice, undoVacate, fetchTenants, fetchVacatedTenants, fetchMovedOutThisMonth, forfeitDeposit, returnDeposit, updateTenant, fetchDepositSettlementsForMonth } from './services/tenantService';
 import { addIncomeRecord, uploadIdPhoto, saveTenantIdPhoto, fetchIncomeRecords } from './services/incomeService';
-import { ensurePaymentRecords, fetchPaymentRecords } from './services/paymentService';
+import { ensurePaymentRecords, fetchPaymentRecords, fetchRentReceipts } from './services/paymentService';
 import { logActivity, fetchRecentActivity } from './services/activityService';
 import { fetchProperties, fetchRoomsWithBeds, updatePropertyUpiId, updatePropertyName, createProperty, deleteProperty } from './services/propertyService';
 import { fetchExpenses, fetchCommonExpenses } from './services/financeService';
@@ -1145,185 +1145,63 @@ function VacatedTenantRow({ tenant, onReturnDeposit, onForfeitDeposit, onDelete,
 
 // ─── dashboard: business health ──────────────────────────────────────────────
 
-function BusinessHealth({ tenants, totalBeds, selectedPropertyId, onOpenRooms, onOpenFinanceTab }) {
-  const occupied = tenants.length;
-  const vacant = Math.max(totalBeds - occupied, 0);
-  const pct = totalBeds ? Math.round((occupied / totalBeds) * 100) : 0;
-  // Use same status logic as Finance page — exclude new tenants (UPCOMING) from pending
-  const unpaid = tenants.filter(t => {
-    const s = computeTenantStatus(t);
-    return s === STATUS.OVERDUE || s === STATUS.DUE_TODAY || s === STATUS.DUE_SOON;
-  });
-  const pendingRent = unpaid.reduce((s, t) => {
-    const fin = calculateMoveInFinancials(t);
-    return s + (fin.balance > 0 ? fin.balance : fin.breakdown.rent);
-  }, 0);
-
-  const currentYM = useMemo(() => new Date().toISOString().slice(0, 7), []);
-  const [expenses, setExpenses] = useState([]);
-  const [income, setIncome] = useState([]);
-  const [rentRecords, setRentRecords] = useState([]);
-  const [depositSettlements, setDepositSettlements] = useState([]);
+function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
+  const ym = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
+  const ids = properties.map(p => p.id).join(',');
+  const orgId = properties[0]?.organization_id;
+  const [snapshot, setSnapshot] = useState(null);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
-    if (!selectedPropertyId) { setExpenses([]); setIncome([]); setRentRecords([]); setDepositSettlements([]); return; }
-    fetchExpenses(selectedPropertyId, currentYM).then(setExpenses).catch(() => {});
-    fetchIncomeRecords(selectedPropertyId, currentYM).then(setIncome).catch(() => {});
-    fetchPaymentRecords(selectedPropertyId, currentYM).then(setRentRecords).catch(() => {});
-    fetchDepositSettlementsForMonth(selectedPropertyId, currentYM).then(setDepositSettlements).catch(() => {});
-  }, [selectedPropertyId, currentYM]);
-  const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
-
-  // Total Income mirrors P&L's definition — rent actually collected (not
-  // pending), plus admission fees, extra income, and deposit cash flow this
-  // month. Previously this only counted extra income (income_records),
-  // silently excluding rent — the biggest source of revenue.
-  const extraIncome = income.reduce((s, r) => s + Number(r.amount || 0), 0);
-  const rentCollected = rentRecords.filter(r => r.status === 'paid').reduce((s, r) => s + (r.amountCollected ?? r.amount), 0);
-  const newThisMonth = tenants.filter(t => t.joinDate?.startsWith(currentYM));
-  const admissionIncome = newThisMonth.reduce((s, t) => s + Number(t.admissionFee || 0), 0);
-  const depositCollected = newThisMonth.filter(t => !t.depositPreAccounted).reduce((s, t) => s + Number(t.depositAmount || 0), 0);
-  const depositForfeited = depositSettlements.filter(d => d.deposit_status === 'forfeited').reduce((s, d) => s + Number(d.deposit_amount || 0), 0);
-  const totalIncome = rentCollected + admissionIncome + extraIncome + depositCollected + depositForfeited;
-
-  const monthLabel = new Date(currentYM + '-02').toLocaleString('en-IN', { month: 'long', year: 'numeric' });
-
-  const tiles = [
-    {
-      label: 'Vacant Beds',
-      value: vacant,
-      sub: `${occupied}/${totalBeds} beds · ${pct}% occupancy`,
-      color: vacant > 0 ? 'text-amber' : 'text-success',
-      onClick: onOpenRooms,
-    },
-    {
-      label: 'Pending Rent',
-      value: fmt(pendingRent),
-      sub: `${unpaid.length} unpaid`,
-      color: pendingRent > 0 ? 'text-coral' : 'text-success',
-      onClick: () => onOpenFinanceTab?.('rent'),
-    },
-    {
-      label: 'Total Income',
-      value: fmt(totalIncome),
-      sub: `${fmt(rentCollected)} rent + ${fmt(totalIncome - rentCollected)} other`,
-      color: totalIncome > 0 ? 'text-success' : 'text-slate2',
-      onClick: () => onOpenFinanceTab?.('pl'),
-    },
-    {
-      label: 'Total Expense',
-      value: fmt(totalExpenses),
-      sub: `${expenses.length} this month`,
-      color: totalExpenses > 0 ? 'text-coral' : 'text-slate2',
-      onClick: () => onOpenFinanceTab?.('expenses'),
-    },
-  ];
-
-  return (
-    <div>
-      <p className="text-xs font-semibold text-slate2 mb-1.5">{monthLabel}</p>
-      <Card className="overflow-hidden">
-        <div className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4">
-          {tiles.map(t => (
-            <button
-              key={t.label}
-              type="button"
-              onClick={t.onClick}
-              disabled={!t.onClick}
-              className="bg-white px-4 py-4 text-left transition-colors hover:bg-mist disabled:cursor-default disabled:hover:bg-white"
-            >
-              <Label>{t.label}</Label>
-              <p className={`mt-1.5 text-xl font-bold tabular-nums ${t.color}`}>{t.value}</p>
-              {t.sub && <p className="mt-0.5 text-xs text-slate2">{t.sub}</p>}
-            </button>
-          ))}
-        </div>
-      </Card>
-    </div>
-  );
-}
-
-// ─── dashboard: move-in & deposit health ─────────────────────────────────────
-
-function MoveInHealth({ tenants }) {
-  const currentYM = new Date().toISOString().slice(0, 7);
-  const newThisMonth = tenants.filter(t => t.joinDate?.startsWith(currentYM));
-  const moveInTotal = newThisMonth.reduce((s, t) => s + calculateMoveInFinancials(t).totalCharges, 0);
-  const admissionTotal = newThisMonth.reduce((s, t) => s + Number(t.admissionFee || 0), 0);
-  const depositsCollected = newThisMonth.filter(t => !t.depositPreAccounted).reduce((s, t) => s + Number(t.depositAmount || 0), 0);
-  const advanceTotal = newThisMonth.reduce((s, t) => s + Number(t.bookingAdvance || 0), 0);
-
-  return (
+    if (!active || !ids) return;
+    let current = true;
+    setSnapshot(null);
+    const load = async () => {
+      const groups = await Promise.all(ids.split(',').map(async id => {
+        const [billed, receipts, expenses, income, moved, bookings] = await Promise.all([
+          fetchPaymentRecords(id, ym, { includeFormer: true }), fetchRentReceipts(id, ym),
+          fetchExpenses(id, ym), fetchIncomeRecords(id, ym), fetchMovedOutThisMonth(id), fetchBookings(id),
+        ]);
+        return { billed, receipts, expenses, income, moved, bookings };
+      }));
+      const common = await fetchCommonExpenses(orgId, ym);
+      const collect = key => groups.flatMap(group => group[key]);
+      const expenses = [...new Map([...collect('expenses'), ...common].map(e => [e.id, e])).values()];
+      return { ids, ym, billed: collect('billed'), receipts: collect('receipts'), expenses, income: collect('income'), moved: collect('moved'), bookings: collect('bookings') };
+    };
+    load().then(data => { if (current) setSnapshot(data); }).catch(() => { if (current) setSnapshot({ ids, ym, error: true }); });
+    return () => { current = false; };
+  }, [active, ids, orgId, ym, revision, retry]);
+  const data = snapshot?.ids === ids && snapshot?.ym === ym ? snapshot : null;
+  if (!data || data.error) return <Card className="p-4"><p role={data?.error ? 'alert' : 'status'} className="text-sm text-slate2">{data?.error ? 'Could not load business accounts.' : 'Loading business accounts…'}</p>{data?.error && <Btn onClick={() => setRetry(v => v+1)}>Retry</Btn>}</Card>;
+  const sum = (rows, field) => rows.reduce((total, row) => total + Number(row[field] || 0), 0);
+  const collected = data.receipts.reduce((total, row) => total + Number(row.amountCollected ?? row.amount ?? 0), 0);
+  const billed = sum(data.billed, 'amount');
+  const unpaid = data.billed.filter(r => r.status !== 'paid');
+  const pending = unpaid.reduce((total, r) => total + Math.max(0, Number(r.amount || 0) - Number(r.amountCollected || 0)), 0);
+  const deductions = data.receipts.reduce((total, r) => total + Math.max(0, Number(r.amount || 0) - Number(r.amountCollected ?? r.amount ?? 0)), 0);
+  const income = collected + sum(data.income, 'amount');
+  const paidExpenses = sum(data.expenses, 'amount');
+  const operating = sum(data.expenses.filter(e => !['deposit_refund','loan_emi','asset_purchase','owner_withdrawal'].includes(e.category)), 'amount');
+  const result = income - operating;
+  const cashResult = income - paidExpenses;
+  const month = new Date(ym + '-02').toLocaleDateString('en-IN', {month:'long',year:'numeric'});
+  return <Card className="overflow-hidden">
+    <SectionHeader title={`Business accounts · ${month}`} />
+    <p className="px-4 pb-3 text-xs text-slate2">All properties · Recorded receipts and payments. Loan interest and depreciation not separately tracked.</p>
     <StatStrip stats={[
-      { label: 'Move-In Total Charges', value: fmt(moveInTotal), sub: `${newThisMonth.length} new tenant${newThisMonth.length !== 1 ? 's' : ''}${advanceTotal > 0 ? ` · ${fmt(advanceTotal)} advance paid` : ''}`, color: moveInTotal > 0 ? 'text-success' : 'text-slate2' },
-      { label: 'Admission Revenue',  value: fmt(admissionTotal), sub: 'non-refundable fees',  color: admissionTotal > 0 ? 'text-ink' : 'text-slate2' },
-      { label: 'Deposits Collected', value: fmt(depositsCollected), sub: 'refundable balance held', color: depositsCollected > 0 ? 'text-ink' : 'text-slate2' },
+      { label:'Rent billed', value:fmt(billed), sub:'Billing month' },
+      { label:'Pending rent', value:fmt(pending), sub:`${unpaid.length} unpaid records · billing month`, color:'text-amber', onClick:()=>onOpenFinanceTab('rent') },
+      { label:'Rent received', value:fmt(collected), sub:'By receipt date', color:'text-leaf' },
+      { label:'Other income', value:fmt(sum(data.income,'amount')) },
+      { label:'Recorded income', value:fmt(income), color:'text-leaf' },
+      { label:'Paid expenses', value:fmt(paidExpenses), color:'text-coral' },
+      { label:'Operating expenses', value:fmt(operating), color:'text-coral' },
+      { label:'Operating surplus', value:fmt(result), color:result>=0?'text-leaf':'text-coral' },
+      { label:'Recorded cash difference', value:fmt(cashResult), sub:'Income less all paid expenses', color:cashResult>=0?'text-leaf':'text-coral' },
+      { label:'Rent deductions', value:fmt(deductions), sub:'On receipts this month' },
     ]} />
-  );
-}
-
-// ─── dashboard: financial health ─────────────────────────────────────────────
-
-function FinancialHealth({ selectedPropertyId, totalBeds, tenants }) {
-  const currentYM = useMemo(() => new Date().toISOString().slice(0, 7), []);
-  const [records, setRecords] = useState([]);
-  const [expenses, setExpenses] = useState([]);
-
-  useEffect(() => {
-    if (!selectedPropertyId) return;
-    // fetchPaymentRecords is no longer imported at root — derive from tenants
-    import('./services/paymentService').then(m =>
-      m.fetchPaymentRecords(selectedPropertyId, currentYM).then(setRecords).catch(() => {})
-    );
-    fetchExpenses(selectedPropertyId, currentYM).then(setExpenses).catch(() => {});
-  }, [selectedPropertyId, currentYM]);
-
-  if (records.length === 0) return null;
-
-  const occupied = tenants.length;
-  const vacant = Math.max(totalBeds - occupied, 0);
-  const potentialRevenue = records.reduce((s, r) => s + r.amount, 0);
-  const paidRecords = records.filter(r => r.status === 'paid');
-  const actualCollected = paidRecords.reduce((s, r) => s + (r.amountCollected ?? r.amount), 0);
-  const deductionLoss = paidRecords.reduce((s, r) => s + (r.amount - (r.amountCollected ?? r.amount)), 0);
-  const avgRent = occupied > 0 ? potentialRevenue / occupied : 0;
-  const vacancyLoss = Math.round(vacant * avgRent);
-
-  const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
-  const netProfit = actualCollected - totalExpenses;
-
-  const ml = new Date(currentYM + '-02').toLocaleString('en-IN', { month: 'long', year: 'numeric' });
-
-  return (
-    <Card className="overflow-hidden">
-      <SectionHeader title={`Revenue Health · ${ml}`} />
-      <div className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4">
-        {[
-          { label: 'Potential',     value: fmt(potentialRevenue), sub: `${occupied} occupied beds`,                 color: 'text-ink' },
-          { label: 'Collected',     value: fmt(actualCollected),  sub: `${paidRecords.length} paid`,                color: actualCollected > 0 ? 'text-success' : 'text-slate2' },
-          { label: 'Deductions',    value: fmt(deductionLoss),    sub: deductionLoss > 0 ? 'adjustments' : 'none', color: deductionLoss > 0 ? 'text-coral' : 'text-ink' },
-          { label: 'Vacancy Loss',  value: fmt(vacancyLoss),      sub: `${vacant} vacant beds`,                     color: vacancyLoss > 0 ? 'text-amber' : 'text-success' },
-        ].map(s => (
-          <div key={s.label} className="bg-white px-4 py-4">
-            <Label>{s.label}</Label>
-            <p className={`mt-1.5 text-xl font-bold tabular-nums ${s.color}`}>{s.value}</p>
-            {s.sub && <p className="mt-0.5 text-xs text-slate2">{s.sub}</p>}
-          </div>
-        ))}
-      </div>
-      <div className="grid grid-cols-3 gap-px bg-border border-t border-border">
-        {[
-          { label: 'Expenses',   value: fmt(totalExpenses), color: totalExpenses > 0 ? 'text-coral' : 'text-slate2' },
-          { label: netProfit >= 0 ? 'Net Profit' : 'Net Loss', value: fmt(Math.abs(netProfit)), color: netProfit >= 0 ? 'text-success' : 'text-coral' },
-          { label: 'Profit %',  value: actualCollected > 0 ? `${Math.round((netProfit / actualCollected) * 100)}%` : '—', color: netProfit >= 0 ? 'text-success' : 'text-coral' },
-        ].map(s => (
-          <div key={s.label} className="bg-white px-4 py-3">
-            <Label>{s.label}</Label>
-            <p className={`mt-1 text-lg font-bold tabular-nums ${s.color}`}>{s.value}</p>
-          </div>
-        ))}
-      </div>
-    </Card>
-  );
+    <div className="p-3"><Btn className="w-full" onClick={()=>onOpenFinanceTab('pl')}>View P&L</Btn></div>
+  </Card>;
 }
 
 // ─── dashboard: recent activity ──────────────────────────────────────────────
@@ -1351,7 +1229,7 @@ const ACTIVITY_DOT = {
 function RecentActivity({ propertyId }) {
   const [events, setEvents] = useState([]);
   useEffect(() => {
-    fetchRecentActivity(propertyId).then(setEvents).catch(() => {});
+    fetchRecentActivity(propertyId).then(setEvents).catch(() => setEvents([]));
   }, [propertyId]);
   if (events.length === 0) return null;
   return (
@@ -1455,7 +1333,7 @@ function HomeScope({ properties, tenants, selectedPropertyId, active, roomsVersi
   if (buildings.length < 2 || selected?.is_demo) return children;
   const snapshot = result?.ids === ids ? result : null;
   const rows = snapshot?.rows?.map(row => {
-    const capacity = buildings.find(property => property.id === row.id)?.total_beds || row.beds;
+    const capacity = row.beds;
     return { ...row, beds: capacity, vacant: Math.max(0, capacity - row.occupied - row.reserved) };
   });
   const totals = rows?.reduce((sum, row) => ({
@@ -1518,7 +1396,7 @@ function DashboardExpenses({ properties, active, onOpenExpenses }) {
   </Card>;
 }
 
-function DashboardPage({ tenants, allTenants, properties, active, totalBeds, hasRooms, selectedPropertyId, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onOpenFinanceTab, onAddTenant, onConvertBooking }) {
+function DashboardPage({ tenants, allTenants, properties, active, revision, totalBeds, hasRooms, selectedPropertyId, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onOpenFinanceTab, onAddTenant, onConvertBooking }) {
   const [showDetails, setShowDetails] = useState(false);
   const notices = (allTenants ?? tenants).filter(t => t.noticeEndDate).sort((a, b) => a.noticeEndDate.localeCompare(b.noticeEndDate));
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
@@ -1570,6 +1448,7 @@ function DashboardPage({ tenants, allTenants, properties, active, totalBeds, has
         {shownNotices.length ? <div className="divide-y divide-border">{shownNotices.map(t => <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"><div className="min-w-0 flex-1"><p className="text-sm font-semibold text-ink">{properties.find(p => p.id === t.propertyId)?.name ?? t.propertyName ?? 'Property'} · Room {t.roomNumber} · Bed {t.bedNumber}</p><p className="text-xs text-slate2">Checkout {noticeDateLabel(t.noticeEndDate)} · {t.name}</p></div><div className="text-right"><p className="text-xs font-semibold text-amber">{t.noticeEndDate <= today ? 'Checkout pending' : `Expected ${noticeDateLabel(nextDay(t.noticeEndDate))}`}</p></div></div>)}</div> : <p className="p-4 text-sm text-slate2">No scheduled move-outs.</p>}
         <div className="flex flex-wrap gap-2 border-t border-border p-3">{notices.length > 5 && <Btn variant="ghost" onClick={() => setShowAllNotices(v => !v)}>{showAllNotices ? 'Show less' : `Show all ${notices.length}`}</Btn>}<Btn variant="secondary" className="flex-1 min-h-11 justify-center" onClick={onGoToRooms}>Check bed availability</Btn></div>
       </Card>
+      <BusinessHealth properties={properties} active={active} revision={revision} onOpenFinanceTab={onOpenFinanceTab} />
       <DashboardExpenses properties={properties} active={active} onOpenExpenses={() => onOpenFinanceTab('expenses', 'view')} />
       <SetupChecklist
         hasRooms={hasRooms}
@@ -1587,9 +1466,6 @@ function DashboardPage({ tenants, allTenants, properties, active, totalBeds, has
               <PendingBookings bookings={pendingBookings} onConvertBooking={onConvertBooking} />
               <MovedOutThisMonth tenants={movedOutThisMonth} />
               <RecentActivity propertyId={selectedPropertyId} />
-              <BusinessHealth tenants={tenants} totalBeds={totalBeds} selectedPropertyId={selectedPropertyId} onOpenRooms={onGoToRooms} onOpenFinanceTab={onOpenFinanceTab} />
-              <MoveInHealth tenants={tenants} />
-              <FinancialHealth selectedPropertyId={selectedPropertyId} totalBeds={totalBeds} tenants={tenants} />
             </div>
           )}
         </details>
@@ -3059,10 +2935,11 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   properties={properties} tenants={tenants} selectedPropertyId={selectedPropertyId} active={page === 'dashboard'}
                   onRooms={id => { changeProperty(id); navigateTo('rooms'); }}
                 ><DashboardPage
-                  tenants={tenants.filter(tenant => !activePropertyId || tenant.propertyId === activePropertyId)}
+                  tenants={tenants.filter(tenant => businessProperties.some(p => p.id === tenant.propertyId))}
                   allTenants={tenants}
                   properties={businessProperties}
                   active={page === 'dashboard'}
+                  revision={tenants}
                   totalBeds={totalBeds}
                   hasRooms={hasRooms}
                   selectedPropertyId={selectedPropertyId}
