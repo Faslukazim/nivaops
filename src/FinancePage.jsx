@@ -4,6 +4,7 @@ import { dateInIndia } from './utils/receiptDate';
 // This is the primary decision-making module for hostel operators.
 
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import UpcomingPayments from './UpcomingPayments';
 import ExpenseBreakdown from './components/ExpenseBreakdown';
 import { useToast } from './lib/toast.jsx';
@@ -90,16 +91,16 @@ function SubNav({ active, onChange }) {
   }
 
   return (
-    <nav aria-label="Finance" className="flex items-stretch gap-1 rounded-2xl bg-border/50 p-1 sm:w-fit">
+    <nav aria-label="Finance" className="flex min-w-0 items-stretch gap-1 rounded-2xl bg-border/50 p-1 sm:w-fit">
       {SUB_TABS.slice(0, 3).map(tab => (
         <button key={tab.id} type="button" aria-current={active === tab.id ? 'page' : undefined}
           onClick={() => select(tab.id)}
-          className={`min-h-11 flex-1 rounded-xl px-2 sm:px-4 text-sm font-semibold ${active === tab.id ? 'bg-white text-ink shadow-sm' : 'text-slate2 hover:bg-white/60'}`}>
+          className={`min-h-11 min-w-0 flex-1 rounded-xl px-1 sm:px-4 text-xs sm:text-sm font-semibold ${active === tab.id ? 'bg-white text-ink shadow-sm' : 'text-slate2 hover:bg-white/60'}`}>
           {tab.label}
         </button>
       ))}
       <details ref={moreMenu} className="relative">
-        <summary className={`flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl px-3 text-sm font-semibold [&::-webkit-details-marker]:hidden ${report ? 'bg-white text-ink shadow-sm' : 'text-slate2 hover:bg-white/60'}`}>
+        <summary className={`flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl px-2 sm:px-3 text-xs sm:text-sm font-semibold [&::-webkit-details-marker]:hidden ${report ? 'bg-white text-ink shadow-sm' : 'text-slate2 hover:bg-white/60'}`}>
           {report?.label ?? 'More'}
           <ChevronDown className="h-4 w-4" aria-hidden="true" />
         </summary>
@@ -136,7 +137,16 @@ function rentRecordDueDate(ym, day) {
 function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid, onViewTenant, upiId, onScheduleVacate, onConfirmVacate, onCancelVacateNotice }) {
   const [confirmUndo, setConfirmUndo] = useState(false);
   const menu = useRef(null);
-  function selectAction(action) { if (menu.current) menu.current.open = false; action(); }
+  const trigger = useRef(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const dialog = menu.current;
+    dialog.showModal();
+    return () => { if (dialog.open) dialog.close(); };
+  }, [menuOpen]);
+  function closeMenu() { menu.current?.close(); setMenuOpen(false); trigger.current?.focus({ preventScroll: true }); }
+  function selectAction(action) { closeMenu(); action(); }
   const st = computeRecordStatus(r, ym);
   const toast = useToast();
   const phone = normalizePhone(r.phone) || String(r.phone ?? '').trim();
@@ -192,22 +202,28 @@ function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid, onView
       <div className="mt-1 space-y-1">
         {r.bookingAdvance > 0 && r.isMoveInMonth && <p className="text-xs text-slate2">Booking advance credited: <span className="font-semibold text-leaf">{fmt(r.bookingAdvance)}</span></p>}
         {renewalOnNotice ? <p className="text-xs font-semibold text-amber">Renewal on hold — confirm checkout or cancel notice</p> : statusLine}
-        {notice && <p className="text-xs font-semibold text-amber">Vacating {notice}{notice <= today ? ' · Checkout pending' : ''}</p>}
+        {notice && <p className="text-xs font-semibold text-amber">Vacating {new Date(notice + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })}{notice <= today ? ' · Checkout pending' : ''}</p>}
       </div>
       <div className="mt-3 flex items-center gap-2">
         {st !== STATUS.PAID ? (
           <>
             {r.phone && !renewalOnNotice && <WhatsAppLink organizationId={organizationId} name={r.name} phone={r.phone} roomNumber={r.roomNumber} bedNumber={r.bedNumber}
               rent={r.amount} label="WhatsApp" upiId={upiId} advance={r.isMoveInMonth ? r.bookingAdvance : 0}
-              billMonth={ymLabel(ym)} className="min-h-11 flex-1 whitespace-nowrap" />}
-            <Btn size="sm" variant={renewalOnNotice ? 'secondary' : 'primary'} className="min-h-11 min-w-0 flex-1 justify-center whitespace-nowrap px-2" onClick={() => onMarkPaid(r)}>Record payment</Btn>
+              billMonth={ymLabel(ym)} className="min-h-11 min-w-0 flex-1 !px-2" />}
+            <Btn size="sm" variant={renewalOnNotice ? 'secondary' : 'primary'} className="min-h-11 min-w-0 flex-1 justify-center text-center leading-tight !px-2" onClick={() => onMarkPaid(r)}>Record payment</Btn>
           </>
         ) : <div className="flex-1"><StatusBadge status="paid" /></div>}
-        <details ref={menu} className="relative shrink-0" onKeyDown={event => { if (event.key === 'Escape') { menu.current.open = false; menu.current.querySelector('summary')?.focus(); } }}>
-          <summary aria-label={`More actions for ${r.name}`} className="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-xl border border-border text-slate2 hover:bg-mist [&::-webkit-details-marker]:hidden">
-            <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
-          </summary>
-          <div className="absolute right-0 top-full z-30 mt-1 w-52 rounded-xl border border-border bg-white p-1 shadow-lift">
+        <button ref={trigger} type="button" aria-label={`More actions for ${r.name}`} aria-haspopup="dialog" aria-expanded={menuOpen}
+          onClick={() => setMenuOpen(true)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border text-slate2 hover:bg-mist">
+          <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+        </button>
+        {menuOpen && createPortal(
+          <dialog ref={menu} aria-label={`Actions for ${r.name}`} onCancel={event => { event.preventDefault(); closeMenu(); }}
+            onClick={event => { if (event.target === event.currentTarget) closeMenu(); }}
+            className="action-sheet fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none overflow-y-auto rounded-t-2xl border border-border bg-white p-0 text-ink shadow-lift backdrop:bg-ink/40 sm:inset-0 sm:m-auto sm:w-80 sm:rounded-2xl">
+            <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              <div className="px-3 pb-2 pt-1"><p className="text-sm font-semibold text-ink">{r.name}</p><p className="text-xs text-slate2">Rent actions</p></div>
+              <div className="divide-y divide-border">
             {canSchedule && !notice && st !== STATUS.PAID && <button type="button" className={menuItem} onClick={() => selectAction(() => onScheduleVacate?.(tenant, dueDate))}>Schedule vacate</button>}
             {canSchedule && notice && <>
               <button type="button" className={menuItem} onClick={() => selectAction(() => onScheduleVacate?.(tenant, notice))}>Edit notice</button>
@@ -217,8 +233,12 @@ function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid, onView
             {phone && <button type="button" className={menuItem} onClick={() => selectAction(copyPhone)}>Copy number</button>}
             <button type="button" className={menuItem} onClick={() => selectAction(() => onViewTenant?.(r.tenantId))}>View tenant</button>
             {st === STATUS.PAID && <button type="button" className={menuItem + ' text-coral'} onClick={() => selectAction(() => setConfirmUndo(true))}>Undo payment</button>}
-          </div>
-        </details>
+
+              </div>
+              <button type="button" className="mt-2 min-h-11 w-full rounded-xl bg-mist text-sm font-semibold text-ink" onClick={closeMenu}>Cancel</button>
+            </div>
+          </dialog>, document.body
+        )}
       </div>
       {confirmUndo && <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-mist px-3 py-2 text-xs">
         <span className="flex-1 text-slate2">Undo payment?</span>
@@ -1134,7 +1154,7 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
       <SubNav active={tab} onChange={changeTab} />
       {['rent', 'expenses', 'income', 'pl', 'upcoming'].includes(tab) && buildings.length > 1 && (
         <div className="flex flex-wrap gap-3 text-sm">
-          <label className="flex w-full flex-col gap-1 font-semibold text-slate2">Finance scope <select className="min-h-11 w-full rounded-xl border border-border bg-white px-3 text-ink" value={scope} onChange={e => setScope(e.target.value)}>
+          <label className="flex w-full flex-col gap-1 font-semibold text-slate2">Finance scope <select className="min-h-11 w-full min-w-0 rounded-xl border border-border bg-white px-3 py-2 text-ink" value={scope} onChange={e => setScope(e.target.value)}>
             <option value="all">All StayB</option>
             {buildings.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select></label>

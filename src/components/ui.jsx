@@ -124,7 +124,7 @@ export function Btn({ children, className = '', variant = 'ghost', size = 'md', 
   return (
     <button
       type="button"
-      className={`inline-flex items-center justify-center gap-1.5 font-semibold transition-all active:scale-95 ${variants[variant]} ${sizes[size]} ${className}`}
+      className={`inline-flex max-w-full items-center justify-center gap-1.5 font-semibold transition-colors active:scale-95 disabled:opacity-50 ${variants[variant]} ${sizes[size]} ${className}`}
       {...props}
     >
       {children}
@@ -149,7 +149,7 @@ export function LoadingBtn({ children, loading = false, loadingText, className =
 
 export function IconBtn({ children, className = '', variant = 'ghost', title, ...props }) {
   return (
-    <Btn variant={variant} size="icon" title={title} className={className} {...props}>
+    <Btn variant={variant} size="icon" title={title} className={`min-h-11 min-w-11 shrink-0 ${className}`} {...props}>
       {children}
     </Btn>
   );
@@ -178,7 +178,7 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly 
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="absolute inset-0 bg-black/30 backdrop-blur-md" onClick={onCancel} />
-      <div className="relative w-full sm:max-w-sm bg-white rounded-t-[28px] sm:rounded-[24px] border border-black/[0.06] shadow-2xl overflow-hidden">
+      <div className="relative w-full sm:max-w-sm bg-white rounded-t-[28px] sm:rounded-[24px] border border-black/[0.06] shadow-2xl max-h-[92dvh] overflow-y-auto pb-[env(safe-area-inset-bottom)]">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-black/[0.06]">
           <div>
@@ -460,7 +460,7 @@ export function StatCard({ label, value, sub, color = 'text-ink' }) {
   return (
     <Card className="p-4">
       <Label>{label}</Label>
-      <p className={`mt-1.5 text-xl font-bold tabular-nums tracking-tight ${color}`}>{value}</p>
+      <p className={`mt-1.5 break-words text-lg sm:text-xl font-bold tabular-nums tracking-tight ${color}`}>{value}</p>
       {sub && <p className="mt-0.5 text-xs text-slate2">{sub}</p>}
     </Card>
   );
@@ -489,7 +489,7 @@ export function StatStrip({ stats }) {
     <Card className="overflow-hidden">
       <div className="grid grid-cols-2 gap-px bg-black/[0.06] sm:grid-cols-4">
         {stats.map(s => (
-          <div key={s.label} className="bg-white px-4 py-4">
+          <div key={s.label} className="min-w-0 bg-white px-3 py-3 sm:px-4 sm:py-4">
             <Label>{s.label}</Label>
             <p className={`mt-1.5 text-xl font-bold tabular-nums tracking-tight ${s.color ?? 'text-ink'}`}>{s.value}</p>
             {s.sub && <p className="mt-0.5 text-xs text-slate2">{s.sub}</p>}

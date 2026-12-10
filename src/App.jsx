@@ -406,7 +406,7 @@ function Header({ properties, selectedPropertyId, onPropertyChange, loadingPrope
             onClick={() => setMobileMenuOpen(false)}
           />
           <div
-            className="fixed left-0 right-0 z-[95] bg-white/95 backdrop-blur-xl rounded-b-[28px] border-b border-black/[0.06] shadow-2xl sm:hidden"
+            className="fixed left-0 right-0 z-[95] max-h-[100dvh] overflow-y-auto bg-white/95 backdrop-blur-xl rounded-b-[28px] border-b border-black/[0.06] shadow-2xl sm:hidden"
             style={{ top: 0, paddingTop: 'env(safe-area-inset-top, 0px)' }}
           >
             <div className="flex items-center justify-between px-5 py-4 border-b border-black/[0.06]">
@@ -482,7 +482,7 @@ function BottomNav({ active, onChange }) {
               type="button"
               onClick={() => onChange(p.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex min-h-12 flex-col items-center justify-center gap-1 py-2 text-xs transition-colors ${isActive ? 'font-semibold text-green-hover' : 'font-medium text-slate2 hover:text-ink'}`}
+              className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 py-2 text-xs transition-colors ${isActive ? 'font-semibold text-green-hover' : 'font-medium text-slate2 hover:text-ink'}`}
             >
               <Icon className="h-5 w-5" aria-hidden="true" />
               {p.label}
@@ -2914,7 +2914,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
 
   return (
     <div
-      className="min-h-screen bg-mist pb-24 sm:pb-0 lg:pl-60"
+      className="min-h-dvh bg-mist pb-[calc(5rem+env(safe-area-inset-bottom))] sm:pb-0 lg:pl-60"
       onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
@@ -2992,7 +2992,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         </div>
       )}
 
-      <main className="mx-auto max-w-5xl px-4 py-4 sm:px-6 sm:py-5">
+      <main className="mx-auto w-full min-w-0 max-w-5xl px-3 py-3 sm:px-6 sm:py-5">
         {(role === 'owner' || role === 'manager') && !activeProperty?.is_demo
           && openingRentAlert?.scope === JSON.stringify([session?.user?.id, businessProperties.map(p => p.id).sort()])
           && (openingRentAlert.overdue > 0 || openingRentAlert.dueToday > 0) && (

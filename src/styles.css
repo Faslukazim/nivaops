@@ -100,3 +100,11 @@ dialog {
     animation: none;
   }
 }
+
+/* Mobile layout safeguards for operational screens. */
+.action-sheet { max-height: min(85dvh, 640px); overscroll-behavior: contain; }
+@media (max-width: 639px) {
+  main :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { min-width: 0; max-width: 100%; font-size: 16px; }
+  main input[type="date"], main input[type="month"] { width: 100%; }
+  main :is(h1,h2,h3,p) { overflow-wrap: anywhere; }
+}

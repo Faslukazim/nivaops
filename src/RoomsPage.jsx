@@ -817,7 +817,7 @@ function AddRoomSheet({ onSave, onCancel, rooms, properties, defaultPropertyId }
   return createPortal(
     <div className="fixed inset-0 z-[70] flex flex-col justify-end sm:items-center sm:justify-center bg-ink/40 backdrop-blur-sm" onClick={e => e.target === e.currentTarget && onCancel()}>
       <div
-        className="w-full sm:max-w-sm bg-white rounded-t-2xl sm:rounded-2xl p-5 shadow-xl max-h-[90vh] overflow-y-auto"
+        className="w-full sm:max-w-sm bg-white rounded-t-2xl sm:rounded-2xl p-5 shadow-xl max-h-[90dvh] overflow-y-auto"
         style={{ paddingBottom: 'calc(max(env(safe-area-inset-bottom, 0px), 16px) + 1rem)' }}
       >
         <div className="flex items-center justify-between mb-4">
@@ -866,6 +866,13 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   const [error, setError] = useState('');
   const [addingRoom, setAddingRoom] = useState(false);
   const [roomQuery, setRoomQuery] = useState('');
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 639px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 639px)');
+    const update = () => setIsMobile(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
   const search = roomQuery.trim().toLowerCase();
   const visibleRooms = rooms.filter(room =>
     `room ${room.room_number}`.toLowerCase().includes(search)
@@ -1073,11 +1080,10 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
     </div>
   ) : null;
 
-  const isMobile = window.innerWidth < 640;
 
   if (selectedRoom && isMobile) {
     return (
-      <div className="flex flex-col" style={{ minHeight: 'calc(100vh - 160px)' }}>
+      <div className="flex flex-col" style={{ minHeight: 'calc(100dvh - 160px)' }}>
         <button
           type="button"
           onClick={() => setSelectedRoom(null)}

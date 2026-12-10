@@ -4,7 +4,7 @@ import { supabase } from './lib/supabase';
 import { EXPENSE_CATEGORIES } from './services/financeService';
 import { billsForMonth, kolkataToday, unpaidTotal } from './utils/upcomingBills';
 
-const field = 'min-h-11 w-full rounded-xl border border-border bg-white px-3 text-sm';
+const field = 'min-h-11 w-full min-w-0 rounded-xl border border-border bg-white px-3 text-sm';
 const button = 'min-h-11 rounded-xl px-3 text-sm font-semibold disabled:opacity-50';
 const primary = button + ' bg-ink text-white';
 const secondary = button + ' border border-border';
@@ -138,7 +138,7 @@ export default function UpcomingPayments({ organizationId, buildings, propertyFi
       <Card className="divide-y divide-border">
         {items.map(b => <div key={b.id} className="grid gap-2 p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <div><p className="font-semibold text-ink">{b.label}</p>
+            <div className="min-w-0 flex-1"><p className="break-words font-semibold text-ink">{b.label}</p>
               <p className="text-xs text-slate2">{b.is_shared ? 'Shared' : buildings.find(p => p.id === b.property_id)?.name ?? 'Building'} · {b.monthly ? 'Monthly' : 'One time'}</p></div>
             <span className="font-semibold tabular-nums">{fmt(b.payment?.amount ?? b.amount, 2)}</span>
           </div>
