@@ -1486,6 +1486,7 @@ function HomeScope({ properties, tenants, selectedPropertyId, active, roomsVersi
           </button>;
         })}
       </Card>
+      {children}
   </div>;
 }
 
