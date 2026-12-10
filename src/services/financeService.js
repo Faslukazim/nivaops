@@ -4,8 +4,8 @@ import { hasSupabaseConfig, supabase } from '../lib/supabase';
 
 export const EXPENSE_CATEGORIES = [
   { id: 'building_rent', label: 'Building Rent' },
-  { id: 'food', label: 'Food & Groceries' },
-  { id: 'salary', label: 'Kitchen Staff and Salary' },
+  { id: 'food', label: 'Kitchen' },
+  { id: 'salary', label: 'Staff & Salary' },
   { id: 'electricity', label: 'Electricity' },
   { id: 'internet', label: 'Internet' },
   { id: 'cleaning', label: 'Cleaning' },
