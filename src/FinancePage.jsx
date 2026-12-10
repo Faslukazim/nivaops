@@ -5,6 +5,7 @@ import { dateInIndia } from './utils/receiptDate';
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import UpcomingPayments from './UpcomingPayments';
+import ExpenseBreakdown from './components/ExpenseBreakdown';
 import { useToast } from './lib/toast.jsx';
 import { supabase } from './lib/supabase';
 import {
@@ -436,7 +437,7 @@ function saveBudgets(propertyId, budgets) {
   localStorage.setItem(budgetKey(propertyId), JSON.stringify(budgets));
 }
 
-function ExpensesTab({ financeIds, selectedPropertyId, propertyName, addRequest, canDelete = true, includeShared = true }) {
+function ExpensesTab({ financeIds, properties, selectedPropertyId, propertyName, addRequest, canDelete = true, includeShared = true }) {
   const toast = useToast();
   const [ym, setYm] = useState(ymNow);
   const [expenses, setExpenses] = useState([]);
@@ -492,7 +493,7 @@ function ExpensesTab({ financeIds, selectedPropertyId, propertyName, addRequest,
     event.preventDefault();
     if (postingExpense.current) return;
     const amount = Number(form.amount);
-    if (!form.category || !form.expenseDate || !Number.isFinite(amount) || amount <= 0) return;
+    if (!form.category || !form.expenseDate || !Number.isFinite(amount) || amount <= 0 || (form.category === 'misc' && !form.description.trim())) return;
     postingExpense.current = true;
     setSaving(true);
     try {
@@ -563,14 +564,14 @@ function ExpensesTab({ financeIds, selectedPropertyId, propertyName, addRequest,
                   onChange={event => set('expenseDate', event.target.value)} required className={inputCls} />
               </label>
               <label className="block min-w-0 text-sm font-medium text-ink">
-                Note <span className="font-normal text-slate2">(optional)</span>
-                <input type="text" value={form.description}
+                Note <span className="font-normal text-slate2">{form.category === 'misc' ? '(required for Misc)' : '(optional)'}</span>
+                <input type="text" value={form.description} required={form.category === 'misc'}
                   onChange={event => set('description', event.target.value)} className={inputCls} />
               </label>
             </fieldset>
             <div className="flex gap-2">
               <Btn variant="secondary" disabled={saving} className="min-h-11 flex-1" onClick={() => setShowForm(false)}>Cancel</Btn>
-              <Btn type="submit" variant="primary" disabled={saving || !form.category || Number(form.amount) <= 0 || !form.expenseDate} className="min-h-11 flex-[2] disabled:opacity-50">
+              <Btn type="submit" variant="primary" disabled={saving || !form.category || Number(form.amount) <= 0 || !form.expenseDate || (form.category === 'misc' && !form.description.trim())} className="min-h-11 flex-[2] disabled:opacity-50">
                 {saving ? 'Saving…' : 'Save expense'}
               </Btn>
             </div>
@@ -591,9 +592,10 @@ function ExpensesTab({ financeIds, selectedPropertyId, propertyName, addRequest,
             <Label>Total paid expenses</Label>
             <span className="text-xl font-bold tabular-nums text-coral">{fmt(total, 2)}</span>
           </div>
+          <ExpenseBreakdown expenses={expenses} properties={properties} />
           {byCategory.length > 0 && (
             <details>
-              <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-slate2">Categories and budgets</summary>
+              <summary className="cursor-pointer border-t border-border px-4 py-3 text-sm font-medium text-slate2">Category budgets</summary>
               <div className="divide-y divide-border border-t border-border">
               {byCategory.map(cat => {
                 const pct = cat.budget > 0 ? Math.min(100, Math.round((cat.total / cat.budget) * 100)) : Math.round((cat.total / total) * 100);
@@ -956,7 +958,7 @@ function IncomeTab({ financeIds, selectedPropertyId, organizationId, tenants }) 
   );
 }
 
-function PLTab({ active, financeIds, includeShared }) {
+function PLTab({ active, financeIds, includeShared, properties }) {
   const [ym, setYm] = useState(ymNow);
   const [records, setRecords] = useState([]);
   const [expenses, setExpenses] = useState([]);
@@ -1008,10 +1010,7 @@ function PLTab({ active, financeIds, includeShared }) {
   const netProfit = totalIncome - totalExpenses;
 
 
-  const byCategory = EXPENSE_CATEGORIES.filter(cat => cat.id !== 'deposit_refund').map(cat => ({
-    ...cat,
-    total: expenses.filter(e => e.category === cat.id).reduce((s, e) => s + e.amount, 0),
-  })).filter(c => c.total > 0);
+
 
   const [revealedMonth, setRevealedMonth] = useState(null);
   useEffect(() => {
@@ -1109,14 +1108,7 @@ function PLTab({ active, financeIds, includeShared }) {
                 No expenses recorded for this month. Go to the Expenses tab to add them.
               </div>
             ) : (
-              <div className="divide-y divide-border">
-                {byCategory.map(cat => (
-                  <div key={cat.id} className="flex items-center justify-between px-4 py-3">
-                    <p className="text-sm text-ink">{cat.label}</p>
-                    <span className="text-sm font-semibold tabular-nums text-coral">{fmt(cat.total)}</span>
-                  </div>
-                ))}
-              </div>
+              <ExpenseBreakdown expenses={expenses.filter(e => e.category !== 'deposit_refund')} properties={properties} />
             )}
           </Card>
         </>
@@ -1170,10 +1162,10 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
         </div>
       )}
       {tab === 'rent' && <RentTab organizationId={organizationId} rentProperties={rentProperties} tenants={tenants} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} onScheduleVacate={onScheduleVacate} onConfirmVacate={onConfirmVacate} onCancelVacateNotice={onCancelVacateNotice} checkRequest={openTabRequest?.action === 'check' ? openTabRequest : null} />}
-      {tab === 'expenses'  && <ExpensesTab key={entryId} financeIds={financeIds} selectedPropertyId={entryId} propertyName={scope === "all" && buildings.length > 1 ? "All StayB" : buildings.find(p => p.id === entryId)?.name ?? propertyName} addRequest={addRequest} canDelete={canDelete} includeShared={scope === 'all'} />}
+      {tab === 'expenses'  && <ExpensesTab key={entryId} properties={properties} financeIds={financeIds} selectedPropertyId={entryId} propertyName={scope === "all" && buildings.length > 1 ? "All StayB" : buildings.find(p => p.id === entryId)?.name ?? propertyName} addRequest={addRequest} canDelete={canDelete} includeShared={scope === 'all'} />}
       {tab === 'income' && <IncomeTab key={entryId} financeIds={financeIds} selectedPropertyId={entryId} organizationId={organizationId} tenants={tenants} />}
       {tab === 'upcoming' && <UpcomingPayments key={organizationId} organizationId={organizationId} buildings={buildings} propertyFilter={scope === 'all' ? null : entryId} canManage={canManageBills} />}
-      {tab === 'pl' && <PLTab active={active} key={financeIds.join(",")} financeIds={financeIds} includeShared={scope === 'all'} />}
+      {tab === 'pl' && <PLTab properties={properties} active={active} key={financeIds.join(",")} financeIds={financeIds} includeShared={scope === 'all'} />}
     </div>
   );
 }

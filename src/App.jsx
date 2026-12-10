@@ -19,6 +19,7 @@ import { STATUS, computeRecordStatus, computeTenantStatus } from './utils/paymen
 import { calculateMoveInFinancials } from './utils/financialEngine';
 import RoomsPage from './RoomsPage';
 import FinancePage from './FinancePage';
+import ExpenseBreakdown from './components/ExpenseBreakdown';
 import TenantProfile, { TenantRentStatus } from './TenantProfile';
 import { NivaLogo } from './components/NivaLogo';
 import {
@@ -1487,9 +1488,42 @@ function HomeScope({ properties, selectedPropertyId, active, roomsVersion, onRoo
   </div>;
 }
 
-function DashboardPage({ tenants, allTenants, totalBeds, hasRooms, selectedPropertyId, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onOpenFinanceTab, onAddTenant, onConvertBooking }) {
+function DashboardExpenses({ properties, active, onOpenExpenses }) {
+  const ym = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
+  const ids = properties.map(p => p.id).join(',');
+  const [snapshot, setSnapshot] = useState(null);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!active || !ids) return;
+    let current = true;
+    setSnapshot(null);
+    Promise.all(ids.split(',').map(id => fetchExpenses(id, ym))).then(groups => {
+      if (current) setSnapshot({ ids, ym, expenses: groups.flat() });
+    }).catch(() => { if (current) setSnapshot({ ids, ym, error: true }); });
+    return () => { current = false; };
+  }, [active, ids, ym, retry]);
+  const data = snapshot?.ids === ids && snapshot?.ym === ym ? snapshot : null;
+  const expenses = data?.expenses ?? [];
+  const total = expenses.reduce((sum, exp) => sum + Number(exp.amount || 0), 0);
+  if (!ids) return null;
+  return <Card className="overflow-hidden">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+      <div><h2 className="font-semibold text-ink">Paid expenses · {new Date(ym + '-02').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</h2><p className="text-xs text-slate2">{properties.length > 1 ? 'All properties' : properties[0]?.name} · Tap a category to see transactions</p></div>
+      {data && !data.error && <span className="font-semibold tabular-nums text-coral">{fmt(total, 2)}</span>}
+    </div>
+    {!data ? <p className="p-4 text-sm text-slate2" role="status">Loading expenses…</p> : data.error ? <div className="p-4 text-sm text-coral" role="alert">Could not load expenses. <button type="button" onClick={() => setRetry(v => v + 1)} className="underline">Retry</button></div> : <ExpenseBreakdown expenses={expenses} properties={properties} />}
+    <div className="border-t border-border p-3"><Btn variant="secondary" className="w-full min-h-11 justify-center" onClick={onOpenExpenses}>View all expenses</Btn></div>
+  </Card>;
+}
+
+function DashboardPage({ tenants, allTenants, properties, active, totalBeds, hasRooms, selectedPropertyId, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onOpenFinanceTab, onAddTenant, onConvertBooking }) {
   const [showDetails, setShowDetails] = useState(false);
   const notices = (allTenants ?? tenants).filter(t => t.noticeEndDate).sort((a, b) => a.noticeEndDate.localeCompare(b.noticeEndDate));
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
+  const [showAllNotices, setShowAllNotices] = useState(false);
+  const shownNotices = showAllNotices ? notices : notices.slice(0, 5);
+  const noticeDateLabel = date => new Date(date + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const nextDay = date => { const d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
   const roomSummary = [
     `${tenants.length} occupied`,
     pendingBookings.length > 0 ? `${pendingBookings.length} reserved` : null,
@@ -1508,11 +1542,6 @@ function DashboardPage({ tenants, allTenants, totalBeds, hasRooms, selectedPrope
           </Btn>
         </Card>
         <Card className="divide-y divide-border">
-          <button type="button" onClick={onGoToRooms} className="flex min-h-12 w-full items-center gap-3 rounded-t-2xl px-4 py-3 text-left text-sm font-semibold text-ink hover:bg-mist">
-            <BedDouble className="h-5 w-5 shrink-0 text-slate2" aria-hidden="true" />
-            <span className="flex-1">Bed availability<span className="block text-xs font-normal text-slate2">{notices.length ? `${notices.length} on notice · Next checkout ${notices[0].noticeEndDate}` : 'Current and upcoming vacancies'}</span></span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-slate2" aria-hidden="true" />
-          </button>
           <button type="button" onClick={() => onOpenFinanceTab('expenses', 'add')}
             className="flex min-h-12 w-full items-center gap-3 rounded-t-2xl px-4 py-3 text-left text-sm font-semibold text-ink hover:bg-mist">
             <ReceiptText className="h-5 w-5 shrink-0 text-slate2" aria-hidden="true" />
@@ -1534,6 +1563,12 @@ function DashboardPage({ tenants, allTenants, totalBeds, hasRooms, selectedPrope
           </button>
         </Card>
       </div>
+      <Card className="overflow-hidden">
+        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3"><div><h2 className="font-semibold text-ink">Upcoming vacancies</h2><p className="text-xs text-slate2">Both properties · Expected, not confirmed</p></div><span className="text-xl font-semibold tabular-nums text-amber">{notices.length}</span></div>
+        {shownNotices.length ? <div className="divide-y divide-border">{shownNotices.map(t => <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"><div className="min-w-0 flex-1"><p className="text-sm font-semibold text-ink">{properties.find(p => p.id === t.propertyId)?.name ?? t.propertyName ?? 'Property'} · Room {t.roomNumber} · Bed {t.bedNumber}</p><p className="text-xs text-slate2">Checkout {noticeDateLabel(t.noticeEndDate)} · {t.name}</p></div><div className="text-right"><p className="text-xs font-semibold text-amber">{t.noticeEndDate <= today ? 'Checkout pending' : `Expected ${noticeDateLabel(nextDay(t.noticeEndDate))}`}</p></div></div>)}</div> : <p className="p-4 text-sm text-slate2">No scheduled move-outs.</p>}
+        <div className="flex flex-wrap gap-2 border-t border-border p-3">{notices.length > 5 && <Btn variant="ghost" onClick={() => setShowAllNotices(v => !v)}>{showAllNotices ? 'Show less' : `Show all ${notices.length}`}</Btn>}<Btn variant="secondary" className="flex-1 min-h-11 justify-center" onClick={onGoToRooms}>Check bed availability</Btn></div>
+      </Card>
+      <DashboardExpenses properties={properties} active={active} onOpenExpenses={() => onOpenFinanceTab('expenses', 'view')} />
       <SetupChecklist
         hasRooms={hasRooms}
         tenantCount={tenants.length}
@@ -3018,6 +3053,8 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                 ><DashboardPage
                   tenants={tenants.filter(tenant => !activePropertyId || tenant.propertyId === activePropertyId)}
                   allTenants={tenants}
+                  properties={businessProperties}
+                  active={page === 'dashboard'}
                   totalBeds={totalBeds}
                   hasRooms={hasRooms}
                   selectedPropertyId={selectedPropertyId}
