@@ -95,12 +95,12 @@ function SubNav({ active, onChange }) {
       {SUB_TABS.slice(0, 3).map(tab => (
         <button key={tab.id} type="button" aria-current={active === tab.id ? 'page' : undefined}
           onClick={() => select(tab.id)}
-          className={`min-h-11 min-w-0 flex-1 rounded-xl px-1 sm:px-4 text-xs sm:text-sm font-semibold ${active === tab.id ? 'bg-tint-mint text-green-hover' : 'text-slate2 hover:bg-mist'}`}>
+          className={`min-h-11 min-w-0 flex-1 rounded-xl px-1 sm:px-4 text-xs sm:text-sm font-semibold ${active === tab.id ? 'bg-black/[0.06] text-ink' : 'text-slate2 hover:bg-mist'}`}>
           {tab.label}
         </button>
       ))}
       <details ref={moreMenu} className="relative">
-        <summary className={`flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl px-2 sm:px-3 text-xs sm:text-sm font-semibold [&::-webkit-details-marker]:hidden ${report ? 'bg-tint-mint text-green-hover' : 'text-slate2 hover:bg-mist'}`}>
+        <summary className={`flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl px-2 sm:px-3 text-xs sm:text-sm font-semibold [&::-webkit-details-marker]:hidden ${report ? 'bg-black/[0.06] text-ink' : 'text-slate2 hover:bg-mist'}`}>
           {report?.label ?? 'More'}
           <ChevronDown className="h-4 w-4" aria-hidden="true" />
         </summary>

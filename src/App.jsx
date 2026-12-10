@@ -481,9 +481,9 @@ function BottomNav({ active, onChange }) {
               type="button"
               onClick={() => onChange(p.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 py-2 text-xs transition-colors ${isActive ? 'font-semibold text-green-hover' : 'font-medium text-slate2 hover:text-ink'}`}
+              className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 py-2 text-xs transition-colors ${isActive ? 'font-semibold text-ink' : 'font-medium text-slate2 hover:text-ink'}`}
             >
-              <span className={`flex h-8 w-14 items-center justify-center rounded-xl ${isActive ? "bg-green/10" : ""}`}><Icon className="h-5 w-5" aria-hidden="true" /></span>
+              <span className={`flex h-8 w-14 items-center justify-center rounded-xl ${isActive ? "bg-black/[0.06]" : ""}`}><Icon className="h-5 w-5" aria-hidden="true" /></span>
               {p.label}
             </button>
           );
@@ -516,7 +516,7 @@ function Sidebar({ active, onChange, bookingCount = 0, overdueCount = 0 }) {
               aria-current={isActive ? 'page' : undefined}
               className={`relative flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
                 isActive
-                  ? 'bg-green/10 text-green-hover font-semibold'
+                  ? 'bg-black/[0.06] text-ink font-semibold'
                   : 'text-slate2 hover:text-ink hover:bg-black/[0.03]'
               }`}
             >
@@ -545,7 +545,7 @@ function TopNav({ active, onChange, bookingCount = 0, overdueCount = 0 }) {
               aria-current={isActive ? 'page' : undefined}
               className={`relative inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
                 isActive
-                  ? 'border-green-hover text-green-hover'
+                  ? 'border-ink text-ink'
                   : 'border-transparent text-slate2 hover:text-ink'
               }`}
             >
@@ -1464,8 +1464,8 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, tota
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-2"><div><h1 className="text-xl font-semibold tracking-tight text-ink">Daily workspace</h1><p className="mt-1 text-sm text-slate2">Rent, admissions and bed availability.</p></div><span className="text-xs font-medium text-slate2">{new Date().toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"long",timeZone:"Asia/Kolkata"})}</span></div>
       <div className="grid gap-3 md:grid-cols-2">
-        <Card className="p-4 sm:p-5 !border-green/15 !bg-tint-mint">
-          <h2 className="text-lg font-semibold tracking-tight text-green-hover">Rent collection</h2>
+        <Card className="p-4 sm:p-5">
+          <h2 className="text-lg font-semibold tracking-tight text-ink">Rent collection</h2>
           <p className="mt-1 text-sm text-slate2">Review rent due, send reminders or record a payment.</p>
           <Btn variant="primary" className="mt-4 min-h-11 w-full justify-between"
             onClick={() => onOpenFinanceTab('rent', 'check')}>
@@ -1478,7 +1478,7 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, tota
             className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-green">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-mist text-slate2"><ReceiptText className="h-5 w-5" aria-hidden="true" /></span>
             <span className="flex-1">Add expense</span>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tint-mint text-green-hover transition-colors group-hover:bg-green/15"><Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" /></span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-green-hover transition-colors group-hover:bg-green/15"><Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" /></span>
           </button>
           <button type="button" onClick={onGoToRooms}
             className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-green">
@@ -1488,10 +1488,10 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, tota
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-mist text-slate2 transition-colors group-hover:bg-green/10"><ChevronRight className="h-4 w-4" aria-hidden="true" /></span>
           </button>
           <button type="button" onClick={onAddTenant}
-            className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-tint-mint/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-green">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tint-mint text-green-hover"><UserPlus className="h-5 w-5" aria-hidden="true" /></span>
+            className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-green">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-green-hover"><UserPlus className="h-5 w-5" aria-hidden="true" /></span>
             <span className="flex-1">Add tenant</span>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tint-mint text-green-hover transition-colors group-hover:bg-green/15"><Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" /></span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-green-hover transition-colors group-hover:bg-green/15"><Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" /></span>
           </button>
         </Card>
       </div>

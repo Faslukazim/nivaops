@@ -455,11 +455,11 @@ export function EmptyState({ icon: Icon, title, body, action }) {
 // Pass stats as array: [{ label, value, sub?, color? }]
 
 const STAT_TONES = {
-  mint: 'bg-tint-mint',
+  mint: 'bg-white',
   blue: 'bg-white',
-  amber: 'bg-tint-amber',
+  amber: 'bg-white',
   violet: 'bg-white',
-  rose: 'bg-coral/5',
+  rose: 'bg-white',
   neutral: 'bg-white',
 };
 
