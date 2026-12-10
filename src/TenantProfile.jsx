@@ -83,7 +83,7 @@ export default function TenantProfile({ tenant, properties, onClose, onOpenRent,
           {tenant.noticeEndDate && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber/10 p-3">
               <p className="text-sm font-medium">Moving out on {new Date(tenant.noticeEndDate + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</p>
-              <Btn size="sm" className="min-h-11" onClick={() => onCancelNotice(tenant)}>Cancel notice</Btn>
+              <Btn size="sm" className="min-h-11" onClick={() => onCancelNotice(tenant)}>Withdraw notice</Btn>
             </div>
           )}
 
@@ -170,7 +170,7 @@ export default function TenantProfile({ tenant, properties, onClose, onOpenRent,
           </details>
           <div className="grid grid-cols-2 gap-2">
             <Btn variant="secondary" className="min-h-11" onClick={() => onEdit(tenant)}>Edit tenant</Btn>
-            <Btn variant="danger" className="min-h-11 border border-border" onClick={() => onVacate(tenant)}>Move out</Btn>
+            <Btn variant="danger" className="min-h-11 border border-border" onClick={() => onVacate(tenant)}>Vacate</Btn>
           </div>
         </div>
       </div>

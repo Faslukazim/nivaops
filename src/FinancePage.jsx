@@ -211,12 +211,11 @@ function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid, onView
           <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
         </button>
         <ActionSheet title={r.name} subtitle="Rent actions" open={menuOpen} onClose={closeMenu}>
-            {canSchedule && !notice && st !== STATUS.PAID && <button type="button" className={menuItem} onClick={() => selectAction(() => onScheduleVacate?.(tenant, dueDate))}>Schedule vacate</button>}
+            {canSchedule && !notice && <button type="button" className={menuItem} onClick={() => selectAction(() => onScheduleVacate?.(tenant, dueDate))}>Schedule vacate</button>}
             {canSchedule && notice && <>
               <button type="button" className={menuItem} onClick={() => selectAction(() => onScheduleVacate?.(tenant, notice))}>Edit notice</button>
-              <button type="button" className={menuItem} onClick={() => selectAction(() => onCancelVacateNotice?.(tenant))}>Cancel notice</button>
-              {notice <= today && <button type="button" className={menuItem + ' text-coral'} onClick={() => selectAction(() => onConfirmVacate?.(tenant))}>Confirm vacate</button>}
             </>}
+            {tenant && <button type="button" className={menuItem + ' !text-coral'} onClick={() => selectAction(() => onConfirmVacate?.(tenant))}>Vacate</button>}
             {phone && <button type="button" className={menuItem} onClick={() => selectAction(copyPhone)}>Copy number</button>}
             <button type="button" className={menuItem} onClick={() => selectAction(() => onViewTenant?.(r.tenantId))}>View tenant</button>
             {st === STATUS.PAID && <button type="button" className={menuItem + ' text-coral'} onClick={() => selectAction(() => setConfirmUndo(true))}>Undo payment</button>}

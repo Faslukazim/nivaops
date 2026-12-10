@@ -2759,7 +2759,11 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   async function handleVacate(tenant, { endDate, depositAction, scheduleOnly = false } = {}) {
     setError('');
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
-    const isAdvanceNotice = scheduleOnly || endDate > today;
+    const isAdvanceNotice = scheduleOnly;
+    if (!endDate || (scheduleOnly ? endDate < today : endDate > today || (tenant.joinDate && endDate < tenant.joinDate))) {
+      toast.error('Choose a valid move-out date.');
+      return false;
+    }
     try {
       if (isAdvanceNotice) {
         await giveVacateNotice(tenant.id, { endDate, depositAction });

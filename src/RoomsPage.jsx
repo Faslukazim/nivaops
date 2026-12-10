@@ -416,11 +416,10 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
       <ActionSheet title={tenant.name} subtitle={`Room ${roomNumber} · Bed ${bed.bed_number}`} open={actionsOpen} onClose={closeActions}>
             {[
               [occ.notice_end_date ? 'Edit vacate notice' : 'Schedule vacate', () => { setScheduleOnly(true); setVacating(true); }],
-              ...(occ.notice_end_date ? [['Cancel notice', () => onCancelNotice(tenant.id)]] : []),
               ['Move to another bed', () => setMoving(true)],
               ['View tenant', () => onViewTenant?.(tenant.id)],
               ...(isPaid ? [['Undo payment', () => setConfirmUndo(true)]] : []),
-              ['Confirm move-out', () => { setScheduleOnly(false); setVacating(true); }],
+              ['Vacate', () => { setScheduleOnly(false); setVacating(true); }],
             ].map(([label, fn]) => <button key={label} type="button" className="block min-h-11 w-full rounded-lg px-3 py-2 text-left text-sm font-medium hover:bg-mist" onClick={() => chooseAction(fn)}>{label}</button>)}
 
       </ActionSheet>
@@ -598,7 +597,11 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
     const bed = room.beds.find(b => b.tenant?.id === tenantId);
     const name = bed?.tenant?.name ?? 'Tenant';
     const today = dateInIndia();
-    const isAdvanceNotice = scheduleOnly || endDate > today;
+    const isAdvanceNotice = scheduleOnly;
+    if (!endDate || (scheduleOnly ? endDate < today : endDate > today || (bed?.occupancy?.start_date && endDate < bed.occupancy.start_date))) {
+      toast.error('Choose a valid move-out date.');
+      return false;
+    }
     try {
       if (isAdvanceNotice) {
         await giveVacateNotice(tenantId, { endDate, depositAction });

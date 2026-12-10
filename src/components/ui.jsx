@@ -177,7 +177,7 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly 
   // would render squeezed inside the card instead of full-screen.
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="absolute inset-0 bg-black/30 backdrop-blur-md" onClick={onCancel} />
+      <div className="absolute inset-0 bg-black/30 backdrop-blur-md" onClick={() => { if (!saving) onCancel(); }} />
       <div className="relative w-full sm:max-w-sm bg-white rounded-t-[28px] sm:rounded-[24px] border border-black/[0.06] shadow-2xl max-h-[92dvh] overflow-y-auto pb-[env(safe-area-inset-bottom)]">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-black/[0.06]">
@@ -185,7 +185,7 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly 
             <h2 className="font-semibold text-ink">{scheduleOnly ? (tenant.noticeEndDate ? 'Edit Vacate Notice' : 'Schedule Vacate') : 'Vacate Tenant'}</h2>
             <p className="text-xs text-slate2 mt-0.5">{tenant.name} · Room {tenant.roomNumber} Bed {tenant.bedNumber}</p>
           </div>
-          <IconBtn variant="ghost" onClick={onCancel}><X className="h-4 w-4" /></IconBtn>
+          <IconBtn variant="ghost" disabled={saving} onClick={() => { if (!saving) onCancel(); }}><X className="h-4 w-4" /></IconBtn>
         </div>
 
         <div className="p-4 flex flex-col gap-4">
@@ -196,6 +196,7 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly 
               type="date"
               value={endDate}
               min={scheduleOnly ? today : tenant.joinDate || undefined}
+              max={scheduleOnly ? undefined : today}
               onChange={e => setEndDate(e.target.value)}
               className={`mt-1.5 ${inputCls}`}
             />
@@ -251,11 +252,11 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly 
           </div>
 
           <div className="flex gap-2">
-            <Btn variant="secondary" className="flex-1 justify-center" onClick={onCancel}>Cancel</Btn>
+            <Btn variant="secondary" disabled={saving} className="flex-1 justify-center" onClick={onCancel}>Cancel</Btn>
             <Btn
-              variant="danger"
+              variant={scheduleOnly ? 'primary' : 'danger'}
               className="flex-1 justify-center"
-              disabled={saving || !endDate || (scheduleOnly && endDate < today) || (!scheduleOnly && tenant.joinDate && endDate < tenant.joinDate)}
+              disabled={saving || !endDate || (scheduleOnly && endDate < today) || (!scheduleOnly && (endDate > today || (tenant.joinDate && endDate < tenant.joinDate)))}
               onClick={() => onConfirm({ endDate, depositAction: scheduleOnly || endDate > today ? 'later' : depositAction })}
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserMinus className="h-4 w-4" />}
