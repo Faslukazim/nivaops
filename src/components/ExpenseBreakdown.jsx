@@ -12,7 +12,7 @@ export default function ExpenseBreakdown({ expenses, properties = [], onEdit }) 
     groups.get(category).push(expense);
   }
   const categories = [...groups.entries()].map(([id, entries]) => ({
-    id, entries, label: id === 'misc' ? 'Miscellaneous' : labels.get(id) ?? id,
+    id, entries, label: labels.get(id) ?? id,
     total: entries.reduce((sum, e) => sum + Number(e.amount || 0), 0),
   })).sort((a, b) => b.total - a.total);
   if (!categories.length) return <p className="px-4 py-4 text-sm text-slate2">No expenses recorded for this period.</p>;

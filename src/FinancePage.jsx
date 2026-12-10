@@ -564,7 +564,7 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
                   onChange={event => set('expenseDate', event.target.value)} required className={inputCls} />
               </label>
               <label className="block min-w-0 text-sm font-medium text-ink">
-                Note <span className="font-normal text-slate2">{form.category === 'misc' ? '(required for Misc)' : '(optional)'}</span>
+                Note <span className="font-normal text-slate2">{form.category === 'misc' ? '(required for Other)' : '(optional)'}</span>
                 <input type="text" value={form.description} required={form.category === 'misc'}
                   onChange={event => set('description', event.target.value)} className={inputCls} />
               </label>

@@ -4,13 +4,20 @@ import { hasSupabaseConfig, supabase } from '../lib/supabase';
 
 export const EXPENSE_CATEGORIES = [
   { id: 'building_rent', label: 'Building Rent' },
-  { id: 'food',          label: 'Food'          },
-  { id: 'salary',        label: 'Salary'        },
-  { id: 'electricity',   label: 'Electricity'   },
-  { id: 'internet',      label: 'Internet'      },
-  { id: 'maintenance',   label: 'Maintenance'   },
+  { id: 'food', label: 'Food & Groceries' },
+  { id: 'salary', label: 'Kitchen Staff and Salary' },
+  { id: 'electricity', label: 'Electricity' },
+  { id: 'internet', label: 'Internet' },
+  { id: 'cleaning', label: 'Cleaning' },
+  { id: 'maintenance', label: 'Maintenance & Repairs' },
+  { id: 'water', label: 'Water' },
+  { id: 'marketing', label: 'Marketing' },
+  { id: 'office_software', label: 'Office & Software' },
+  { id: 'misc', label: 'Other' },
+  { id: 'loan_emi', label: 'Loan & EMI' },
   { id: 'deposit_refund', label: 'Deposit Refund' },
-  { id: 'misc',          label: 'Misc'          },
+  { id: 'asset_purchase', label: 'Asset Purchase' },
+  { id: 'owner_withdrawal', label: 'Owner Withdrawal' },
 ];
 
 // ─── LocalStorage helpers ─────────────────────────────────────────────────────
