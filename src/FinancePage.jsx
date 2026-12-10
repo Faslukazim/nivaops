@@ -4,7 +4,7 @@ import { dateInIndia } from './utils/receiptDate';
 // This is the primary decision-making module for hostel operators.
 
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import ActionSheet from './components/ActionSheet';
 import UpcomingPayments from './UpcomingPayments';
 import ExpenseBreakdown from './components/ExpenseBreakdown';
 import { useToast } from './lib/toast.jsx';
@@ -136,16 +136,9 @@ function rentRecordDueDate(ym, day) {
 
 function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid, onViewTenant, upiId, onScheduleVacate, onConfirmVacate, onCancelVacateNotice }) {
   const [confirmUndo, setConfirmUndo] = useState(false);
-  const menu = useRef(null);
   const trigger = useRef(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  useEffect(() => {
-    if (!menuOpen) return;
-    const dialog = menu.current;
-    dialog.showModal();
-    return () => { if (dialog.open) dialog.close(); };
-  }, [menuOpen]);
-  function closeMenu() { menu.current?.close(); setMenuOpen(false); trigger.current?.focus({ preventScroll: true }); }
+  function closeMenu() { setMenuOpen(false); requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true })); }
   function selectAction(action) { closeMenu(); action(); }
   const st = computeRecordStatus(r, ym);
   const toast = useToast();
@@ -217,13 +210,7 @@ function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid, onView
           onClick={() => setMenuOpen(true)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border text-slate2 hover:bg-mist">
           <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
         </button>
-        {menuOpen && createPortal(
-          <dialog ref={menu} aria-label={`Actions for ${r.name}`} onCancel={event => { event.preventDefault(); closeMenu(); }}
-            onClick={event => { if (event.target === event.currentTarget) closeMenu(); }}
-            className="action-sheet fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none overflow-y-auto rounded-t-2xl border border-border bg-white p-0 text-ink shadow-lift backdrop:bg-ink/40 sm:inset-0 sm:m-auto sm:w-80 sm:rounded-2xl">
-            <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-              <div className="px-3 pb-2 pt-1"><p className="text-sm font-semibold text-ink">{r.name}</p><p className="text-xs text-slate2">Rent actions</p></div>
-              <div className="divide-y divide-border">
+        <ActionSheet title={r.name} subtitle="Rent actions" open={menuOpen} onClose={closeMenu}>
             {canSchedule && !notice && st !== STATUS.PAID && <button type="button" className={menuItem} onClick={() => selectAction(() => onScheduleVacate?.(tenant, dueDate))}>Schedule vacate</button>}
             {canSchedule && notice && <>
               <button type="button" className={menuItem} onClick={() => selectAction(() => onScheduleVacate?.(tenant, notice))}>Edit notice</button>
@@ -234,11 +221,8 @@ function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid, onView
             <button type="button" className={menuItem} onClick={() => selectAction(() => onViewTenant?.(r.tenantId))}>View tenant</button>
             {st === STATUS.PAID && <button type="button" className={menuItem + ' text-coral'} onClick={() => selectAction(() => setConfirmUndo(true))}>Undo payment</button>}
 
-              </div>
-              <button type="button" className="mt-2 min-h-11 w-full rounded-xl bg-mist text-sm font-semibold text-ink" onClick={closeMenu}>Cancel</button>
-            </div>
-          </dialog>, document.body
-        )}
+
+        </ActionSheet>
       </div>
       {confirmUndo && <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-mist px-3 py-2 text-xs">
         <span className="flex-1 text-slate2">Undo payment?</span>

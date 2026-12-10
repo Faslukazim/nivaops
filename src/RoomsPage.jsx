@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import ActionSheet from './components/ActionSheet';
 import { useToast } from './lib/toast.jsx';
 import { ArrowLeft, MoreHorizontal, BedDouble, Bookmark, Check, ChevronDown, ChevronRight, Loader2, Search, Pencil, Plus, Trash2, UserPlus, X } from 'lucide-react';
 import { fetchRoomsWithOccupants, createRoom, deleteRoom, deleteBed, updateRoomNumber } from './services/propertyService';
@@ -254,15 +255,8 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
   const [vacating, setVacating] = useState(false);
   const [scheduleOnly, setScheduleOnly] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
-  const actions = useRef(null);
   const actionTrigger = useRef(null);
-  useEffect(() => {
-    if (!actionsOpen) return;
-    const dialog = actions.current;
-    dialog.showModal();
-    return () => { if (dialog.open) dialog.close(); };
-  }, [actionsOpen]);
-  function closeActions() { actions.current?.close(); setActionsOpen(false); actionTrigger.current?.focus({ preventScroll: true }); }
+  function closeActions() { setActionsOpen(false); requestAnimationFrame(() => actionTrigger.current?.focus({ preventScroll: true })); }
   function chooseAction(fn) { closeActions(); fn(); }
   const [vacateSaving, setVacateSaving] = useState(false);
   const [moving, setMoving] = useState(false);
@@ -419,10 +413,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
         }}>Record payment</Btn> : <div className="flex-1 text-xs text-slate2">Payment recorded</div>}
         <button ref={actionTrigger} type="button" aria-label={`More actions for ${tenant.name}`} aria-haspopup="dialog" aria-expanded={actionsOpen} onClick={() => setActionsOpen(true)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border text-slate2 hover:bg-mist"><MoreHorizontal className="h-5 w-5" /></button>
       </div>
-      {actionsOpen && createPortal(<dialog ref={actions} aria-label={`Actions for ${tenant.name}`} onCancel={e => { e.preventDefault(); closeActions(); }} onClick={e => { if (e.target === e.currentTarget) closeActions(); }} className="action-sheet fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none overflow-y-auto rounded-t-2xl border border-border bg-white p-0 text-ink shadow-lift backdrop:bg-ink/40 sm:inset-0 sm:m-auto sm:w-80 sm:rounded-2xl">
-        <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <div className="px-3 pb-2 pt-1"><p className="text-sm font-semibold">{tenant.name}</p><p className="text-xs text-slate2">Room {roomNumber} · Bed {bed.bed_number}</p></div>
-          <div className="divide-y divide-border">
+      <ActionSheet title={tenant.name} subtitle={`Room ${roomNumber} · Bed ${bed.bed_number}`} open={actionsOpen} onClose={closeActions}>
             {[
               [occ.notice_end_date ? 'Edit vacate notice' : 'Schedule vacate', () => { setScheduleOnly(true); setVacating(true); }],
               ...(occ.notice_end_date ? [['Cancel notice', () => onCancelNotice(tenant.id)]] : []),
@@ -431,10 +422,8 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
               ...(isPaid ? [['Undo payment', () => setConfirmUndo(true)]] : []),
               ['Confirm move-out', () => { setScheduleOnly(false); setVacating(true); }],
             ].map(([label, fn]) => <button key={label} type="button" className="block min-h-11 w-full rounded-lg px-3 py-2 text-left text-sm font-medium hover:bg-mist" onClick={() => chooseAction(fn)}>{label}</button>)}
-          </div>
-          <button type="button" className="mt-2 min-h-11 w-full rounded-xl bg-mist text-sm font-semibold" onClick={closeActions}>Cancel</button>
-        </div>
-      </dialog>, document.body)}
+
+      </ActionSheet>
       {confirmUndo && <div className="mt-2"><ConfirmInline message="Undo this payment?" confirmLabel="Undo payment" onCancel={() => setConfirmUndo(false)} onConfirm={async () => { await onMarkUnpaid(tenant.id); setConfirmUndo(false); }} /></div>}
 
       {moving && (
