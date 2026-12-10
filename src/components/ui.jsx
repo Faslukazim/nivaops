@@ -317,12 +317,21 @@ export function PaymentToggleBtn({ isPaid, onMarkPaid, onMarkUnpaid, showLabel =
 // ─── WhatsAppLink ─────────────────────────────────────────────────────────────
 // Consistent WA reminder link. Used in TenantCard, BedRow, PaymentsPage, RoomDetail.
 
-export function WhatsAppLink({ name, phone, roomNumber, bedNumber, rent, label, upiId, advance, billMonth, className = '' }) {
+export function WhatsAppLink({ name, phone, roomNumber, bedNumber, rent, label, upiId, advance, billMonth, organizationId, className = '' }) {
   const p = String(phone).replace(/\D/g, '');
   const upiLine = upiId ? ` Pay via GPay/UPI: ${upiId}` : '';
   const advText = (advance && Number(advance) > 0) ? ` (₹${Number(advance).toLocaleString('en-IN')} advance credited)` : '';
   const period = billMonth ? ` (${billMonth})` : '';
-  const msg = `Hi ${name}, rent reminder for Room ${roomNumber} Bed ${bedNumber}${period}. Amount due ${fmt(rent, 2)}${advText} is unpaid. Please pay at your earliest.${upiLine}`;
+  const msg = organizationId === 'd58a3cb8-9b68-4947-b743-0da9f0e27a41'
+    ? [
+        `Hi ${name},`,
+        `🔴 *Rent Due: ${fmt(rent, 2)}*`,
+        'Please make the payment to the following number.',
+        '*Fasalul Abid CK*',
+        '9037734074',
+        'Please share the payment screenshot after completing the transaction.',
+      ].join('\n\n')
+    : `Hi ${name}, rent reminder for Room ${roomNumber} Bed ${bedNumber}${period}. Amount due ${fmt(rent, 2)}${advText} is unpaid. Please pay at your earliest.${upiLine}`;
   const href = `https://wa.me/${p}?text=${encodeURIComponent(msg)}`;
   return (
     <a

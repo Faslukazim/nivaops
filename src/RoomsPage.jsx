@@ -210,7 +210,7 @@ function BookBedForm({ bedNumber, onSave, onCancel }) {
 
 // ─── Bed row ──────────────────────────────────────────────────────────────────
 
-function BedRow({ bed, roomNumber, roomId, rooms, propertyId, upiId, onMarkPaid, onMarkUnpaid, onVacate, onMove, onViewTenant, onDeleteBed, onBook, onCancelBooking, onConvertBooking, onAssign }) {
+function BedRow({ organizationId, bed, roomNumber, roomId, rooms, propertyId, upiId, onMarkPaid, onMarkUnpaid, onVacate, onMove, onViewTenant, onDeleteBed, onBook, onCancelBooking, onConvertBooking, onAssign }) {
   const occ = bed.occupancy;
   const tenant = bed.tenant;
   const booking = bed.booking;
@@ -393,6 +393,7 @@ function BedRow({ bed, roomNumber, roomId, rooms, propertyId, upiId, onMarkPaid,
           return (
             <>
               <WhatsAppLink
+                organizationId={organizationId}
                 name={tenant.name}
                 phone={tenant.phone}
                 roomNumber={roomNumber}
@@ -716,6 +717,7 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
       <div className="divide-y divide-border">
         {room.beds.map(bed => (
           <BedRow
+            organizationId={organizationId}
             key={bed.id}
             bed={bed}
             roomNumber={room.room_number}

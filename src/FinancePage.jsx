@@ -126,7 +126,7 @@ const STATUS_META = {
   [STATUS.UPCOMING]: { label: 'Upcoming', bg: 'bg-mist', border: 'border-border', text: 'text-slate2', dot: 'bg-slate2/40' },
 };
 
-function RentStatusRow({ r, ym, propertyId, onMarkPaid, onMarkUnpaid, onViewTenant, upiId }) {
+function RentStatusRow({ organizationId, r, ym, propertyId, onMarkPaid, onMarkUnpaid, onViewTenant, upiId }) {
   const [confirmUndo, setConfirmUndo] = useState(false);
   const st = computeRecordStatus(r, ym);
   const toast = useToast();
@@ -194,7 +194,7 @@ function RentStatusRow({ r, ym, propertyId, onMarkPaid, onMarkUnpaid, onViewTena
         {st !== STATUS.PAID ? (
           <>
             {r.phone && (
-              <WhatsAppLink name={r.name} phone={r.phone} roomNumber={r.roomNumber} bedNumber={r.bedNumber}
+              <WhatsAppLink organizationId={organizationId} name={r.name} phone={r.phone} roomNumber={r.roomNumber} bedNumber={r.bedNumber}
                 rent={r.amount} label="WhatsApp" upiId={upiId} advance={r.isMoveInMonth ? r.bookingAdvance : 0}
                 billMonth={ymLabel(ym)} className="min-h-11" />
             )}
@@ -227,7 +227,7 @@ function RentStatusRow({ r, ym, propertyId, onMarkPaid, onMarkUnpaid, onViewTena
   );
 }
 
-function RentSection({ title, meta, records, ym, onMarkPaid, onMarkUnpaid, onViewTenant }) {
+function RentSection({ organizationId, title, meta, records, ym, onMarkPaid, onMarkUnpaid, onViewTenant }) {
   if (records.length === 0) return null;
   return (
     <div className={`rounded-xl border overflow-hidden ${meta.border}`}>
@@ -240,14 +240,14 @@ function RentSection({ title, meta, records, ym, onMarkPaid, onMarkUnpaid, onVie
       </div>
       <div className="divide-y divide-border bg-white">
         {records.map(r => (
-          <RentStatusRow key={r.id} r={r} ym={ym} propertyId={r.propertyId} onMarkPaid={onMarkPaid} onMarkUnpaid={onMarkUnpaid} onViewTenant={onViewTenant} upiId={r.upiId} />
+          <RentStatusRow organizationId={organizationId} key={r.id} r={r} ym={ym} propertyId={r.propertyId} onMarkPaid={onMarkPaid} onMarkUnpaid={onMarkUnpaid} onViewTenant={onViewTenant} upiId={r.upiId} />
         ))}
       </div>
     </div>
   );
 }
 
-function RentTab({ rentProperties, onViewTenant, onPaymentChange, checkRequest }) {
+function RentTab({ organizationId, rentProperties, onViewTenant, onPaymentChange, checkRequest }) {
   const toast = useToast();
   const [ym, setYm] = useState(ymNow);
   const [records, setRecords] = useState([]);
@@ -357,7 +357,7 @@ function RentTab({ rentProperties, onViewTenant, onPaymentChange, checkRequest }
         </div>
       ) : hasMatches ? (
         sections.map(status => (
-          <RentSection key={status} title={STATUS_META[status].label} meta={STATUS_META[status]}
+          <RentSection organizationId={organizationId} key={status} title={STATUS_META[status].label} meta={STATUS_META[status]}
             records={grouped[status]} ym={ym}
             onMarkPaid={setCollecting} onMarkUnpaid={handleUnpaid} onViewTenant={onViewTenant} />
         ))
@@ -1147,7 +1147,7 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
           </select></label>}
         </div>
       )}
-      {tab === 'rent' && <RentTab rentProperties={rentProperties} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} checkRequest={openTabRequest?.action === 'check' ? openTabRequest : null} />}
+      {tab === 'rent' && <RentTab organizationId={organizationId} rentProperties={rentProperties} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} checkRequest={openTabRequest?.action === 'check' ? openTabRequest : null} />}
       {tab === 'expenses'  && <ExpensesTab key={entryId} financeIds={financeIds} selectedPropertyId={entryId} propertyName={scope === "all" && buildings.length > 1 ? "All StayB" : buildings.find(p => p.id === entryId)?.name ?? propertyName} addRequest={addRequest} canDelete={canDelete} includeShared={scope === 'all'} />}
       {tab === 'income' && <IncomeTab key={entryId} financeIds={financeIds} selectedPropertyId={entryId} organizationId={organizationId} tenants={tenants} />}
       {tab === 'upcoming' && <UpcomingPayments key={organizationId} organizationId={organizationId} buildings={buildings} propertyFilter={scope === 'all' ? null : entryId} canManage={canManageBills} />}
