@@ -122,7 +122,14 @@ export async function updatePropertyUpiId(propertyId, upiId) {
   if (error) throw error;
 }
 
-export async function fetchRoomsWithBeds(propertyId) {
+const pendingRoomReads = new Map();
+export function fetchRoomsWithBeds(propertyId) {
+  if (pendingRoomReads.has(propertyId)) return pendingRoomReads.get(propertyId);
+  const request = fetchRoomsWithBedsInternal(propertyId).finally(() => pendingRoomReads.delete(propertyId));
+  pendingRoomReads.set(propertyId, request);
+  return request;
+}
+async function fetchRoomsWithBedsInternal(propertyId) {
   const { data, error } = await supabase
     .from('rooms')
     .select(`
@@ -144,7 +151,8 @@ export async function fetchRoomsWithBeds(propertyId) {
 }
 
 export async function fetchRoomsWithOccupants(propertyId) {
-  const { data, error } = await supabase
+  const month = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
+  const roomQuery = supabase
     .from('rooms')
     .select(`
       id,
@@ -180,6 +188,18 @@ export async function fetchRoomsWithOccupants(propertyId) {
     .eq('property_id', propertyId)
     .eq('status', 'active')
     .order('room_number');
+  const bookingQuery = supabase
+    .from('bookings')
+    .select('*')
+    .eq('property_id', propertyId)
+    .in('status', ['pending', 'converted']);
+  const paymentQuery = supabase
+    .from('payment_records')
+    .select('occupancy_id, month, amount, amount_collected, deduction_reason')
+    .eq('property_id', propertyId)
+    .eq('month', month)
+    .eq('status', 'paid');
+  const [{ data, error }, { data: bookings, error: bookingsError }, { data: payments, error: paymentError }] = await Promise.all([roomQuery, bookingQuery, paymentQuery]);
   if (error) throw error;
 
   // Sort rooms by floor (G→F→S→T→…) then by numeric part within each floor
@@ -202,22 +222,10 @@ export async function fetchRoomsWithOccupants(propertyId) {
   });
 
   // Fetch pending and converted bookings for this property to attach to reserved beds / converted tenants
-  const { data: bookings, error: bookingsError } = await supabase
-    .from('bookings')
-    .select('*')
-    .eq('property_id', propertyId)
-    .in('status', ['pending', 'converted']);
   if (bookingsError) throw bookingsError;
   const pendingByBed = Object.fromEntries((bookings ?? []).filter(b => b.status === 'pending').map(b => [b.bed_id, b]));
   const convertedByBed = Object.fromEntries((bookings ?? []).filter(b => b.status === 'converted').map(b => [b.bed_id, b]));
 
-  const month = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
-  const { data: payments, error: paymentError } = await supabase
-    .from('payment_records')
-    .select('occupancy_id, month, amount, amount_collected, deduction_reason')
-    .eq('property_id', propertyId)
-    .eq('month', month)
-    .eq('status', 'paid');
   if (paymentError) throw paymentError;
   const paymentByOccupancy = new Map(payments.map(payment => [payment.occupancy_id, payment]));
 

@@ -1,14 +1,14 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef, lazy, Suspense } from 'react';
 import { Loader2, X, Download, Share } from 'lucide-react';
 import { hasSupabaseConfig } from './lib/supabase';
 import { getSession, onAuthChange, fetchMemberships, signIn } from './services/authService';
 import App from './App.jsx';
 import AuthPage from './AuthPage.jsx';
-import OnboardingPage from './OnboardingPage.jsx';
-import LandingPage from './LandingPage.jsx';
-import WaitlistPage from './WaitlistPage.jsx';
-import AdminPage from './AdminPage.jsx';
-import ListingPage from './ListingPage.jsx';
+const OnboardingPage = lazy(() => import('./OnboardingPage.jsx'));
+const LandingPage = lazy(() => import('./LandingPage.jsx'));
+const WaitlistPage = lazy(() => import('./WaitlistPage.jsx'));
+const AdminPage = lazy(() => import('./AdminPage.jsx'));
+const ListingPage = lazy(() => import('./ListingPage.jsx'));
 import TenantIdLinkPage, { linkedTenantId } from './TenantIdLinkPage.jsx';
 
 function InstallBanner() {
@@ -118,6 +118,10 @@ function usePgListingRoute() {
 }
 
 export default function Root() {
+  return <Suspense fallback={<FullScreenLoader />}><RootContent /></Suspense>;
+}
+
+function RootContent() {
   const pgCity = usePgListingRoute();
   const tenantId = linkedTenantId();
   const [session, setSession] = useState(undefined);

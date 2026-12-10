@@ -1156,17 +1156,20 @@ function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
     let current = true;
     setSnapshot(null);
     const load = async () => {
+      const commonRequest = fetchCommonExpenses(orgId, ym).then(data => ({ data }), error => ({ error }));
       const groups = await Promise.all(ids.split(',').map(async id => {
-        const [billed, receipts, expenses, income, moved, bookings] = await Promise.all([
+        const [billed, receipts, expenses, income] = await Promise.all([
           fetchPaymentRecords(id, ym, { includeFormer: true }), fetchRentReceipts(id, ym),
-          fetchExpenses(id, ym), fetchIncomeRecords(id, ym), fetchMovedOutThisMonth(id), fetchBookings(id),
+          fetchExpenses(id, ym), fetchIncomeRecords(id, ym),
         ]);
-        return { billed, receipts, expenses, income, moved, bookings };
+        return { billed, receipts, expenses, income };
       }));
-      const common = await fetchCommonExpenses(orgId, ym);
+      const commonResult = await commonRequest;
+      if (commonResult.error) throw commonResult.error;
+      const common = commonResult.data;
       const collect = key => groups.flatMap(group => group[key]);
       const expenses = [...new Map([...collect('expenses'), ...common].map(e => [e.id, e])).values()];
-      return { ids, ym, billed: collect('billed'), receipts: collect('receipts'), expenses, income: collect('income'), moved: collect('moved'), bookings: collect('bookings') };
+      return { ids, ym, billed: collect('billed'), receipts: collect('receipts'), expenses, income: collect('income') };
     };
     load().then(data => { if (current) setSnapshot(data); }).catch(() => { if (current) setSnapshot({ ids, ym, error: true }); });
     return () => { current = false; };
@@ -2316,9 +2319,9 @@ export default function App({ session, organizationName, organizationId: orgIdPr
 
   const viewingTenant = viewingTenantId ? tenants.find(t => t.id === viewingTenantId) ?? null : null;
 
-  const loadProperties = useCallback(async () => {
+  const loadProperties = useCallback(async ({ background = false } = {}) => {
     if (!hasSupabaseConfig) { setLoadingProperties(false); return []; }
-    setLoadingProperties(true);
+    if (!background) setLoadingProperties(true);
     try {
       const data = await fetchProperties();
       setProperties(data);
@@ -2344,7 +2347,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   const businessProperties = useMemo(() => properties.filter(property =>
     property.organization_id === activeProperty?.organization_id
     && Boolean(property.is_demo) === Boolean(activeProperty?.is_demo)
-  ), [properties, activeProperty]);
+  ), [properties, activeProperty?.organization_id, activeProperty?.is_demo]);
   const [openingRentAlert, setOpeningRentAlert] = useState(null);
   const rentAlertDialog = useCallback(dialog => {
     if (dialog && !dialog.open) dialog.showModal();
@@ -2390,7 +2393,6 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     }
 
     let current = true;
-    setLoading(true);
     if (activePropertyId) localStorage.setItem('stayops_property', activePropertyId);
     loadBusinessTenants()
       .then(data => { if (current) setTenants(data); })
@@ -2474,7 +2476,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
 
   // Reload properties when rooms change so totalBeds stays current
   useEffect(() => {
-    if (roomsVersion > 0) loadProperties();
+    if (roomsVersion > 0) loadProperties({ background: true });
   }, [roomsVersion]); // eslint-disable-line
 
   // Check if actual rooms exist in DB (distinct from onboarding total_beds estimate)

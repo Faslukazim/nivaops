@@ -23,7 +23,16 @@ function localRecordsFromTenants(tenants) {
   }));
 }
 
-export async function ensurePaymentRecords(propertyId, yearMonth) {
+const pendingEnsures = new Map();
+export function ensurePaymentRecords(propertyId, yearMonth) {
+  const key = JSON.stringify([propertyId, yearMonth]);
+  if (pendingEnsures.has(key)) return pendingEnsures.get(key);
+  const request = ensurePaymentRecordsInternal(propertyId, yearMonth).finally(() => pendingEnsures.delete(key));
+  pendingEnsures.set(key, request);
+  return request;
+}
+
+async function ensurePaymentRecordsInternal(propertyId, yearMonth) {
   if (!hasSupabaseConfig) return;
 
   const query = supabase
