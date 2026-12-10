@@ -2374,6 +2374,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   const [addedTenant, setAddedTenant] = useState(null);
   const [vacatingTenant, setVacatingTenant] = useState(null);
   const [vacatingSaving, setVacatingSaving] = useState(false);
+  const [vacateShortcut, setVacateShortcut] = useState(null);
   const toast = useToast();
   const [seeding, setSeeding] = useState(false);
   const [movedOutThisMonth, setMovedOutThisMonth] = useState([]);
@@ -2711,10 +2712,10 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     navigateTo('tenants');
   }
 
-  async function handleVacate(tenant, { endDate, depositAction } = {}) {
+  async function handleVacate(tenant, { endDate, depositAction, scheduleOnly = false } = {}) {
     setError('');
-    const today = new Date().toISOString().slice(0, 10);
-    const isAdvanceNotice = endDate > today;
+    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
+    const isAdvanceNotice = scheduleOnly || endDate > today;
     try {
       if (isAdvanceNotice) {
         await giveVacateNotice(tenant.id, { endDate, depositAction });
@@ -2722,7 +2723,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         const orgId = properties.find(p=>p.id===tenant.propertyId)?.organization_id;
         logActivity(tenant.propertyId, orgId, 'tenant_vacate_notice', `${tenant.name} gave notice to vacate Room ${tenant.roomNumber} Bed ${tenant.bedNumber} on ${endDate}`);
         toast.success(`Notice recorded — ${tenant.name} vacates on ${endDate}`);
-        return;
+        return true;
       }
       await vacateTenant(tenant.id, { endDate, depositAction });
       setTenants(cur => cur.filter(t => t.id !== tenant.id));
@@ -2733,7 +2734,8 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       const orgId = properties.find(p=>p.id===tenant.propertyId)?.organization_id;
       logActivity(tenant.propertyId, orgId, 'tenant_vacated', `${tenant.name} vacated Room ${tenant.roomNumber} Bed ${tenant.bedNumber} on ${endDate}`);
       toast.success(`${tenant.name} vacated`);
-    } catch (e) { toast.error(e.message); }
+      return true;
+    } catch (e) { toast.error(e.message); return false; }
   }
 
   async function handleCancelVacateNotice(tenant) {
@@ -3081,6 +3083,9 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                       tenants={tenants}
                       onViewTenant={setViewingTenantId}
                       onPaymentChange={handlePaymentChange}
+                       onScheduleVacate={(tenant, dueDate) => { setVacateShortcut({ dueDate }); setVacatingTenant(tenant); }}
+                       onConfirmVacate={tenant => { setVacateShortcut(null); setVacatingTenant(tenant); }}
+                       onCancelVacateNotice={handleCancelVacateNotice}
                       upiId={upiId}
                       openTabRequest={financeOpenRequest}
                       onTabChange={() => setFinanceOpenRequest(null)}
@@ -3121,7 +3126,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
             window.scrollTo(0, 0);
             navigateTo('tenants');
           }}
-          onVacate={tenant => { setViewingTenantId(null); setVacatingTenant(tenant); }}
+          onVacate={tenant => { setViewingTenantId(null); setVacateShortcut(null); setVacatingTenant(tenant); }}
           onCancelNotice={handleCancelVacateNotice}
         />
       )}
@@ -3130,12 +3135,14 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         <VacateModal
           tenant={vacatingTenant}
           saving={vacatingSaving}
-          onCancel={() => setVacatingTenant(null)}
+          scheduleOnly={Boolean(vacateShortcut)}
+          initialDate={vacateShortcut?.dueDate}
+          onCancel={() => { if (!vacatingSaving) { setVacatingTenant(null); setVacateShortcut(null); } }}
           onConfirm={async opts => {
             setVacatingSaving(true);
-            await handleVacate(vacatingTenant, opts);
+            const saved = await handleVacate(vacatingTenant, { ...opts, scheduleOnly: Boolean(vacateShortcut) });
             setVacatingSaving(false);
-            setVacatingTenant(null);
+            if (saved) { setVacatingTenant(null); setVacateShortcut(null); }
           }}
         />
       )}

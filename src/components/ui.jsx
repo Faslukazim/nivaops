@@ -160,9 +160,9 @@ export function IconBtn({ children, className = '', variant = 'ghost', title, ..
 // and Rooms tab so every "Vacate" action goes through the same date + deposit
 // flow instead of each surface having its own (possibly immediate-only) path.
 
-export function VacateModal({ tenant, onConfirm, onCancel, saving }) {
-  const today = new Date().toISOString().slice(0, 10);
-  const [endDate, setEndDate] = useState(today);
+export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly = false, initialDate }) {
+  const today = dateInIndia();
+  const [endDate, setEndDate] = useState(() => scheduleOnly ? (initialDate && initialDate >= today ? initialDate : today) : today);
   const [depositAction, setDepositAction] = useState('later');
   const hasDeposit = tenant.depositAmount > 0;
   const depositAlreadySettled = hasDeposit && (tenant.depositStatus === 'returned' || tenant.depositStatus === 'forfeited');
@@ -182,7 +182,7 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving }) {
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-black/[0.06]">
           <div>
-            <h2 className="font-semibold text-ink">Vacate Tenant</h2>
+            <h2 className="font-semibold text-ink">{scheduleOnly ? (tenant.noticeEndDate ? 'Edit Vacate Notice' : 'Schedule Vacate') : 'Vacate Tenant'}</h2>
             <p className="text-xs text-slate2 mt-0.5">{tenant.name} · Room {tenant.roomNumber} Bed {tenant.bedNumber}</p>
           </div>
           <IconBtn variant="ghost" onClick={onCancel}><X className="h-4 w-4" /></IconBtn>
@@ -195,10 +195,11 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving }) {
             <input
               type="date"
               value={endDate}
+              min={scheduleOnly ? today : tenant.joinDate || undefined}
               onChange={e => setEndDate(e.target.value)}
               className={`mt-1.5 ${inputCls}`}
             />
-            {endDate > today && <p className="mt-1 text-xs text-amber">Notice recorded — bed stays occupied and rent still tracked until this date, then it auto-vacates</p>}
+            {(scheduleOnly || endDate > today) && <p className="mt-1 text-xs text-amber">Bed stays occupied until you confirm checkout. Existing payments and deposits are unchanged.</p>}
           </label>
 
           {/* Deposit settlement */}
@@ -210,7 +211,7 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving }) {
               </span>
             </div>
           )}
-          {depositHeld && (
+          {depositHeld && !scheduleOnly && endDate <= today && (
             <div>
               <Label>Security Deposit — {fmt(tenant.depositAmount)}</Label>
               <div className="mt-1.5 flex flex-col gap-2">
@@ -239,14 +240,14 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving }) {
 
           {/* Summary */}
           <div className="rounded-lg bg-mist px-3 py-2.5 text-xs text-slate2 space-y-0.5">
-            {endDate > today ? (
-              <p>· Bed {tenant.bedNumber} stays <span className="font-semibold text-ink">occupied</span> until {endDate}, then auto-frees</p>
+            {scheduleOnly || endDate > today ? (
+              <p>· Bed {tenant.bedNumber} stays <span className="font-semibold text-ink">occupied</span> until checkout is confirmed</p>
             ) : (
               <p>· Bed {tenant.bedNumber} will be marked <span className="font-semibold text-ink">available</span></p>
             )}
-            {depositHeld && depositAction === 'returned'  && <p>· Deposit <span className="font-semibold text-success">returned</span></p>}
-            {depositHeld && depositAction === 'forfeited' && <p>· Deposit marked <span className="font-semibold text-coral">not refundable</span></p>}
-            {depositHeld && depositAction === 'later'     && <p>· Deposit appears in <span className="font-semibold text-amber">Deposits to Review</span></p>}
+            {depositHeld && !scheduleOnly && endDate <= today && depositAction === 'returned'  && <p>· Deposit <span className="font-semibold text-success">returned</span></p>}
+            {depositHeld && !scheduleOnly && endDate <= today && depositAction === 'forfeited' && <p>· Deposit marked <span className="font-semibold text-coral">not refundable</span></p>}
+            {depositHeld && !scheduleOnly && endDate <= today && depositAction === 'later'     && <p>· Deposit appears in <span className="font-semibold text-amber">Deposits to Review</span></p>}
           </div>
 
           <div className="flex gap-2">
@@ -254,11 +255,11 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving }) {
             <Btn
               variant="danger"
               className="flex-1 justify-center"
-              disabled={saving || !endDate}
-              onClick={() => onConfirm({ endDate, depositAction })}
+              disabled={saving || !endDate || (scheduleOnly && endDate < today) || (!scheduleOnly && tenant.joinDate && endDate < tenant.joinDate)}
+              onClick={() => onConfirm({ endDate, depositAction: scheduleOnly || endDate > today ? 'later' : depositAction })}
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserMinus className="h-4 w-4" />}
-              {endDate > today ? 'Save Notice' : 'Confirm Vacate'}
+              {scheduleOnly || endDate > today ? 'Save Notice' : 'Confirm Vacate'}
             </Btn>
           </div>
         </div>

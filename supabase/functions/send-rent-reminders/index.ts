@@ -92,6 +92,7 @@ Deno.serve(async (req: Request) => {
       id, amount, due_day, payment_link,
       tenant:tenants(name, phone),
       occupancy:occupancies(
+        status, notice_end_date, start_date, end_date,
         property:properties(name, organization_id),
         room:rooms(room_number),
         bed:beds(bed_number)
@@ -105,7 +106,14 @@ Deno.serve(async (req: Request) => {
   }
 
   // Only remind tenants whose due day has passed (overdue) or is today
-  const dueToday = (records ?? []).filter(r => today.getDate() >= (r.due_day ?? 1));
+  const dueToday = (records ?? []).filter(r => {
+    if (today.getDate() < (r.due_day ?? 1)) return false;
+    const occupancy = r.occupancy as any;
+    const dueDate = `${ym}-${String(r.due_day ?? 1).padStart(2, '0')}`;
+    const moveInMonth = String(occupancy?.start_date ?? '').slice(0, 7) === ym;
+    const moveOut = occupancy?.notice_end_date ?? occupancy?.end_date;
+    return moveInMonth || !moveOut || moveOut > dueDate;
+  });
 
   const results: string[] = [];
 
