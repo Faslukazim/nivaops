@@ -1428,13 +1428,15 @@ function MovedOutThisMonth({ tenants }) {
   );
 }
 
-function HomeScope({ properties, selectedPropertyId, active, roomsVersion, onRooms, children }) {
+function HomeScope({ properties, tenants, selectedPropertyId, active, roomsVersion, onRooms, children }) {
   const [result, setResult] = useState(null);
   const [retry, setRetry] = useState(0);
   const selected = properties.find(property => property.id === selectedPropertyId);
   const buildings = properties.filter(property => !property.is_demo && property.organization_id === selected?.organization_id);
   const ids = buildings.map(property => property.id).join(',');
   const showCombined = buildings.length > 1 && !selected?.is_demo;
+  const buildingIds = new Set(buildings.map(property => property.id));
+  const vacateNoticeCount = (tenants ?? []).filter(tenant => buildingIds.has(tenant.propertyId) && tenant.noticeEndDate).length;
 
   useEffect(() => {
     if (!active || !showCombined) return;
@@ -1469,7 +1471,7 @@ function HomeScope({ properties, selectedPropertyId, active, roomsVersion, onRoo
           { label: 'Rooms', value: totals.rooms },
           { label: 'Occupancy', color: 'text-leaf', value: totals.beds ? `${Math.round(totals.occupied / totals.beds * 100)}%` : '—', sub: `${totals.occupied} of ${totals.beds} beds` },
           { label: 'Vacant beds', value: totals.vacant, color: totals.vacant ? 'text-amber' : 'text-slate2' },
-          { label: 'Reserved beds', value: totals.reserved, color: totals.reserved ? 'text-amber' : 'text-slate2' },
+          { label: 'Vacate notice', value: vacateNoticeCount, color: vacateNoticeCount ? 'text-amber' : 'text-slate2' },
         ]} /> : snapshot?.error ? <div role="alert" className="mt-3 text-sm text-coral">
           Could not load occupancy. <button type="button" className="underline" onClick={() => setRetry(value => value + 1)}>Retry</button>
         </div> : <p role="status" className="mt-3 text-sm text-slate2">Loading occupancy…</p>}
@@ -3048,7 +3050,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
               <div className={page !== 'dashboard' ? 'hidden' : enteringPage === 'dashboard' ? 'page-enter' : undefined}>
                 {mountedPages.has('dashboard') && <HomeScope
                   roomsVersion={roomsVersion}
-                  properties={properties} selectedPropertyId={selectedPropertyId} active={page === 'dashboard'}
+                  properties={properties} tenants={tenants} selectedPropertyId={selectedPropertyId} active={page === 'dashboard'}
                   onRooms={id => { changeProperty(id); navigateTo('rooms'); }}
                 ><DashboardPage
                   tenants={tenants.filter(tenant => !activePropertyId || tenant.propertyId === activePropertyId)}
