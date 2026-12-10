@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useToast } from './lib/toast.jsx';
-import { ArrowLeft, ArrowRightLeft, BedDouble, Bookmark, Check, ChevronDown, ChevronRight, Loader2, Search, Pencil, Plus, Trash2, UserPlus, X } from 'lucide-react';
+import { ArrowLeft, MoreHorizontal, BedDouble, Bookmark, Check, ChevronDown, ChevronRight, Loader2, Search, Pencil, Plus, Trash2, UserPlus, X } from 'lucide-react';
 import { fetchRoomsWithOccupants, createRoom, deleteRoom, deleteBed, updateRoomNumber } from './services/propertyService';
-import { vacateTenant, giveVacateNotice, moveTenant, updateTenant } from './services/tenantService';
+import { vacateTenant, giveVacateNotice, cancelVacateNotice, moveTenant, updateTenant } from './services/tenantService';
 import { createBooking, cancelBooking, convertBooking } from './services/bookingService';
 import { markTenantRecordPaid } from './services/paymentService';
 import { logActivity } from './services/activityService';
@@ -12,7 +12,7 @@ import { getAvailability } from './utils/availability';
 import { dateInIndia } from './utils/receiptDate';
 import {
   fmt, Label, Card, SectionHeader, Btn, IconBtn,
-  StatusBadge, WhatsAppLink, PaymentLinkBtn,
+  StatusBadge, WhatsAppLink,
   PageLoader, StatStrip, ConfirmInline, EmptyState, CollectModal, VacateModal,
 } from './components/ui';
 
@@ -89,6 +89,7 @@ function RoomCard({ room, isSelected, onClick }) {
   const vacant = room.beds.length - occupied - reserved;
   const unpaid = room.beds.filter(b => b.occupancy?.payment_status === 'Unpaid').length;
   const isEmpty = occupied === 0 && reserved === 0;
+  const notices = room.beds.filter(b => b.tenant && b.occupancy?.notice_end_date).length;
   return (
     <button
       type="button"
@@ -108,10 +109,10 @@ function RoomCard({ room, isSelected, onClick }) {
         </span>
       </div>
       <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-slate2">
-        <span>{occupied} occupied · {vacant} vacant{reserved > 0 ? ` · ${reserved} reserved` : ''}</span>
+        <span>{occupied} occupied · {vacant} vacant{reserved > 0 ? ` · ${reserved} reserved` : ''}{notices > 0 && <span className="font-semibold text-amber"> · {notices} on notice</span>}</span>
         <span className="flex flex-wrap gap-1" aria-hidden="true">
           {room.beds.map(bed => (
-            <span key={bed.id} className={`h-2 w-2 rounded-full ${bed.tenant ? 'bg-green' : bed.booking ? 'bg-amber' : 'bg-border'}`} />
+            <span key={bed.id} className={`h-2 w-2 rounded-full ${bed.occupancy?.notice_end_date ? 'bg-amber' : bed.tenant ? 'bg-green' : bed.booking ? 'bg-slate2' : 'bg-border'}`} />
           ))}
         </span>
       </div>
@@ -242,7 +243,7 @@ function BookBedForm({ bedNumber, onSave, onCancel }) {
 
 // ─── Bed row ──────────────────────────────────────────────────────────────────
 
-function BedRow({ organizationId, bed, roomNumber, roomId, rooms, propertyId, upiId, onMarkPaid, onMarkUnpaid, onVacate, onMove, onViewTenant, onDeleteBed, onBook, onCancelBooking, onConvertBooking, onAssign }) {
+function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkPaid, onMarkUnpaid, onVacate, onCancelNotice, onMove, onViewTenant, onDeleteBed, onBook, onCancelBooking, onConvertBooking, onAssign }) {
   const occ = bed.occupancy;
   const tenant = bed.tenant;
   const booking = bed.booking;
@@ -251,9 +252,22 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, propertyId, up
   const received = rentPayment ? Number(rentPayment.amount_collected ?? rentPayment.amount) : null;
   const paymentDifference = rentPayment ? Number(rentPayment.amount) - received : 0;
   const [vacating, setVacating] = useState(false);
+  const [scheduleOnly, setScheduleOnly] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const actions = useRef(null);
+  const actionTrigger = useRef(null);
+  useEffect(() => {
+    if (!actionsOpen) return;
+    const dialog = actions.current;
+    dialog.showModal();
+    return () => { if (dialog.open) dialog.close(); };
+  }, [actionsOpen]);
+  function closeActions() { actions.current?.close(); setActionsOpen(false); actionTrigger.current?.focus({ preventScroll: true }); }
+  function chooseAction(fn) { closeActions(); fn(); }
   const [vacateSaving, setVacateSaving] = useState(false);
   const [moving, setMoving] = useState(false);
   const [moveSaving, setMoveSaving] = useState(false);
+  const [confirmUndo, setConfirmUndo] = useState(false);
   const [confirmDeleteBed, setConfirmDeleteBed] = useState(false);
   const [booking_, setBooking_] = useState(false);
   const [confirmCancelBooking, setConfirmCancelBooking] = useState(false);
@@ -323,7 +337,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, propertyId, up
       return <BookBedForm bedNumber={bed.bed_number} onSave={onBook} onCancel={() => setBooking_(false)} />;
     }
     return (
-      <div className="flex items-center gap-3 px-4 py-3">
+      <div className="flex flex-wrap items-center gap-2 px-4 py-3">
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-mist text-xs font-semibold tabular-nums text-slate2 shrink-0">
           {bed.bed_number}
         </div>
@@ -332,7 +346,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, propertyId, up
           <button
             type="button"
             onClick={() => onAssign(bed.id)}
-            className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold text-ink hover:bg-mist transition-colors"
+            className="flex min-h-11 items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold text-ink hover:bg-mist transition-colors"
           >
             <UserPlus className="h-3.5 w-3.5" />
             Assign
@@ -341,7 +355,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, propertyId, up
         <button
           type="button"
           onClick={() => setBooking_(true)}
-          className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold text-amber hover:bg-amber/10 transition-colors"
+          className="flex min-h-11 items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold text-amber hover:bg-amber/10 transition-colors"
         >
           <Bookmark className="h-3.5 w-3.5" />
           Book
@@ -390,80 +404,38 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, propertyId, up
             </p>
           )}
           {occ.notice_end_date && (
-            <span className="mt-0.5 inline-block text-[10px] font-semibold text-amber bg-amber/10 rounded px-1.5 py-0.5">Vacating {occ.notice_end_date}</span>
+            <span className="mt-0.5 inline-block text-[10px] font-semibold text-amber bg-amber/10 rounded px-1.5 py-0.5">Vacating {formatJoinDate(occ.notice_end_date)}</span>
           )}
         </div>
 
-        {isPaid ? (
-          <div className="flex shrink-0 flex-col items-end">
-            <span className="text-xs font-semibold text-green-hover">Paid</span>
-            <button type="button" className="min-h-8 text-xs text-slate2 underline"
-              onClick={() => onMarkUnpaid(tenant.id)}>Undo</button>
-          </div>
-        ) : (
-          <Btn variant="primary" size="sm" className="min-h-10 shrink-0 whitespace-nowrap" onClick={() => {
-            const fin = roomRentFinancials(occ, tenant.bookingAdvance);
-            onMarkPaid({
-              tenantId: tenant.id,
-              name: tenant.name,
-              roomNumber,
-              bedNumber: bed.bed_number,
-              monthlyRent: fin.breakdown.rent,
-              bookingAdvance: fin.bookingAdvance,
-              moveInCollection: fin.totalCharges,
-              balance: fin.balance,
-            });
-          }}>Record payment</Btn>
-        )}
+        <span className={`shrink-0 text-xs font-semibold ${isPaid ? 'text-green-hover' : 'text-coral'}`}>{isPaid ? 'Paid' : 'Unpaid'}</span>
       </div>
-
-      {/* Bottom row: secondary actions aligned under name */}
-      <div className="flex flex-wrap items-center gap-1 mt-1.5 pl-11">
-        {(() => {
+      <div className="mt-3 flex items-center gap-2">
+        {!isPaid && tenant.phone && !occ.notice_end_date && <WhatsAppLink organizationId={organizationId} name={tenant.name} phone={tenant.phone} roomNumber={roomNumber} bedNumber={bed.bed_number}
+          rent={roomRentFinancials(occ, tenant.bookingAdvance).balance || occ.monthly_rent} label="WhatsApp" upiId={upiId} advance={tenant.bookingAdvance} className="min-h-11 min-w-0 flex-1 !px-2" />}
+        {!isPaid ? <Btn variant="primary" size="sm" className="min-h-11 min-w-0 flex-1 text-center leading-tight !px-2" onClick={() => {
           const fin = roomRentFinancials(occ, tenant.bookingAdvance);
-          const rentDue = fin.balance > 0 ? fin.balance : fin.breakdown.rent;
-          return (
-            <>
-              <WhatsAppLink
-                organizationId={organizationId}
-                name={tenant.name}
-                phone={tenant.phone}
-                roomNumber={roomNumber}
-                bedNumber={bed.bed_number}
-                rent={rentDue}
-                label="Remind"
-                upiId={upiId}
-                advance={fin.bookingAdvance}
-              />
-              <PaymentLinkBtn propertyId={propertyId} tenantId={tenant.id} phone={tenant.phone} name={tenant.name} amount={rentDue} label="Pay Link" />
-            </>
-          );
-        })()}
-        <button
-          type="button"
-          title="Move tenant to another bed"
-          onClick={() => setMoving(v => !v)}
-          className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-            moving ? 'bg-ink text-white' : 'text-slate2 hover:text-ink hover:bg-mist'
-          }`}
-        >
-          <ArrowRightLeft className="h-3.5 w-3.5" />
-          <span>Move</span>
-        </button>
-        <button
-          type="button"
-          title="Vacate tenant"
-          onClick={() => setVacating(true)}
-          className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold text-coral hover:bg-coral/10 transition-colors"
-        >
-          <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-            <polyline points="16 17 21 12 16 7" />
-            <line x1="21" y1="12" x2="9" y2="12" />
-          </svg>
-          <span>Vacate</span>
-        </button>
+          onMarkPaid({ tenantId: tenant.id, name: tenant.name, roomNumber, bedNumber: bed.bed_number, monthlyRent: fin.breakdown.rent, bookingAdvance: fin.bookingAdvance, moveInCollection: fin.totalCharges, balance: fin.balance });
+        }}>Record payment</Btn> : <div className="flex-1 text-xs text-slate2">Payment recorded</div>}
+        <button ref={actionTrigger} type="button" aria-label={`More actions for ${tenant.name}`} aria-haspopup="dialog" aria-expanded={actionsOpen} onClick={() => setActionsOpen(true)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border text-slate2 hover:bg-mist"><MoreHorizontal className="h-5 w-5" /></button>
       </div>
+      {actionsOpen && createPortal(<dialog ref={actions} aria-label={`Actions for ${tenant.name}`} onCancel={e => { e.preventDefault(); closeActions(); }} onClick={e => { if (e.target === e.currentTarget) closeActions(); }} className="action-sheet fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none overflow-y-auto rounded-t-2xl border border-border bg-white p-0 text-ink shadow-lift backdrop:bg-ink/40 sm:inset-0 sm:m-auto sm:w-80 sm:rounded-2xl">
+        <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="px-3 pb-2 pt-1"><p className="text-sm font-semibold">{tenant.name}</p><p className="text-xs text-slate2">Room {roomNumber} · Bed {bed.bed_number}</p></div>
+          <div className="divide-y divide-border">
+            {[
+              [occ.notice_end_date ? 'Edit vacate notice' : 'Schedule vacate', () => { setScheduleOnly(true); setVacating(true); }],
+              ...(occ.notice_end_date ? [['Cancel notice', () => onCancelNotice(tenant.id)]] : []),
+              ['Move to another bed', () => setMoving(true)],
+              ['View tenant', () => onViewTenant?.(tenant.id)],
+              ...(isPaid ? [['Undo payment', () => setConfirmUndo(true)]] : []),
+              ['Confirm move-out', () => { setScheduleOnly(false); setVacating(true); }],
+            ].map(([label, fn]) => <button key={label} type="button" className="block min-h-11 w-full rounded-lg px-3 py-2 text-left text-sm font-medium hover:bg-mist" onClick={() => chooseAction(fn)}>{label}</button>)}
+          </div>
+          <button type="button" className="mt-2 min-h-11 w-full rounded-xl bg-mist text-sm font-semibold" onClick={closeActions}>Cancel</button>
+        </div>
+      </dialog>, document.body)}
+      {confirmUndo && <div className="mt-2"><ConfirmInline message="Undo this payment?" confirmLabel="Undo payment" onCancel={() => setConfirmUndo(false)} onConfirm={async () => { await onMarkUnpaid(tenant.id); setConfirmUndo(false); }} /></div>}
 
       {moving && (
         <MoveBedForm
@@ -494,14 +466,18 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, propertyId, up
             bedNumber: bed.bed_number,
             depositAmount: Number(occ.deposit_amount ?? 0),
             depositStatus: occ.deposit_status ?? 'none',
+            noticeEndDate: occ.notice_end_date,
+            joinDate: occ.start_date,
           }}
           saving={vacateSaving}
+          scheduleOnly={scheduleOnly}
+          initialDate={occ.notice_end_date || dateInIndia()}
           onCancel={() => setVacating(false)}
           onConfirm={async opts => {
             setVacateSaving(true);
             try {
-              await onVacate(tenant.id, opts);
-              setVacating(false);
+              const saved = await onVacate(tenant.id, { ...opts, scheduleOnly });
+              if (saved) setVacating(false);
             } finally {
               setVacateSaving(false);
             }
@@ -570,7 +546,7 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
     finally { setSavingRoomNumber(false); }
   }
 
-  const hasAvailable = room.beds.some(b => !b.tenant);
+  const hasAvailable = room.beds.some(b => !b.tenant && !b.booking && b.status === 'available');
 
   function handleMarkPaid(bedInfo) {
     setCollectingBed(bedInfo);
@@ -629,11 +605,11 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
     } catch (e) { toast.error(e.message); }
   }
 
-  async function handleVacate(tenantId, { endDate, depositAction } = {}) {
+  async function handleVacate(tenantId, { endDate, depositAction, scheduleOnly = false } = {}) {
     const bed = room.beds.find(b => b.tenant?.id === tenantId);
     const name = bed?.tenant?.name ?? 'Tenant';
-    const today = new Date().toISOString().slice(0, 10);
-    const isAdvanceNotice = endDate > today;
+    const today = dateInIndia();
+    const isAdvanceNotice = scheduleOnly || endDate > today;
     try {
       if (isAdvanceNotice) {
         await giveVacateNotice(tenantId, { endDate, depositAction });
@@ -644,8 +620,13 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
         logActivity(selectedPropertyId, organizationId, 'tenant_vacated', `${name} vacated Room ${room.room_number} Bed ${bed?.bed_number ?? ''}`);
         toast.success(`${name} vacated`);
       }
-      onRoomUpdate();
-    } catch (e) { toast.error(e.message); }
+      await onRoomUpdate();
+      return true;
+    } catch (e) { toast.error(e.message); return false; }
+  }
+
+  async function handleCancelNotice(tenantId) {
+    try { await cancelVacateNotice(tenantId); await onRoomUpdate(); toast.success('Vacate notice cancelled'); } catch (e) { toast.error(e.message); }
   }
 
   async function handleMove(tenantId, destRoomId, destBedId, destRoomNumber, fromBedNumber) {
@@ -755,11 +736,11 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
             roomNumber={room.room_number}
             roomId={room.id}
             rooms={rooms}
-            propertyId={selectedPropertyId}
             upiId={upiId}
             onMarkPaid={handleMarkPaid}
             onMarkUnpaid={handleMarkUnpaid}
             onVacate={handleVacate}
+            onCancelNotice={handleCancelNotice}
             onMove={handleMove}
             onViewTenant={onViewTenant}
             onDeleteBed={handleDeleteBed}
@@ -866,6 +847,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   const [error, setError] = useState('');
   const [addingRoom, setAddingRoom] = useState(false);
   const [roomQuery, setRoomQuery] = useState('');
+  const [roomFilter, setRoomFilter] = useState('all');
   const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 639px)').matches);
   useEffect(() => {
     const media = window.matchMedia('(max-width: 639px)');
@@ -875,8 +857,8 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   }, []);
   const search = roomQuery.trim().toLowerCase();
   const visibleRooms = rooms.filter(room =>
-    `room ${room.room_number}`.toLowerCase().includes(search)
-    || room.beds.some(bed => bed.tenant?.name?.toLowerCase().includes(search))
+    (`${room.property.name} room ${room.room_number}`.toLowerCase().includes(search) || room.beds.some(bed => bed.tenant?.name?.toLowerCase().includes(search))) &&
+    (roomFilter === 'all' || (roomFilter === 'vacant' && room.beds.some(b => !b.tenant && !b.booking && b.status === 'available')) || (roomFilter === 'notice' && room.beds.some(b => b.tenant && b.occupancy?.notice_end_date)))
   );
 
   const roomSections = properties.map(property => {
@@ -939,8 +921,9 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
     }, 0);
     const occupied = rooms.reduce((s, r) => s + r.beds.filter(b => b.tenant).length, 0);
     const reserved = rooms.reduce((s, r) => s + r.beds.filter(b => !b.tenant && b.booking).length, 0);
+    const notices = rooms.reduce((sum, room) => sum + room.beds.filter(b => b.tenant && b.occupancy?.notice_end_date).length, 0);
     const unpaidRooms = rooms.filter(r => r.beds.some(b => b.occupancy?.payment_status === 'Unpaid')).length;
-    return { totalBeds, occupied, reserved, unpaidRooms, vacant: Math.max(0, totalBeds - occupied - reserved) };
+    return { totalBeds, occupied, reserved, notices, unpaidRooms, vacant: Math.max(0, totalBeds - occupied - reserved) };
   }, [rooms, properties]);
 
   const allBookedBeds = useMemo(() => {
@@ -956,7 +939,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   }, [rooms]);
 
   function handleAssign(room) {
-    const availableBed = room.beds.find(b => !b.tenant && !b.booking);
+    const availableBed = room.beds.find(b => !b.tenant && !b.booking && b.status === 'available');
     onAssignBed({ propertyId: room.property.id, roomId: room.id, bedId: availableBed?.id ?? '' });
   }
 
@@ -1007,7 +990,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
         { label: 'Total rooms',     value: rooms.length,                          color: 'text-ink' },
         { label: 'Occupancy',       value: `${Math.round((stats.occupied / (stats.totalBeds || 1)) * 100)}%` },
         { label: 'Vacant beds',     value: stats.vacant,      color: (stats.vacant) > 0 ? 'text-amber' : 'text-success' },
-        { label: 'Reserved / Booked', value: stats.reserved,                     color: stats.reserved > 0 ? 'text-amber' : 'text-slate2' },
+        { label: 'Vacate notice', value: stats.notices, color: stats.notices ? 'text-amber' : 'text-slate2' },
       ]} />
 
     </div>
@@ -1121,6 +1104,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
       {summaryStrip}
       {!error && <AvailabilityPanel rooms={rooms} onOpenRoom={setSelectedRoom} />}
       {bookedBedsSection}
+      <div className="mb-3 flex flex-wrap gap-2">{[['all','All rooms'],['vacant','Vacant'],['notice','On notice']].map(([id,label]) => <Btn key={id} size="sm" variant={roomFilter === id ? 'primary' : 'secondary'} aria-pressed={roomFilter === id} className="min-h-11" onClick={() => setRoomFilter(id)}>{label}</Btn>)}</div>
 
       {rooms.length > 0 && (
         <label className="mb-3 flex max-w-sm items-center gap-2 rounded-xl border border-border bg-white px-3 focus-within:border-green">
