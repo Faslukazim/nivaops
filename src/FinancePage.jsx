@@ -11,7 +11,7 @@ import { useToast } from './lib/toast.jsx';
 import { supabase } from './lib/supabase';
 import {
   ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, Plus, Trash2,
-  Loader2, CreditCard, TrendingUp, TrendingDown, Camera,
+  Loader2, CreditCard, TrendingUp, TrendingDown, Camera, Pencil,
 } from 'lucide-react';
 import {
   fmt, Label, Card, SectionHeader, Btn, IconBtn,
@@ -26,7 +26,7 @@ import {
 } from './utils/paymentStatus';
 import {
   EXPENSE_CATEGORIES,
-  fetchExpenses, addExpense, deleteExpense,
+  fetchExpenses, fetchCommonExpenses, addExpense, updateExpense, deleteExpense,
 } from './services/financeService';
 import {
   INCOME_CATEGORIES, fetchIncomeRecords, addIncomeRecord, deleteIncomeRecord, uploadIdPhoto,
@@ -423,13 +423,17 @@ function saveBudgets(propertyId, budgets) {
   localStorage.setItem(budgetKey(propertyId), JSON.stringify(budgets));
 }
 
-function ExpensesTab({ financeIds, properties, selectedPropertyId, propertyName, addRequest, canDelete = true, includeShared = true }) {
+function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyId, propertyName, addRequest, canDelete = true, includeShared = true }) {
   const toast = useToast();
   const [ym, setYm] = useState(ymNow);
   const [expenses, setExpenses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState(newExpense);
+  const [form, setForm] = useState(() => ({ ...newExpense(), allocation: selectedPropertyId }));
+  const [editingExpense, setEditingExpense] = useState(null);
+  const [reload, setReload] = useState(0);
+  const allocationProperties = properties.filter(p => p.organization_id === organizationId && !p.is_demo);
+  const eligibleProperties = allocationProperties.length ? allocationProperties : properties.filter(p => financeIds.includes(p.id));
   const [showForm, setShowForm] = useState(Boolean(addRequest));
   const postingExpense = useRef(false);
   const [error, setError] = useState('');
@@ -461,19 +465,29 @@ function ExpensesTab({ financeIds, properties, selectedPropertyId, propertyName,
     setLoading(true);
     setError('');
     setExpenses([]);
-    Promise.all(financeIds.map(id => fetchExpenses(id, ym))).then(results => results.flat())
+    Promise.all([...financeIds.map(id => fetchExpenses(id, ym)), ...(includeShared ? [fetchCommonExpenses(organizationId, ym)] : [])]).then(results => results.flat())
       .then(data => { if (current) setExpenses(data.filter(e => includeShared || !e.shared)); })
       .catch(err => { if (current) setError(err.message || 'Could not load expenses.'); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [financeIds, ym, includeShared]);
+  }, [financeIds, ym, includeShared, organizationId, reload]);
 
   const set = (key, value) => setForm(draft => ({ ...draft, [key]: value }));
 
   function openForm() {
-    setForm(newExpense());
+    setEditingExpense(null);
+    setForm({ ...newExpense(), allocation: selectedPropertyId });
     setShowForm(true);
   }
+
+  function openEdit(expense) {
+    setEditingExpense(expense);
+    setForm({ amount: String(expense.amount), category: expense.category, description: expense.description || '', expenseDate: expense.expenseDate, allocation: expense.shared ? 'common' : expense.propertyId });
+    setShowForm(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function closeForm() { setEditingExpense(null); setShowForm(false); }
 
   async function handleAdd(event) {
     event.preventDefault();
@@ -483,16 +497,17 @@ function ExpensesTab({ financeIds, properties, selectedPropertyId, propertyName,
     postingExpense.current = true;
     setSaving(true);
     try {
-      const item = await addExpense(selectedPropertyId, { ...form, amount });
+      const shared = form.allocation === 'common';
+      const propertyId = shared ? (editingExpense?.propertyId && eligibleProperties.some(p => p.id === editingExpense.propertyId) ? editingExpense.propertyId : eligibleProperties[0]?.id || selectedPropertyId) : form.allocation;
+      if (!eligibleProperties.some(p => p.id === propertyId)) throw new Error('Choose a valid property.');
+      const payload = { ...form, amount, shared };
+      const item = editingExpense ? await updateExpense(editingExpense.id, propertyId, payload) : await addExpense(propertyId, payload);
       const expenseMonth = item.expenseDate.slice(0, 7);
-      if (expenseMonth === ym) {
-        setExpenses(rows => [item, ...rows].sort((a, b) => b.expenseDate.localeCompare(a.expenseDate)));
-      } else {
-        setYm(expenseMonth);
-      }
-      setForm(newExpense());
-      setShowForm(false);
-      toast.success('Expense saved');
+      if (expenseMonth !== ym) setYm(expenseMonth);
+      setReload(n => n + 1);
+      setForm({ ...newExpense(), allocation: selectedPropertyId });
+      closeForm();
+      toast.success(editingExpense ? 'Expense updated' : 'Expense saved');
     } catch (err) {
       toast.error(err.message || 'Could not save expense.');
     } finally {
@@ -526,10 +541,10 @@ function ExpensesTab({ financeIds, properties, selectedPropertyId, propertyName,
     <div className="flex flex-col gap-3">
       {showForm ? (
         <Card className="p-4">
-          <h2 className="text-base font-semibold text-ink">Add expense</h2>
-          {propertyName && <p className="mt-0.5 text-sm text-slate2">{propertyName}</p>}
+          <h2 className="text-base font-semibold text-ink">{editingExpense ? 'Edit expense' : 'Add expense'}</h2>
           <form onSubmit={handleAdd} className="mt-4 flex flex-col gap-3">
             <fieldset disabled={saving} className="grid min-w-0 gap-3 sm:grid-cols-2">
+              <label className="block min-w-0 text-sm font-medium text-ink sm:col-span-2">Expense belongs to<select required value={form.allocation || ''} onChange={event => set('allocation', event.target.value)} className={inputCls}><option value="" disabled>Choose property</option>{eligibleProperties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}<option value="common">Common · Both properties</option></select>{form.allocation === 'common' && <p className="mt-1 text-xs font-normal text-slate2">Counted once in combined accounts, excluded from individual property expenses.</p>}</label>
               <label className="block min-w-0 text-sm font-medium text-ink">
                 Amount (₹)
                 <input type="number" min="0.01" step="0.01" inputMode="decimal" value={form.amount}
@@ -556,9 +571,9 @@ function ExpensesTab({ financeIds, properties, selectedPropertyId, propertyName,
               </label>
             </fieldset>
             <div className="flex gap-2">
-              <Btn variant="secondary" disabled={saving} className="min-h-11 flex-1" onClick={() => setShowForm(false)}>Cancel</Btn>
+              <Btn variant="secondary" disabled={saving} className="min-h-11 flex-1" onClick={closeForm}>Cancel</Btn>
               <Btn type="submit" variant="primary" disabled={saving || !form.category || Number(form.amount) <= 0 || !form.expenseDate || (form.category === 'misc' && !form.description.trim())} className="min-h-11 flex-[2] disabled:opacity-50">
-                {saving ? 'Saving…' : 'Save expense'}
+                {saving ? 'Saving…' : editingExpense ? 'Save changes' : 'Save expense'}
               </Btn>
             </div>
           </form>
@@ -578,7 +593,7 @@ function ExpensesTab({ financeIds, properties, selectedPropertyId, propertyName,
             <Label>Total paid expenses</Label>
             <span className="text-xl font-bold tabular-nums text-coral">{fmt(total, 2)}</span>
           </div>
-          <ExpenseBreakdown expenses={expenses} properties={properties} />
+          <ExpenseBreakdown expenses={expenses} properties={properties} onEdit={canDelete ? openEdit : undefined} />
           {byCategory.length > 0 && (
             <details>
               <summary className="cursor-pointer border-t border-border px-4 py-3 text-sm font-medium text-slate2">Category budgets</summary>
@@ -653,9 +668,10 @@ function ExpensesTab({ financeIds, properties, selectedPropertyId, propertyName,
               <div key={exp.id} className="flex items-center gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-ink">{catLabel(exp.category)}</p>
-                  <p className="text-xs text-slate2">{exp.shared ? "Shared · " : ""}{exp.expenseDate}{exp.description ? ` · ${exp.description}` : ''}</p>
+                  <p className="text-xs text-slate2">{exp.shared ? "Common · " : `${properties.find(p => p.id === exp.propertyId)?.name || "Property"} · `}{exp.expenseDate}{exp.description ? ` · ${exp.description}` : ''}</p>
                 </div>
                 <span className="text-sm font-bold tabular-nums text-coral shrink-0">{fmt(exp.amount, 2)}</span>
+                {canDelete && !exp.scheduled && exp.category !== "deposit_refund" && <IconBtn aria-label={`Edit ${catLabel(exp.category)} expense`} onClick={() => openEdit(exp)} disabled={saving}><Pencil className="h-4 w-4" /></IconBtn>}
                 {canDelete && !exp.scheduled && (
                   <IconBtn
                     variant="ghost"
@@ -944,7 +960,7 @@ function IncomeTab({ financeIds, selectedPropertyId, organizationId, tenants }) 
   );
 }
 
-function PLTab({ active, financeIds, includeShared, properties }) {
+function PLTab({ active, financeIds, includeShared, properties, organizationId }) {
   const [ym, setYm] = useState(ymNow);
   const [records, setRecords] = useState([]);
   const [expenses, setExpenses] = useState([]);
@@ -964,7 +980,7 @@ function PLTab({ active, financeIds, includeShared, properties }) {
       id => fetchPaymentRecords(id, ym, { includeFormer: true }),
       id => fetchExpenses(id, ym),
       id => fetchIncomeRecords(id, ym),
-    ].map(read => Promise.all(financeIds.map(read)).then(results => results.flat())))
+    ].map((read, index) => Promise.all([...financeIds.map(read), ...(index === 2 && includeShared ? [fetchCommonExpenses(organizationId, ym)] : [])]).then(results => results.flat())))
       .then(([recs, billed, exps, incs]) => {
         if (!active) return;
         setRecords(recs);
@@ -1142,7 +1158,7 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
             <option value="all">All StayB</option>
             {buildings.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select></label>
-          {scope === 'all' && ['expenses', 'income'].includes(tab) && (
+          {scope === 'all' && tab === 'income' && (
             <label className="flex w-full min-w-0 items-center justify-between gap-3 rounded-xl border border-border bg-white px-3 py-2">
               <span className="min-w-0 text-xs font-medium text-slate2">Record new entries under</span>
               <span className="relative min-w-0 max-w-[55%] shrink-0">
@@ -1156,10 +1172,10 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
         </div>
       )}
       {tab === 'rent' && <RentTab organizationId={organizationId} rentProperties={rentProperties} tenants={tenants} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} onScheduleVacate={onScheduleVacate} onConfirmVacate={onConfirmVacate} onCancelVacateNotice={onCancelVacateNotice} checkRequest={openTabRequest?.action === 'check' ? openTabRequest : null} />}
-      {tab === 'expenses'  && <ExpensesTab key={entryId} properties={properties} financeIds={financeIds} selectedPropertyId={entryId} propertyName={scope === "all" && buildings.length > 1 ? "All StayB" : buildings.find(p => p.id === entryId)?.name ?? propertyName} addRequest={addRequest} canDelete={canDelete} includeShared={scope === 'all'} />}
+      {tab === 'expenses'  && <ExpensesTab key={entryId} organizationId={organizationId} properties={properties} financeIds={financeIds} selectedPropertyId={entryId} propertyName={scope === "all" && buildings.length > 1 ? "All StayB" : buildings.find(p => p.id === entryId)?.name ?? propertyName} addRequest={addRequest} canDelete={canDelete} includeShared={scope === 'all'} />}
       {tab === 'income' && <IncomeTab key={entryId} financeIds={financeIds} selectedPropertyId={entryId} organizationId={organizationId} tenants={tenants} />}
       {tab === 'upcoming' && <UpcomingPayments key={organizationId} organizationId={organizationId} buildings={buildings} propertyFilter={scope === 'all' ? null : entryId} canManage={canManageBills} />}
-      {tab === 'pl' && <PLTab properties={properties} active={active} key={financeIds.join(",")} financeIds={financeIds} includeShared={scope === 'all'} />}
+      {tab === 'pl' && <PLTab organizationId={organizationId} properties={properties} active={active} key={financeIds.join(",")} financeIds={financeIds} includeShared={scope === 'all'} />}
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { EXPENSE_CATEGORIES } from '../services/financeService';
 import { fmt } from './ui';
 
-export default function ExpenseBreakdown({ expenses, properties = [] }) {
+export default function ExpenseBreakdown({ expenses, properties = [], onEdit }) {
   const labels = new Map(EXPENSE_CATEGORIES.map(c => [c.id, c.label]));
   const names = new Map(properties.map(p => [p.id, p.name]));
   const groups = new Map();
@@ -28,9 +28,9 @@ export default function ExpenseBreakdown({ expenses, properties = [] }) {
           <div key={exp.id} className="flex items-start justify-between gap-3 px-4 py-3">
             <div className="min-w-0 flex-1">
               <p className="break-words text-sm font-medium text-ink">{exp.description?.trim() || 'No description recorded'}</p>
-              <p className="mt-0.5 text-xs text-slate2">{[exp.expenseDate, exp.shared ? 'Shared' : names.get(exp.propertyId)].filter(Boolean).join(' · ')}</p>
+              <p className="mt-0.5 text-xs text-slate2">{[exp.expenseDate, exp.shared ? 'Common' : names.get(exp.propertyId)].filter(Boolean).join(' · ')}</p>
             </div>
-            <span className="shrink-0 text-sm font-semibold tabular-nums text-ink">{fmt(exp.amount, 2)}</span>
+            <div className="shrink-0 text-right"><span className="text-sm font-semibold tabular-nums text-ink">{fmt(exp.amount, 2)}</span>{onEdit && !exp.scheduled && exp.category !== 'deposit_refund' && <button type="button" className="block min-h-11 w-full text-xs font-semibold text-green-hover" onClick={() => onEdit(exp)}>Edit</button>}</div>
           </div>
         ))}
       </div>

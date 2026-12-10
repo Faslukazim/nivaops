@@ -61,9 +61,21 @@ function toUiExpense(r) {
   };
 }
 
+export async function fetchCommonExpenses(organizationId, yearMonth) {
+  if (!organizationId || !hasSupabaseConfig) return [];
+  const q = supabase.from('expenses').select('*').eq('organization_id', organizationId).eq('is_shared', true).is('property_id', null);
+  if (yearMonth) {
+    const [y, m] = yearMonth.split('-').map(Number);
+    q.gte('expense_date', yearMonth + '-01').lt('expense_date', new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10));
+  }
+  const { data, error } = await q;
+  if (error) throw error;
+  return data.map(toUiExpense);
+}
+
 export async function addExpense(propertyId, expense) {
   if (!hasSupabaseConfig) {
-    const item = { ...expense, id: crypto.randomUUID(), propertyId };
+    const item = { ...expense, id: crypto.randomUUID(), propertyId, shared: Boolean(expense.shared) };
     writeLocal(EXP_KEY, [item, ...readLocal(EXP_KEY)]);
     return item;
   }
@@ -75,9 +87,28 @@ export async function addExpense(propertyId, expense) {
       amount: expense.amount,
       description: expense.description || null,
       expense_date: expense.expenseDate,
+      is_shared: Boolean(expense.shared),
     })
     .select()
     .single();
+  if (error) throw error;
+  return toUiExpense(data);
+}
+
+export async function updateExpense(id, propertyId, expense) {
+  const patch = { propertyId, category: expense.category, amount: expense.amount, description: expense.description, expenseDate: expense.expenseDate, shared: Boolean(expense.shared) };
+  if (!hasSupabaseConfig) {
+    const rows = readLocal(EXP_KEY);
+    const existing = rows.find(e => e.id === id);
+    if (!existing || existing.scheduled || existing.category === 'deposit_refund') throw new Error('This expense cannot be edited here.');
+    const item = { ...existing, ...patch };
+    writeLocal(EXP_KEY, rows.map(e => e.id === id ? item : e));
+    return item;
+  }
+  const { data, error } = await supabase.from('expenses').update({
+    property_id: propertyId, category: patch.category, amount: patch.amount,
+    description: patch.description || null, expense_date: patch.expenseDate, is_shared: patch.shared,
+  }).eq('id', id).eq('is_scheduled_payment', false).neq('category', 'deposit_refund').select().single();
   if (error) throw error;
   return toUiExpense(data);
 }

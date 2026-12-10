@@ -11,7 +11,7 @@ import { addIncomeRecord, uploadIdPhoto, saveTenantIdPhoto, fetchIncomeRecords }
 import { ensurePaymentRecords, fetchPaymentRecords } from './services/paymentService';
 import { logActivity, fetchRecentActivity } from './services/activityService';
 import { fetchProperties, fetchRoomsWithBeds, updatePropertyUpiId, updatePropertyName, createProperty, deleteProperty } from './services/propertyService';
-import { fetchExpenses } from './services/financeService';
+import { fetchExpenses, fetchCommonExpenses } from './services/financeService';
 import { seedSampleWorkspace, clearSampleWorkspace } from './services/seedService';
 import { fetchBookings, convertBooking } from './services/bookingService';
 import { hasSupabaseConfig } from './lib/supabase';
@@ -1499,7 +1499,7 @@ function DashboardExpenses({ properties, active, onOpenExpenses }) {
     if (!active || !ids) return;
     let current = true;
     setSnapshot(null);
-    Promise.all(ids.split(',').map(id => fetchExpenses(id, ym))).then(groups => {
+    Promise.all([...ids.split(',').map(id => fetchExpenses(id, ym)), fetchCommonExpenses(properties[0]?.organization_id, ym)]).then(groups => {
       if (current) setSnapshot({ ids, ym, expenses: groups.flat() });
     }).catch(() => { if (current) setSnapshot({ ids, ym, error: true }); });
     return () => { current = false; };
