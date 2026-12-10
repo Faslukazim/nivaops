@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { useToast } from './lib/toast.jsx';
 import {
   BarChart2, BedDouble, Camera, CheckCircle2, ChevronDown, ChevronRight,
-  Home, Loader2, Menu, MoreVertical, Pencil, Plus, ReceiptText, RotateCcw, Save, Search, ShieldCheck, Sparkles, Trash2, UserPlus, Users, X,
+  Home, Loader2, LogOut, MoreHorizontal, MoreVertical, Pencil, Plus, ReceiptText, RotateCcw, Save, Search, ShieldCheck, Sparkles, Trash2, UserPlus, Users, X,
 } from 'lucide-react';
 import { createTenant, deleteTenant, vacateTenant, giveVacateNotice, cancelVacateNotice, undoVacate, fetchTenants, fetchVacatedTenants, fetchMovedOutThisMonth, forfeitDeposit, returnDeposit, updateTenant, fetchDepositSettlementsForMonth } from './services/tenantService';
 import { addIncomeRecord, uploadIdPhoto, saveTenantIdPhoto, fetchIncomeRecords } from './services/incomeService';
@@ -265,7 +265,7 @@ function AppLogo({ onClick, compact = false }) {
   );
 }
 
-function UpdateAppButton() {
+function UpdateAppButton({ className = '' } = {}) {
   const toast = useToast();
   const [updating, setUpdating] = useState(false);
 
@@ -331,15 +331,30 @@ function UpdateAppButton() {
   }
 
   return (
-    <Btn variant="secondary" size="sm" className="min-h-10 shrink-0" disabled={updating} onClick={updateApp}>
+    <Btn variant="secondary" size="sm" className={`min-h-11 shrink-0 ${className}`} disabled={updating} onClick={updateApp}>
       {updating ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
       {updating ? 'Updating…' : updatePending ? 'Update pending' : 'Update app'}
     </Btn>
   );
 }
 
-function Header({ properties, selectedPropertyId, onPropertyChange, loadingProperties, onSignOut, isAdmin, onOpenAdmin, canAddProperty, onAddProperty, onDeleteProperty, onRenameProperty, onGoHome, showProperty = true, isOwner = true }) {
+function Header({ organizationName, properties, selectedPropertyId, onPropertyChange, loadingProperties, onSignOut, isAdmin, onOpenAdmin, canAddProperty, onAddProperty, onDeleteProperty, onRenameProperty, onGoHome, showProperty = true, isOwner = true }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [signOutOpen, setSignOutOpen] = useState(false);
+  const menuDialog = useRef(null);
+  const menuTrigger = useRef(null);
+  const selected = properties.find(p => p.id === selectedPropertyId);
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const dialog = menuDialog.current;
+    dialog.showModal();
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { if (dialog.open) dialog.close(); document.body.style.overflow = previous; };
+  }, [mobileMenuOpen]);
+  function closeMenu() { setMobileMenuOpen(false); }
+  function runMenuAction(action) { closeMenu(); action?.(); }
   const handleLogoClick = onGoHome;
 
   const actions = (
@@ -389,69 +404,53 @@ function Header({ properties, selectedPropertyId, onPropertyChange, loadingPrope
           </div>
           <button
             type="button"
+            ref={menuTrigger}
             onClick={() => setMobileMenuOpen(true)}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate2 hover:bg-mist sm:hidden"
-            aria-label="Menu"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-white text-slate2 hover:bg-mist sm:hidden"
+            aria-label="Workspace menu"
+            aria-haspopup="dialog"
             aria-expanded={mobileMenuOpen}
           >
-            <Menu className="h-5 w-5" />
+            <MoreHorizontal className="h-5 w-5" />
           </button>
         </div>
       </div>
 
       {mobileMenuOpen && createPortal(
-        <>
-          <div
-            className="fixed inset-0 z-[90] bg-black/30 backdrop-blur-md sm:hidden"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <div
-            className="fixed left-0 right-0 z-[95] max-h-[100dvh] overflow-y-auto bg-white/95 backdrop-blur-xl rounded-b-[28px] border-b border-black/[0.06] shadow-2xl sm:hidden"
-            style={{ top: 0, paddingTop: 'env(safe-area-inset-top, 0px)' }}
-          >
-            <div className="flex items-center justify-between px-5 py-4 border-b border-black/[0.06]">
-              <AppLogo onClick={() => { setMobileMenuOpen(false); handleLogoClick?.(); }} />
-              <IconBtn variant="ghost" aria-label="Close menu" onClick={() => setMobileMenuOpen(false)}>
-                <X className="h-5 w-5" />
-              </IconBtn>
+        <dialog ref={menuDialog} aria-label="Workspace menu" onCancel={e => { e.preventDefault(); closeMenu(); }} onClick={e => { if (e.target === e.currentTarget) closeMenu(); }}
+          className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-2xl border border-border bg-white p-0 text-ink shadow-lift backdrop:bg-ink/40">
+          <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-border" aria-hidden="true" />
+            <header className="flex items-center justify-between gap-3 pb-4">
+              <div className="flex min-w-0 items-center gap-3"><div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-mist"><NivaLogo size={22} /></div><div className="min-w-0"><h2 className="break-words text-lg font-semibold">{organizationName || 'Workspace'}</h2><p className="text-xs text-slate2">{isOwner ? 'Owner' : 'Workspace member'}</p></div></div>
+              <IconBtn aria-label="Close menu" onClick={closeMenu}><X className="h-5 w-5" /></IconBtn>
+            </header>
+            <p className="mb-2 text-xs font-semibold text-slate2">Properties</p>
+            <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+              {loadingProperties ? <p className="p-3 text-sm text-slate2">Loading properties…</p> : properties.map(p => <button key={p.id} type="button" aria-pressed={p.id === selectedPropertyId} onClick={() => runMenuAction(() => onPropertyChange(p.id))} className="flex min-h-12 w-full items-center gap-3 px-3 py-3 text-left hover:bg-mist">
+                <BedDouble className="h-5 w-5 shrink-0 text-slate2" /><span className="min-w-0 flex-1 break-words text-sm font-medium">{p.name}</span>{p.id === selectedPropertyId && <CheckCircle2 className="h-5 w-5 shrink-0 text-green" aria-label="Selected" />}
+              </button>)}
+              {isOwner && canAddProperty && <button type="button" onClick={() => runMenuAction(onAddProperty)} className="flex min-h-12 w-full items-center gap-3 px-3 text-sm font-medium text-green-hover hover:bg-mist"><Plus className="h-5 w-5"/> Add property</button>}
             </div>
-            <div className="p-5 flex flex-col gap-3.5">
-              <UpdateAppButton />
-              <div className="rounded-2xl bg-[#F5F5F7] border border-black/[0.04] p-3.5">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate2 mb-2">Property</p>
-                <PropertyPill
-                  properties={properties}
-                  selectedId={selectedPropertyId}
-                  onChange={id => { onPropertyChange(id); setMobileMenuOpen(false); }}
-                  loading={loadingProperties}
-                  canAddProperty={canAddProperty}
-                  onAddProperty={onAddProperty}
-                  onDeleteProperty={onDeleteProperty}
-                  onRenameProperty={onRenameProperty}
-                  isOwner={isOwner}
-                  fullWidth
-                />
-              </div>
-              {isAdmin && (
-                <button
-                  type="button"
-                  onClick={() => { setMobileMenuOpen(false); onOpenAdmin(); }}
-                  className="flex items-center gap-2.5 rounded-xl border border-black/[0.06] px-4 py-3 text-sm font-semibold text-ink hover:bg-[#F5F5F7] transition-colors"
-                >
-                  <ShieldCheck className="h-4 w-4 text-slate2" />
-                  Admin panel
-                </button>
-              )}
-              {onSignOut && (
-                <div className="pt-2 border-t border-black/[0.06]">
-                  <SignOutBtn onSignOut={onSignOut} className="pt-2" />
-                </div>
-              )}
+            {isOwner && selected && <><p className="mb-2 mt-4 text-xs font-semibold text-slate2">Manage {selected.name}</p><div className="divide-y divide-border rounded-xl border border-border">
+              <button type="button" onClick={() => runMenuAction(() => setRenameOpen(true))} className="flex min-h-12 w-full items-center gap-3 px-3 text-sm font-medium hover:bg-mist"><Pencil className="h-4 w-4 text-slate2"/> Rename property</button>
+              <button type="button" onClick={() => runMenuAction(onDeleteProperty)} className="flex min-h-12 w-full items-center gap-3 px-3 text-sm font-medium text-coral hover:bg-coral/5"><Trash2 className="h-4 w-4"/> Delete property</button>
+            </div></>}
+            <p className="mb-2 mt-4 text-xs font-semibold text-slate2">App & account</p>
+            <div className="flex flex-col gap-2">
+              <UpdateAppButton className="w-full !justify-start !bg-white !px-3 !text-sm" />
+              {isAdmin && <button type="button" onClick={() => runMenuAction(onOpenAdmin)} className="flex min-h-12 items-center gap-3 rounded-xl border border-border px-3 text-sm font-medium"><ShieldCheck className="h-5 w-5 text-slate2"/> Admin panel</button>}
+              {onSignOut && <button type="button" onClick={() => runMenuAction(() => setSignOutOpen(true))} className="flex min-h-12 items-center gap-3 rounded-xl border border-border px-3 text-sm font-medium text-coral"><LogOut className="h-5 w-5"/> Sign out</button>}
             </div>
           </div>
-        </>,
-        document.body
+        </dialog>, document.body
       )}
+      {renameOpen && selected && <RenamePropertyModal currentName={selected.name} onSave={onRenameProperty} onClose={() => setRenameOpen(false)} />}
+      {signOutOpen && createPortal(<div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/30 p-4" onClick={() => setSignOutOpen(false)}>
+        <div role="dialog" aria-modal="true" aria-label="Confirm sign out" className="w-full max-w-xs rounded-2xl bg-white p-5 shadow-lift" onClick={e => e.stopPropagation()}>
+          <h2 className="font-semibold">Sign out?</h2><p className="mt-2 text-sm text-slate2">You'll need to sign in again to access your workspace.</p><div className="mt-4 flex gap-2"><Btn variant="secondary" className="min-h-11 flex-1" onClick={() => setSignOutOpen(false)}>Cancel</Btn><Btn variant="destructive" className="min-h-11 flex-1" onClick={() => { setSignOutOpen(false); onSignOut(); }}>Sign out</Btn></div>
+        </div></div>, document.body)}
+
     </header>
   );
 }
@@ -2967,6 +2966,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         />
       )}
       <Header
+        organizationName={organizationName}
         showProperty={page === "rooms" || businessProperties.length <= 1}
         properties={properties}
         selectedPropertyId={selectedPropertyId}
