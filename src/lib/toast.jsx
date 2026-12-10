@@ -1,11 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useReducer, useRef } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 
 const ToastContext = createContext(null);
 let _nextId = 0;
 
 function reducer(state, action) {
-  if (action.type === 'add')    return [...state, action.toast];
+  if (action.type === 'add') return [...state.filter(t => t.type !== action.toast.type || t.message !== action.toast.message), action.toast].slice(-3);
   if (action.type === 'remove') return state.filter(t => t.id !== action.id);
   return state;
 }
@@ -18,12 +18,12 @@ export function ToastProvider({ children }) {
     dispatch({ type: 'add', toast: { id, message, type } });
   }, []);
 
-  const toast = {
+  const toast = useMemo(() => ({
     success: msg => add(msg, 'success'),
-    error:   msg => add(msg, 'error'),
+    error: msg => add(msg, 'error'),
     warning: msg => add(msg, 'warning'),
-    info:    msg => add(msg, 'info'),
-  };
+    info: msg => add(msg, 'info'),
+  }), [add]);
 
   return (
     <ToastContext.Provider value={toast}>
@@ -39,7 +39,7 @@ export function useToast() {
   return ctx;
 }
 
-const DURATION = 3500;
+const DURATION = 5000;
 
 const META = {
   success: { Icon: CheckCircle2, cls: 'text-leaf border-leaf/20 bg-white',  bar: 'bg-leaf'  },
@@ -53,13 +53,14 @@ function ToastItem({ toast: t, onRemove }) {
   const timerRef = useRef(null);
 
   useEffect(() => {
-    timerRef.current = setTimeout(() => onRemove(t.id), DURATION);
+    if (t.type === 'error') return;
+    timerRef.current = setTimeout(() => onRemove(t.id), t.type === 'warning' ? 8000 : DURATION);
     return () => clearTimeout(timerRef.current);
-  }, [t.id, onRemove]);
+  }, [t.id, t.type, onRemove]);
 
   return (
     <div
-      role="alert"
+      role={t.type === "error" ? "alert" : "status"}
       className={`toast-item relative flex items-start gap-2.5 rounded-xl border shadow-lift px-3.5 py-3 pr-9 overflow-hidden cursor-pointer select-none ${cls}`}
       onClick={() => onRemove(t.id)}
     >
@@ -68,12 +69,12 @@ function ToastItem({ toast: t, onRemove }) {
       <button
         type="button"
         aria-label="Dismiss"
-        className="absolute right-2 top-2 p-1 rounded opacity-40 hover:opacity-80 transition-opacity"
+        className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-lg text-slate2 hover:bg-mist"
         onClick={e => { e.stopPropagation(); onRemove(t.id); }}
       >
         <X className="h-3 w-3" />
       </button>
-      <div className={`absolute bottom-0 left-0 h-0.5 ${bar} toast-bar`} />
+
     </div>
   );
 }

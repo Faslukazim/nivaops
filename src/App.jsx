@@ -33,7 +33,7 @@ import {
 function DeletePropertyModal({ propertyName, tenantCount, roomCount, onConfirm, onClose, busy }) {
   const hasContent = tenantCount > 0 || roomCount > 0;
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/30 backdrop-blur-md"
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/30 "
       onClick={onClose}>
       <div className="w-full max-w-xs rounded-2xl bg-white border border-black/[0.08] shadow-2xl p-6"
         onClick={e => e.stopPropagation()}>
@@ -79,7 +79,7 @@ function RenamePropertyModal({ currentName, onSave, onClose }) {
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/30 backdrop-blur-md"
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/30 "
       onClick={onClose}>
       <div className="w-full max-w-xs rounded-2xl bg-white border border-black/[0.08] shadow-2xl p-6"
         onClick={e => e.stopPropagation()}>
@@ -218,7 +218,7 @@ function AddPropertyModal({ organizationId, onCreated, onClose }) {
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/30 backdrop-blur-md"
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/30 "
       onClick={onClose}>
       <div className="w-full max-w-xs rounded-2xl bg-white border border-black/[0.08] shadow-2xl p-6"
         onClick={e => e.stopPropagation()}>
@@ -386,7 +386,7 @@ function Header({ organizationName, properties, selectedPropertyId, onPropertyCh
   );
 
   return (
-    <header className="sticky top-0 z-40 bg-white/80 backdrop-blur-xl border-b border-black/[0.06] px-4 py-3 sm:px-6" style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}>
+    <header className="sticky top-0 z-40 bg-white border-b border-black/[0.06] px-4 py-3 sm:px-6" style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}>
       <div className="mx-auto max-w-5xl">
         <div className="flex items-center justify-between gap-2 sm:gap-4">
           <div className="lg:hidden"><AppLogo onClick={handleLogoClick} compact={properties.length > 0} /></div>
@@ -468,7 +468,7 @@ function BottomNav({ active, onChange }) {
   return (
     <nav
       aria-label="Main navigation"
-      className="fixed bottom-0 left-0 right-0 z-50 bg-white/85 backdrop-blur-xl border-t border-black/[0.08] sm:hidden shadow-[0_-4px_24px_rgba(0,0,0,0.03)]"
+      className="fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-black/[0.08] sm:hidden shadow-[0_-4px_24px_rgba(0,0,0,0.03)]"
       style={{ paddingBottom: 'calc(max(env(safe-area-inset-bottom, 0px), 8px) + 0.35rem)' }}
     >
       <div className="grid grid-cols-4">
@@ -483,7 +483,7 @@ function BottomNav({ active, onChange }) {
               aria-current={isActive ? 'page' : undefined}
               className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 py-2 text-xs transition-colors ${isActive ? 'font-semibold text-green-hover' : 'font-medium text-slate2 hover:text-ink'}`}
             >
-              <Icon className="h-5 w-5" aria-hidden="true" />
+              <span className={`flex h-8 w-14 items-center justify-center rounded-xl ${isActive ? "bg-green/10" : ""}`}><Icon className="h-5 w-5" aria-hidden="true" /></span>
               {p.label}
             </button>
           );
@@ -508,10 +508,6 @@ function Sidebar({ active, onChange, bookingCount = 0, overdueCount = 0 }) {
         {PAGES.map(p => {
           const Icon = p.icon;
           const isActive = active === p.id;
-          const badge = (p.id === 'rooms' && bookingCount > 0) ? bookingCount
-            : (p.id === 'finance' && overdueCount > 0) ? overdueCount
-            : 0;
-          const badgeColor = p.id === 'finance' ? 'bg-coral' : 'bg-amber';
           return (
             <button
               key={p.id}
@@ -519,13 +515,12 @@ function Sidebar({ active, onChange, bookingCount = 0, overdueCount = 0 }) {
               onClick={() => onChange(p.id)}
               className={`relative flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
                 isActive
-                  ? 'bg-black/[0.06] text-ink font-semibold'
+                  ? 'bg-green/10 text-green-hover font-semibold'
                   : 'text-slate2 hover:text-ink hover:bg-black/[0.03]'
               }`}
             >
               <Icon className={`h-4 w-4 ${isActive ? 'text-ink stroke-[2.2]' : 'text-slate2'}`} />
               {p.label}
-              {badge > 0 && <span className={`ml-auto h-4 w-4 rounded-full ${badgeColor} text-white text-[9px] font-bold flex items-center justify-center`}>{badge > 9 ? '9+' : badge}</span>}
             </button>
           );
         })}
@@ -541,10 +536,6 @@ function TopNav({ active, onChange, bookingCount = 0, overdueCount = 0 }) {
         {PAGES.map(p => {
           const Icon = p.icon;
           const isActive = active === p.id;
-          const badge = (p.id === 'rooms' && bookingCount > 0) ? bookingCount
-            : (p.id === 'finance' && overdueCount > 0) ? overdueCount
-            : 0;
-          const badgeColor = p.id === 'finance' ? 'bg-coral' : 'bg-amber';
           return (
             <button
               key={p.id}
@@ -552,13 +543,12 @@ function TopNav({ active, onChange, bookingCount = 0, overdueCount = 0 }) {
               onClick={() => onChange(p.id)}
               className={`relative inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
                 isActive
-                  ? 'border-ink text-ink'
+                  ? 'border-green-hover text-green-hover'
                   : 'border-transparent text-slate2 hover:text-ink'
               }`}
             >
               <Icon className="h-4 w-4" />
               {p.label}
-              {badge > 0 && <span className={`ml-0.5 h-4 w-4 rounded-full ${badgeColor} text-white text-[9px] font-bold flex items-center justify-center`}>{badge > 9 ? '9+' : badge}</span>}
             </button>
           );
         })}
@@ -1244,11 +1234,11 @@ function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
       { label:'Rent received', value:fmt(collected), sub:'By receipt date', color:'text-leaf' },
       { label:'Other income', value:fmt(sum(data.income,'amount')) },
       { label:'Total Income', value:fmt(income), color:'text-leaf' },
-      { label:'Total Cash Outflow', value:fmt(paidExpenses), color:'text-coral' },
-      { label:'Operating Expenses', value:fmt(operating), color:'text-coral' },
+      { label:'Total Cash Outflow', value:fmt(paidExpenses), color:'text-ink' },
+      { label:'Operating Expenses', value:fmt(operating), color:'text-ink' },
       { label:'Business Profit', value:fmt(result), sub:'Income minus business expenses, including EMI', color:result>=0?'text-leaf':'text-coral' },
       { label:'Cash Remaining', value:fmt(cashResult), sub:'Recorded income minus all payments · not bank balance', color:cashResult>=0?'text-leaf':'text-coral' },
-      { label:'Rent deductions', value:fmt(deductions), sub:showDeductions?'Hide details':'View details & history', color:'text-coral', onClick:()=>setShowDeductions(v=>!v) },
+      { label:'Rent deductions', value:fmt(deductions), sub:showDeductions?'Hide details':'View details & history', color:'text-ink', onClick:()=>setShowDeductions(v=>!v) },
     ]} />
     {showDeductions && <DeductionReport properties={properties} currentMonth={ym} currentReceipts={data.receipts} onClose={()=>setShowDeductions(false)} />}
     <div className="p-3"><Btn className="w-full" onClick={()=>onOpenFinanceTab('pl')}>View P&L</Btn></div>
@@ -1464,8 +1454,8 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, tota
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 md:grid-cols-2">
         <Card className="p-4 sm:p-5">
-          <h1 className="text-xl font-semibold tracking-tight text-ink">Rent collection</h1>
-          <p className="mt-1 text-sm text-slate2">Send reminders and record payments.</p>
+          <h1 className="text-lg font-semibold tracking-tight text-ink">Rent collection</h1>
+          <p className="mt-1 text-sm text-slate2">Review rent due, send reminders or record a payment.</p>
           <Btn variant="primary" className="mt-4 min-h-11 w-full justify-between"
             onClick={() => onOpenFinanceTab('rent', 'check')}>
             Check rent
@@ -2924,32 +2914,15 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         </div>
       )}
 
-      <main className="mx-auto w-full min-w-0 max-w-5xl px-3 py-3 sm:px-6 sm:py-5">
-        {(role === 'owner' || role === 'manager') && !activeProperty?.is_demo
+      <main className="niva-workspace mx-auto w-full min-w-0 max-w-5xl px-3 py-4 sm:px-6 sm:py-6">
+        {page === 'dashboard' && (role === 'owner' || role === 'manager') && !activeProperty?.is_demo
           && openingRentAlert?.scope === JSON.stringify([session?.user?.id, businessProperties.map(p => p.id).sort()])
           && (openingRentAlert.overdue > 0 || openingRentAlert.dueToday > 0) && (
-          <dialog ref={rentAlertDialog} aria-labelledby="rent-alert-title"
-            onCancel={() => setOpeningRentAlert(null)}
-            className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-border bg-white p-5 text-ink shadow-lift backdrop:bg-ink/50">
-            <h2 id="rent-alert-title" className="text-lg font-semibold">Rent needs attention</h2>
-            <p className="mt-1 text-sm text-slate2">This month’s rent</p>
-            <div className="my-4 grid grid-cols-2 gap-3">
-              <div className="rounded-xl bg-coral/10 p-3 text-coral">
-                <strong className="block text-2xl">{openingRentAlert.overdue}</strong>Overdue
-              </div>
-              <div className="rounded-xl bg-amber/10 p-3 text-ink">
-                <strong className="block text-2xl">{openingRentAlert.dueToday}</strong>Due today
-              </div>
-            </div>
-            <div className="flex justify-end gap-2">
-              <Btn type="button" onClick={() => setOpeningRentAlert(null)}>Dismiss</Btn>
-              <Btn type="button" variant="primary" onClick={() => {
-                setOpeningRentAlert(null);
-                setFinanceOpenRequest({ tab: 'rent' });
-                navigateTo('finance');
-              }}>View rent</Btn>
-            </div>
-          </dialog>
+          <section aria-label="Rent follow-up" className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-white px-4 py-3">
+            <div className="flex-1 min-w-[150px]"><p className="text-sm font-semibold text-ink">Rent follow-up</p><p className="mt-1 text-xs text-slate2">{openingRentAlert.overdue} overdue · {openingRentAlert.dueToday} due today</p></div>
+            <Btn variant="secondary" className="min-h-11" onClick={()=>openFinanceTab('rent','check')}>Review rent <ChevronRight className="h-4 w-4"/></Btn>
+            <IconBtn aria-label="Dismiss rent summary" onClick={()=>setOpeningRentAlert(null)}><X className="h-4 w-4"/></IconBtn>
+          </section>
         )}
 
         {error && (

@@ -97,11 +97,11 @@ function RoomCard({ room, isSelected, onClick }) {
       onClick={onClick}
       aria-pressed={isSelected}
       className={`w-full rounded-xl border px-3.5 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green ${
-        isSelected ? 'border-green/40 bg-green/5' : 'border-transparent bg-white hover:border-border hover:bg-mist'
+        isSelected ? 'border-green/40 bg-green/5' : 'border-border bg-white hover:bg-mist'
       }`}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="font-semibold text-ink">Room {room.room_number}</span>
+        <span className="text-sm font-semibold text-ink">Room {room.room_number}</span>
         <span className="flex items-center gap-2">
           {unpaid > 0 ? <StatusBadge status="unpaid" label={`${unpaid} unpaid`} />
             : reserved > 0 ? <StatusBadge status="warning" label={`${reserved} booked`} />

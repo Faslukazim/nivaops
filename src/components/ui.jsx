@@ -28,7 +28,7 @@ export function SignOutBtn({ onSignOut, className = '' }) {
 
       {open && createPortal(
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/30 backdrop-blur-md"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/30 "
           onClick={() => setOpen(false)}
         >
           <div
@@ -61,10 +61,10 @@ export function SignOutBtn({ onSignOut, className = '' }) {
 
 // ─── fmt ─────────────────────────────────────────────────────────────────────
 
+const currencyFormatters = new Map();
 export function fmt(value, maximumFractionDigits = 0) {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits,
-  }).format(Number(value || 0));
+  if (!currencyFormatters.has(maximumFractionDigits)) currencyFormatters.set(maximumFractionDigits, new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits }));
+  return currencyFormatters.get(maximumFractionDigits).format(Number(value || 0));
 }
 
 // ─── Label ───────────────────────────────────────────────────────────────────
@@ -72,7 +72,7 @@ export function fmt(value, maximumFractionDigits = 0) {
 
 export function Label({ children, className = '' }) {
   return (
-    <span className={`text-[11px] font-semibold uppercase tracking-[0.06em] text-slate2 ${className}`}>
+    <span className={`text-xs font-medium leading-snug text-slate2 ${className}`}>
       {children}
     </span>
   );
@@ -83,7 +83,7 @@ export function Label({ children, className = '' }) {
 
 export function Card({ children, className = '' }) {
   return (
-    <div className={`rounded-2xl bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] hover:shadow-[0_4px_16px_rgba(15,23,42,0.06)] transition-all duration-200 border border-black/[0.06] ${className}`}>
+    <div className={`rounded-2xl bg-white shadow-card border border-border ${className}`}>
       {children}
     </div>
   );
@@ -95,7 +95,7 @@ export function Card({ children, className = '' }) {
 export function SectionHeader({ title, action }) {
   return (
     <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-black/[0.06]">
-      <Label>{title}</Label>
+      <h2 className="min-w-0 text-sm font-semibold text-ink">{title}</h2>
       {action}
     </div>
   );
@@ -116,15 +116,15 @@ export function Btn({ children, className = '', variant = 'ghost', size = 'md', 
     'filled-success': 'bg-leaf text-white hover:bg-leaf/90 shadow-sm',
   };
   const sizes = {
-    sm:   'px-3 py-1.5 text-xs rounded-lg',
-    md:   'px-4 py-2 text-sm rounded-xl',
-    lg:   'px-5 py-2.5 text-sm rounded-xl',
+    sm:   'min-h-9 px-3 py-1.5 text-xs rounded-lg',
+    md:   'min-h-11 px-4 py-2 text-sm rounded-xl',
+    lg:   'min-h-12 px-5 py-2.5 text-sm rounded-xl',
     icon: 'p-2.5 rounded-xl',   // 40px effective tap target — minimum for mobile
   };
   return (
     <button
       type="button"
-      className={`inline-flex max-w-full items-center justify-center gap-1.5 font-semibold transition-colors active:scale-95 disabled:opacity-50 ${variants[variant]} ${sizes[size]} ${className}`}
+      className={`inline-flex max-w-full items-center justify-center gap-1.5 font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${variants[variant]} ${sizes[size]} ${className}`}
       {...props}
     >
       {children}
@@ -176,7 +176,7 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly 
   // would render squeezed inside the card instead of full-screen.
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="absolute inset-0 bg-black/30 backdrop-blur-md" onClick={() => { if (!saving) onCancel(); }} />
+      <div className="absolute inset-0 bg-black/30 " onClick={() => { if (!saving) onCancel(); }} />
       <div className="relative w-full sm:max-w-sm bg-white rounded-t-[28px] sm:rounded-[24px] border border-black/[0.06] shadow-2xl max-h-[92dvh] overflow-y-auto pb-[env(safe-area-inset-bottom)]">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-black/[0.06]">
@@ -432,7 +432,7 @@ export function StatCard({ label, value, sub, color = 'text-ink' }) {
   return (
     <Card className="p-4">
       <Label>{label}</Label>
-      <p className={`mt-1.5 break-words text-lg sm:text-xl font-bold tabular-nums tracking-tight ${color}`}>{value}</p>
+      <p className={`mt-1.5 break-words text-lg sm:text-lg sm:text-xl font-semibold tabular-nums tracking-tight break-words ${color}`}>{value}</p>
       {sub && <p className="mt-0.5 text-xs text-slate2">{sub}</p>}
     </Card>
   );
