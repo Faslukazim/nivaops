@@ -7,7 +7,7 @@ import { ArrowLeft, MoreHorizontal, BedDouble, Bookmark, Check, ChevronDown, Che
 import { fetchRoomsWithOccupants, createRoom, deleteRoom, deleteBed, updateRoomNumber } from './services/propertyService';
 import { vacateTenant, giveVacateNotice, cancelVacateNotice, moveTenant, updateTenant } from './services/tenantService';
 import { createBooking, cancelBooking, convertBooking } from './services/bookingService';
-import { fetchCurrentMonthPaymentRecord, markRecordPaid, markRecordUnpaid, syncOccupancyPaymentStatus } from './services/paymentService';
+import { fetchCurrentMonthPaymentRecord, markRecordPaid, markRecordUnpaid, syncOccupancyPaymentStatus, correctUnpaidRecordDue } from './services/paymentService';
 import { logActivity } from './services/activityService';
 import { calculateMoveInFinancials } from './utils/financialEngine';
 import { getAvailability } from './utils/availability';
@@ -726,10 +726,7 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
               totalCharges: collectingBed.moveInCollection,
             }}
             onCorrectDue={async value => {
-              const amount = Math.round(value * 100) / 100;
-              if (!Number.isFinite(amount) || amount <= 0) throw new Error('Invalid rent charge');
-              const { data, error } = await supabase.from('payment_records').update({ amount }).eq('id', collectingBed.id).eq('status', collectingBed.status).neq('status', 'paid').eq('amount', collectingBed.amount).select('id').single();
-              if (error || !data) throw error || new Error('Rent charge changed');
+              const amount = await correctUnpaidRecordDue(collectingBed, value);
               setCollectingBed(current => ({ ...current, amount }));
               return amount;
             }}

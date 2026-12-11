@@ -19,6 +19,7 @@ import { STATUS, computeRecordStatus, computeTenantStatus } from './utils/paymen
 import { isAcRoom, AC_MONTHLY_RENT } from './utils/roomPricing';
 import { calculateMoveInFinancials, isBusinessExpense } from './utils/financialEngine';
 import RoomsPage from './RoomsPage';
+import { WorkspaceSearch, DailyAttention } from './components/DailyWorkspace';
 import FinancePage from './FinancePage';
 import ExpenseBreakdown from './components/ExpenseBreakdown';
 import TenantProfile, { TenantRentStatus } from './TenantProfile';
@@ -1473,6 +1474,7 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, tota
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-2"><div><h1 className="text-xl font-semibold tracking-tight text-ink">Daily workspace</h1><p className="mt-1 text-sm text-slate2">Rent, admissions and bed availability.</p></div><span className="text-xs font-medium text-slate2">{new Date().toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"long",timeZone:"Asia/Kolkata"})}</span></div>
+      <DailyAttention properties={properties} tenants={tenants} active={active} revision={revision} onFinance={onOpenFinanceTab} onRooms={onGoToRooms}/>
       <div className="grid gap-3 md:grid-cols-2">
         <Card className="p-4 sm:p-5">
           <h2 className="text-lg font-semibold tracking-tight text-ink">Rent collection</h2>
@@ -2408,39 +2410,6 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     property.organization_id === activeProperty?.organization_id
     && Boolean(property.is_demo) === Boolean(activeProperty?.is_demo)
   ), [properties, activeProperty?.organization_id, activeProperty?.is_demo]);
-  const [openingRentAlert, setOpeningRentAlert] = useState(null);
-  const rentAlertDialog = useCallback(dialog => {
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
-  const checkedRentScope = useRef(null);
-
-  useEffect(() => {
-    if (!session?.user?.id || !hasSupabaseConfig || (role !== 'owner' && role !== 'manager')
-      || !businessProperties.length || activeProperty?.is_demo) return;
-
-    const scope = JSON.stringify([session.user.id, businessProperties.map(p => p.id).sort()]);
-    if (checkedRentScope.current === scope) return;
-    let cancelled = false;
-    const now = new Date();
-    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-
-    Promise.all(businessProperties.map(async property => {
-      await ensurePaymentRecords(property.id, month);
-      return fetchPaymentRecords(property.id, month);
-    })).then(groups => {
-      if (cancelled) return;
-      checkedRentScope.current = scope;
-      const statuses = groups.flat().map(record => computeRecordStatus(record, month));
-      setOpeningRentAlert({
-        scope,
-        overdue: statuses.filter(status => status === STATUS.OVERDUE).length,
-        dueToday: statuses.filter(status => status === STATUS.DUE_TODAY).length,
-      });
-    }).catch(() => {});
-
-    return () => { cancelled = true; };
-  }, [session?.user?.id, role, businessProperties, activeProperty?.is_demo]);
-
   const loadBusinessTenants = useCallback(async () => (
     await Promise.all((businessProperties.length ? businessProperties : [{ id: null }])
       .map(property => fetchTenants(property.id)))
@@ -2940,15 +2909,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       )}
 
       <main className="niva-workspace mx-auto w-full min-w-0 max-w-5xl px-3 py-4 sm:px-6 sm:py-6">
-        {page === 'dashboard' && (role === 'owner' || role === 'manager') && !activeProperty?.is_demo
-          && openingRentAlert?.scope === JSON.stringify([session?.user?.id, businessProperties.map(p => p.id).sort()])
-          && (openingRentAlert.overdue > 0 || openingRentAlert.dueToday > 0) && (
-          <section aria-label="Rent follow-up" className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-white px-4 py-3">
-            <div className="flex-1 min-w-[150px]"><p className="text-sm font-semibold text-ink">Rent follow-up</p><p className="mt-1 text-xs text-slate2">{openingRentAlert.overdue} overdue · {openingRentAlert.dueToday} due today</p></div>
-            <Btn variant="secondary" className="min-h-11" onClick={()=>openFinanceTab('rent','check')}>Review rent <ChevronRight className="h-4 w-4"/></Btn>
-            <IconBtn aria-label="Dismiss rent summary" onClick={()=>setOpeningRentAlert(null)}><X className="h-4 w-4"/></IconBtn>
-          </section>
-        )}
+        {!loading&&!loadingProperties&&businessProperties.length>0&&<WorkspaceSearch tenants={tenants} properties={businessProperties} onTenant={setViewingTenantId} onNavigate={navigateTo} onFinance={openFinanceTab} onAddTenant={()=>{setEditingTenant(null);setRoomPrefill({propertyId:selectedPropertyId});navigateTo('tenants');}}/>}
 
         {error && (
           <div className="mb-4 rounded-lg border border-coral/30 bg-coral/5 px-4 py-3 text-sm text-coral flex items-start justify-between gap-3">

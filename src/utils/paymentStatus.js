@@ -28,8 +28,8 @@ function ymStr(d) {
 }
 
 function todayLocal() {
-  const n = new Date();
-  return { year: n.getFullYear(), month: n.getMonth() + 1, day: n.getDate() };
+  const [year,month,day] = new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Kolkata'}).split('-').map(Number);
+  return {year,month,day};
 }
 
 /**

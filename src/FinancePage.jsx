@@ -6,6 +6,7 @@ import { dateInIndia } from './utils/receiptDate';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import ActionSheet from './components/ActionSheet';
 import UpcomingPayments from './UpcomingPayments';
+import MonthlyReview from './components/MonthlyReview';
 import ExpenseBreakdown from './components/ExpenseBreakdown';
 import { useToast } from './lib/toast.jsx';
 import { supabase } from './lib/supabase';
@@ -19,7 +20,7 @@ import {
 } from './components/ui';
 import {
   ensurePaymentRecords, fetchPaymentRecords, fetchRentReceipts,
-  markRecordPaid, markRecordUnpaid, syncOccupancyPaymentStatus,
+  markRecordPaid, markRecordUnpaid, syncOccupancyPaymentStatus, correctUnpaidRecordDue,
 } from './services/paymentService';
 import {
   STATUS, computeRecordStatus, computeTenantStatus, recordDaysOverdue, recordDaysUntilDue,
@@ -380,12 +381,7 @@ function RentTab({ organizationId, rentProperties, tenants, onViewTenant, onPaym
           record={{ ...collecting, bookingAdvance: collecting.isMoveInMonth ? collecting.bookingAdvance : 0 }}
           context={[collecting.propertyName, ymLabel(ym)].filter(Boolean).join(' · ')}
           onCorrectDue={async value => {
-            const amount = Math.round(value * 100) / 100;
-            if (!Number.isFinite(amount) || amount <= 0) throw new Error('Invalid rent charge');
-            const { data, error } = await supabase.from('payment_records')
-              .update({ amount }).eq('id', collecting.id).eq('status', collecting.status)
-              .neq('status', 'paid').eq('amount', collecting.amount).select('id').single();
-            if (error || !data) throw error || new Error('Rent charge changed');
+            const amount = await correctUnpaidRecordDue(collecting, value);
             setRecords(rows => rows.map(row => row.id === collecting.id ? { ...row, amount } : row));
             setCollecting({ ...collecting, amount });
             return amount;
@@ -984,7 +980,7 @@ function PLTab({ active, financeIds, includeShared, properties, organizationId }
         if (!active) return;
         setRecords(recs);
         setRentBilled(billed.reduce((sum, record) => sum + record.amount, 0));
-        setExpenses(exps.filter(e => includeShared || !e.shared));
+        setExpenses([...new Map(exps.filter(e => includeShared || !e.shared).map(e=>[e.id,e])).values()]);
         setIncomeRecs(incs);
       })
       .catch(() => { if (active) setError('Could not load the figures for this month and scope.'); })
@@ -1098,6 +1094,7 @@ function PLTab({ active, financeIds, includeShared, properties, organizationId }
             </div>
           </Card>
 
+          <MonthlyReview ym={ym} records={records} expenses={expenses} incomeRecs={incomeRecs} financeIds={financeIds} organizationId={organizationId} includeShared={includeShared}/>
           {/* Expenses section */}
           <Card className="overflow-hidden">
             <div className="px-4 py-2.5 border-b border-border flex items-center justify-between">

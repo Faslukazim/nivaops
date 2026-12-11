@@ -280,3 +280,11 @@ export async function syncOccupancyPaymentStatus(tenantId, status) {
   if (error) throw error;
   return { paymentStatus: status, paymentDate: patch.payment_date ?? '' };
 }
+
+export async function correctUnpaidRecordDue(record, value) {
+  const amount=Math.round(Number(value)*100)/100;
+  if(!Number.isFinite(amount)||amount<=0)throw new Error('Invalid rent charge');
+  const {data,error}=await supabase.from('payment_records').update({amount}).eq('id',record.id).eq('status',record.status).neq('status','paid').eq('amount',record.amount).select('id').single();
+  if(error||!data)throw error||new Error('Rent charge changed');
+  return amount;
+}
