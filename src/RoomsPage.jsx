@@ -409,7 +409,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
       </div>
       <div className="mt-3 flex items-center gap-2">
         {!isPaid && tenant.phone && !occ.notice_end_date && <WhatsAppLink organizationId={organizationId} name={tenant.name} phone={tenant.phone} roomNumber={roomNumber} bedNumber={bed.bed_number}
-          rent={roomRentFinancials(occ, tenant.bookingAdvance).balance || occ.monthly_rent} label="WhatsApp" upiId={upiId} advance={tenant.bookingAdvance} className="min-h-11 min-w-0 flex-1 !px-2" />}
+          rent={rentPayment?.amount ?? (roomRentFinancials(occ, tenant.bookingAdvance).balance || occ.monthly_rent)} label="WhatsApp" upiId={upiId} advance={occ.start_date?.startsWith(dateInIndia().slice(0, 7)) ? tenant.bookingAdvance : 0} className="min-h-11 min-w-0 flex-1 !px-2" />}
         {!isPaid ? <Btn variant="primary" size="sm" className="min-h-11 min-w-0 flex-1 text-center leading-tight !px-2" onClick={() => {
           const fin = roomRentFinancials(occ, tenant.bookingAdvance);
           onMarkPaid({ tenantId: tenant.id, name: tenant.name, roomNumber, bedNumber: bed.bed_number, monthlyRent: fin.breakdown.rent, bookingAdvance: fin.bookingAdvance, moveInCollection: fin.totalCharges, balance: fin.balance });
