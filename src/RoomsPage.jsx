@@ -7,10 +7,11 @@ import { ArrowLeft, MoreHorizontal, BedDouble, Bookmark, Check, ChevronDown, Che
 import { fetchRoomsWithOccupants, createRoom, deleteRoom, deleteBed, updateRoomNumber } from './services/propertyService';
 import { vacateTenant, giveVacateNotice, cancelVacateNotice, moveTenant, updateTenant } from './services/tenantService';
 import { createBooking, cancelBooking, convertBooking } from './services/bookingService';
-import { markTenantRecordPaid } from './services/paymentService';
+import { markTenantRecordPaid, fetchCurrentMonthPaymentRecord, markRecordPaid, syncOccupancyPaymentStatus } from './services/paymentService';
 import { logActivity } from './services/activityService';
 import { calculateMoveInFinancials } from './utils/financialEngine';
 import { getAvailability } from './utils/availability';
+import { supabase } from './lib/supabase';
 import { dateInIndia } from './utils/receiptDate';
 import {
   fmt, Label, Card, SectionHeader, Btn, IconBtn,
@@ -537,21 +538,24 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
 
   const hasAvailable = room.beds.some(b => !b.tenant && !b.booking && b.status === 'available');
 
-  function handleMarkPaid(bedInfo) {
-    setCollectingBed(bedInfo);
+  async function handleMarkPaid(bedInfo) {
+    try {
+      const record = await fetchCurrentMonthPaymentRecord(selectedPropertyId, bedInfo.tenantId);
+      if (!record || record.status === 'paid') throw new Error('Rent record unavailable or already paid. Refresh rooms.');
+      setCollectingBed({ ...bedInfo, id: record.id, status: record.status, amount: Number(record.amount) });
+    } catch (e) { toast.error(e.message); }
   }
 
-  async function handleConfirmPaid(amountCollected, deductionReason) {
-    const { tenantId, name } = collectingBed;
-    setCollectingBed(null);
+  async function handleConfirmPaid(amountCollected, deductionReason, receiptDate) {
+    const { tenantId, name, id } = collectingBed;
+    await markRecordPaid(id, amountCollected, deductionReason, receiptDate);
     try {
-      const currentYM = new Date().toISOString().slice(0, 7);
-      await updateTenant(tenantId, { paymentStatus: 'Paid', paymentDate: new Date().toISOString().slice(0, 10) });
-      await markTenantRecordPaid(tenantId, currentYM, amountCollected, deductionReason).catch(console.error);
-      logActivity(selectedPropertyId, organizationId, 'payment_paid', `${name} marked paid — Room ${room.room_number}`);
-      toast.success(`${name} marked paid`);
-      onRoomUpdate();
-    } catch (e) { toast.error(e.message); }
+      await syncOccupancyPaymentStatus(tenantId, 'Paid');
+    } catch (e) { toast.warning('Payment recorded, but room status could not sync. Refresh rooms.'); }
+    logActivity(selectedPropertyId, organizationId, 'payment_paid', `${name} marked paid — Room ${room.room_number}`);
+    setCollectingBed(null);
+    toast.success(`${name} marked paid`);
+    onRoomUpdate();
   }
 
   async function handleMarkUnpaid(tenantId) {
@@ -750,9 +754,18 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
           <CollectModal
             record={{
               ...collectingBed,
-              amount: collectingBed.balance > 0 ? collectingBed.balance : collectingBed.monthlyRent,
+              amount: collectingBed.amount,
               totalCharges: collectingBed.moveInCollection,
             }}
+            onCorrectDue={async value => {
+              const amount = Math.round(value * 100) / 100;
+              if (!Number.isFinite(amount) || amount <= 0) throw new Error('Invalid rent charge');
+              const { data, error } = await supabase.from('payment_records').update({ amount }).eq('id', collectingBed.id).eq('status', collectingBed.status).neq('status', 'paid').eq('amount', collectingBed.amount).select('id').single();
+              if (error || !data) throw error || new Error('Rent charge changed');
+              setCollectingBed(current => ({ ...current, amount }));
+              return amount;
+            }}
+            chooseReceiptDate
             onConfirm={handleConfirmPaid}
             onCancel={() => setCollectingBed(null)}
           />
