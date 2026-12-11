@@ -24,7 +24,7 @@ function formatMonth(month) {
   return new Date(`${month}-02`).toLocaleString('en-IN', { month: 'short', year: 'numeric' });
 }
 
-export default function TenantProfile({ tenant, properties, onClose, onOpenRent, onEdit, onVacate, onCancelNotice }) {
+export default function TenantProfile({ tenant, properties, onClose, onOpenRent, onEdit, onVacate, onCancelNotice, onScheduleVacate }) {
   const dialog = useRef(null);
   const titleId = useId();
   const [history, setHistory] = useState(null);
@@ -168,6 +168,7 @@ export default function TenantProfile({ tenant, properties, onClose, onOpenRent,
               )}
             </dl>
           </details>
+          <Btn variant="secondary" className="min-h-11 w-full" onClick={() => onScheduleVacate(tenant)}>{tenant.noticeEndDate ? "Edit vacate notice" : "Schedule vacate"}</Btn>
           <div className="grid grid-cols-2 gap-2">
             <Btn variant="secondary" className="min-h-11" onClick={() => onEdit(tenant)}>Edit tenant</Btn>
             <Btn variant="danger" className="min-h-11 border border-border" onClick={() => onVacate(tenant)}>Vacate</Btn>

@@ -1449,7 +1449,7 @@ function DashboardExpenses({ properties, active, onOpenExpenses }) {
   </Card>;
 }
 
-function DashboardPage({ tenants, allTenants, properties, active, revision, totalBeds, hasRooms, selectedPropertyId, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onOpenFinanceTab, onAddTenant, onConvertBooking }) {
+function DashboardPage({ tenants, allTenants, properties, active, revision, totalBeds, hasRooms, selectedPropertyId, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onOpenFinanceTab, onAddTenant, onConvertBooking, onEditNotice }) {
   const [showDetails, setShowDetails] = useState(false);
   const notices = (allTenants ?? tenants).filter(t => t.noticeEndDate).sort((a, b) => a.noticeEndDate.localeCompare(b.noticeEndDate));
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
@@ -1499,7 +1499,7 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, tota
       </div>
       <Card className="overflow-hidden">
         <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3"><div><h2 className="font-semibold text-ink">Upcoming vacancies</h2><p className="text-xs text-slate2">Both properties · Expected, not confirmed</p></div><span className="text-xl font-semibold tabular-nums text-amber">{notices.length}</span></div>
-        {shownNotices.length ? <div className="divide-y divide-border">{shownNotices.map(t => <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"><div className="min-w-0 flex-1"><p className="text-sm font-semibold text-ink">{properties.find(p => p.id === t.propertyId)?.name ?? t.propertyName ?? 'Property'} · Room {t.roomNumber} · Bed {t.bedNumber}</p><p className="text-xs text-slate2">Checkout {noticeDateLabel(t.noticeEndDate)} · {t.name}</p></div><div className="text-right"><p className="text-xs font-semibold text-amber">{t.noticeEndDate <= today ? 'Checkout pending' : `Expected ${noticeDateLabel(nextDay(t.noticeEndDate))}`}</p></div></div>)}</div> : <p className="p-4 text-sm text-slate2">No scheduled move-outs.</p>}
+        {shownNotices.length ? <div className="divide-y divide-border">{shownNotices.map(t => <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"><div className="min-w-0 flex-1"><p className="text-sm font-semibold text-ink">{properties.find(p => p.id === t.propertyId)?.name ?? t.propertyName ?? 'Property'} · Room {t.roomNumber} · Bed {t.bedNumber}</p><p className="text-xs text-slate2">Checkout {noticeDateLabel(t.noticeEndDate)} · {t.name}</p></div><div className="text-right"><p className="text-xs font-semibold text-amber">{t.noticeEndDate <= today ? 'Checkout pending' : `Expected ${noticeDateLabel(nextDay(t.noticeEndDate))}`}</p><button type="button" className="min-h-9 text-xs font-semibold text-green-hover" onClick={()=>onEditNotice(t)}>Edit notice</button></div></div>)}</div> : <p className="p-4 text-sm text-slate2">No scheduled move-outs.</p>}
         <div className="flex flex-wrap gap-2 border-t border-border p-3">{notices.length > 5 && <Btn variant="ghost" onClick={() => setShowAllNotices(v => !v)}>{showAllNotices ? 'Show less' : `Show all ${notices.length}`}</Btn>}<Btn variant="secondary" className="flex-1 min-h-11 justify-center" onClick={onGoToRooms}>Check bed availability</Btn></div>
       </Card>
       <BusinessHealth properties={properties} active={active} revision={revision} onOpenFinanceTab={onOpenFinanceTab} />
@@ -2985,6 +2985,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   pendingBookings={effectivePendingBookings}
                   onGoToRooms={() => navigateTo('rooms')}
                   onOpenFinanceTab={openFinanceTab}
+                  onEditNotice={tenant => { setVacateShortcut({ dueDate: tenant.noticeEndDate }); setVacatingTenant(tenant); }}
                   onConvertBooking={handleConvertBooking}
                   onAddTenant={() => {
                     setEditingTenant(null);
@@ -3097,6 +3098,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
             navigateTo('tenants');
           }}
           onVacate={tenant => { setViewingTenantId(null); setVacateShortcut(null); setVacatingTenant(tenant); }}
+          onScheduleVacate={tenant => { setViewingTenantId(null); setVacateShortcut({ dueDate: tenant.noticeEndDate }); setVacatingTenant(tenant); }}
           onCancelNotice={handleCancelVacateNotice}
         />
       )}

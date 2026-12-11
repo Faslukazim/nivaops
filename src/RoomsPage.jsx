@@ -7,7 +7,7 @@ import { ArrowLeft, MoreHorizontal, BedDouble, Bookmark, Check, ChevronDown, Che
 import { fetchRoomsWithOccupants, createRoom, deleteRoom, deleteBed, updateRoomNumber } from './services/propertyService';
 import { vacateTenant, giveVacateNotice, cancelVacateNotice, moveTenant, updateTenant } from './services/tenantService';
 import { createBooking, cancelBooking, convertBooking } from './services/bookingService';
-import { markTenantRecordPaid, fetchCurrentMonthPaymentRecord, markRecordPaid, syncOccupancyPaymentStatus } from './services/paymentService';
+import { fetchCurrentMonthPaymentRecord, markRecordPaid, markRecordUnpaid, syncOccupancyPaymentStatus } from './services/paymentService';
 import { logActivity } from './services/activityService';
 import { calculateMoveInFinancials } from './utils/financialEngine';
 import { getAvailability } from './utils/availability';
@@ -90,7 +90,7 @@ function RoomCard({ room, isSelected, onClick }) {
   const occupied = room.beds.filter(b => b.tenant).length;
   const reserved = room.beds.filter(b => !b.tenant && b.booking).length;
   const vacant = room.beds.length - occupied - reserved;
-  const unpaid = room.beds.filter(b => b.occupancy?.payment_status === 'Unpaid').length;
+  const unpaid = room.beds.filter(b => b.tenant && (b.rentPayment ? b.rentPayment.status !== 'paid' : b.occupancy?.payment_status === 'Unpaid')).length;
   const isEmpty = occupied === 0 && reserved === 0;
   const notices = room.beds.filter(b => b.tenant && b.occupancy?.notice_end_date).length;
   return (
@@ -250,10 +250,10 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
   const occ = bed.occupancy;
   const tenant = bed.tenant;
   const booking = bed.booking;
-  const isPaid = occ?.payment_status === 'Paid';
   const rentPayment = bed.rentPayment;
-  const received = rentPayment ? Number(rentPayment.amount_collected ?? rentPayment.amount) : null;
-  const paymentDifference = rentPayment ? Number(rentPayment.amount) - received : 0;
+  const isPaid = rentPayment ? rentPayment.status === 'paid' : occ?.payment_status === 'Paid';
+  const received = rentPayment?.status === 'paid' ? Number(rentPayment.amount_collected ?? rentPayment.amount) : null;
+  const paymentDifference = received !== null ? Number(rentPayment.amount) - received : 0;
   const [vacating, setVacating] = useState(false);
   const [scheduleOnly, setScheduleOnly] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -391,6 +391,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
           <p className="text-xs text-slate2 tabular-nums truncate">
             {fmt(occ.monthly_rent)}/mo · since {occ.start_date}
           </p>
+          {!isPaid && rentPayment && <p className="mt-1 text-xs font-medium text-slate2">{fmt(rentPayment.amount)} due this month</p>}
           {received !== null && (
             <p className="mt-1 text-xs tabular-nums text-slate2">
               <span className="font-medium text-green-hover">{fmt(received)} received for {formatRentMonth(rentPayment.month)}</span>
@@ -486,13 +487,13 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
   const reserved = room.beds.filter(b => !b.tenant && b.booking).length;
   const capacity = room.beds.length;
   const vacant = capacity - occupied - reserved;
-  const unpaid = room.beds.filter(b => b.occupancy?.payment_status === 'Unpaid').length;
+  const unpaid = room.beds.filter(b => b.tenant && (b.rentPayment ? b.rentPayment.status !== 'paid' : b.occupancy?.payment_status === 'Unpaid')).length;
   const revenue = room.beds.reduce((s, b) => s + Number(b.occupancy?.monthly_rent || 0), 0);
   const pendingAmt = room.beds
-    .filter(b => b.occupancy?.payment_status === 'Unpaid')
+    .filter(b => b.tenant && (b.rentPayment ? b.rentPayment.status !== 'paid' : b.occupancy?.payment_status === 'Unpaid'))
     .reduce((s, b) => {
       const fin = roomRentFinancials(b.occupancy, b.tenant?.bookingAdvance);
-      return s + (fin.balance > 0 ? fin.balance : fin.breakdown.rent);
+      return s + Number(b.rentPayment?.amount ?? (fin.balance > 0 ? fin.balance : fin.breakdown.rent));
     }, 0);
   const [collectingBed, setCollectingBed] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -504,23 +505,23 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
   const [confirmMarkAll, setConfirmMarkAll] = useState(false);
 
   async function handleMarkAllPaid() {
-    const unpaidBeds = room.beds.filter(b => b.occupancy?.payment_status === 'Unpaid' && b.tenant);
-    if (unpaidBeds.length === 0) return;
+    const unpaidBeds = room.beds.filter(b => b.tenant && (b.rentPayment ? b.rentPayment.status !== 'paid' : b.occupancy?.payment_status === 'Unpaid'));
+    if (!unpaidBeds.length) return;
     setMarkingAllPaid(true);
-    const currentYM = new Date().toISOString().slice(0, 7);
-    const today = new Date().toISOString().slice(0, 10);
     try {
-      await Promise.all(unpaidBeds.map(async bed => {
-        const fin = roomRentFinancials(bed.occupancy, bed.tenant?.bookingAdvance);
-        const amountToCollect = fin.balance > 0 ? fin.balance : fin.breakdown.rent;
-        await updateTenant(bed.tenant.id, { paymentStatus: 'Paid', paymentDate: today });
-        await markTenantRecordPaid(bed.tenant.id, currentYM, amountToCollect, null).catch(() => {});
+      const records = await Promise.all(unpaidBeds.map(async bed => ({ bed, record: await fetchCurrentMonthPaymentRecord(selectedPropertyId, bed.tenant.id) })));
+      if (records.some(({record})=>!record || record.status === 'paid')) throw new Error('Rent records changed. Refresh and review individual payments.');
+      const total = records.reduce((sum,{record})=>sum+Number(record.amount),0);
+      if (Math.round(total*100) !== Math.round(pendingAmt*100)) throw new Error('Amounts changed. Refresh and review before recording.');
+      const results = await Promise.allSettled(records.map(async ({bed,record})=>{
+        await markRecordPaid(record.id, Number(record.amount), null, dateInIndia());
+        await syncOccupancyPaymentStatus(bed.tenant.id, 'Paid');
       }));
-      logActivity(selectedPropertyId, organizationId, 'payment_paid', `All unpaid beds in Room ${room.room_number} marked paid`);
-      toast.success(`${unpaidBeds.length} tenant${unpaidBeds.length > 1 ? 's' : ''} marked paid`);
-      onRoomUpdate();
-    } catch (e) { toast.error(e.message); }
-    finally { setMarkingAllPaid(false); }
+      const succeeded=results.filter(r=>r.status==='fulfilled').length;
+      if(succeeded===records.length) toast.success(`${succeeded} payments recorded`);
+      else toast.warning(`${succeeded} fully synced. Review remaining payments before retrying.`);
+    } catch(e) { toast.error(e.message); }
+    finally { setMarkingAllPaid(false); onRoomUpdate(); }
   }
 
   async function handleSaveRoomNumber() {
@@ -561,7 +562,10 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
   async function handleMarkUnpaid(tenantId) {
     const bed = room.beds.find(b => b.tenant?.id === tenantId);
     try {
-      await updateTenant(tenantId, { paymentStatus: 'Unpaid', paymentDate: '' });
+      const record = await fetchCurrentMonthPaymentRecord(selectedPropertyId, tenantId);
+      if (!record || record.status !== 'paid') throw new Error('Payment record changed. Refresh rooms.');
+      await markRecordUnpaid(record.id);
+      await syncOccupancyPaymentStatus(tenantId, 'Unpaid');
       logActivity(selectedPropertyId, organizationId, 'payment_unpaid', `${bed?.tenant?.name ?? 'Tenant'} marked unpaid — Room ${room.room_number}`);
       toast.info(`${bed?.tenant?.name ?? 'Tenant'} marked unpaid`);
       onRoomUpdate();
@@ -929,7 +933,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
     const occupied = rooms.reduce((s, r) => s + r.beds.filter(b => b.tenant).length, 0);
     const reserved = rooms.reduce((s, r) => s + r.beds.filter(b => !b.tenant && b.booking).length, 0);
     const notices = rooms.reduce((sum, room) => sum + room.beds.filter(b => b.tenant && b.occupancy?.notice_end_date).length, 0);
-    const unpaidRooms = rooms.filter(r => r.beds.some(b => b.occupancy?.payment_status === 'Unpaid')).length;
+    const unpaidRooms = rooms.filter(r => r.beds.some(b => b.tenant && (b.rentPayment ? b.rentPayment.status !== 'paid' : b.occupancy?.payment_status === 'Unpaid'))).length;
     return { totalBeds, occupied, reserved, notices, unpaidRooms, vacant: Math.max(0, totalBeds - occupied - reserved) };
   }, [rooms, properties]);
 

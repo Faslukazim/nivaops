@@ -195,10 +195,9 @@ export async function fetchRoomsWithOccupants(propertyId) {
     .in('status', ['pending', 'converted']);
   const paymentQuery = supabase
     .from('payment_records')
-    .select('occupancy_id, month, amount, amount_collected, deduction_reason')
+    .select('id, occupancy_id, month, status, amount, amount_collected, deduction_reason')
     .eq('property_id', propertyId)
-    .eq('month', month)
-    .eq('status', 'paid');
+    .eq('month', month);
   const [{ data, error }, { data: bookings, error: bookingsError }, { data: payments, error: paymentError }] = await Promise.all([roomQuery, bookingQuery, paymentQuery]);
   if (error) throw error;
 
