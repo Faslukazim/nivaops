@@ -658,8 +658,7 @@ const EMPTY_DAY_GUEST = { name: '', phone: '', daily_rate: '', days: '1', date: 
 function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onSubmit, onCancel, saving, onAddDayGuest }) {
   const admissionRequest = useRef(null);
   const [form, setForm] = useState(emptyForm);
-  const [countryCode, setCountryCode] = useState('+91');
-  const fullPhone = form.phone ? countryCode + form.phone : '';
+  const fullPhone = form.phone;
   const [phoneError, setPhoneError] = useState('');
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(initialTenant?.idPhotoUrl ?? null);
@@ -674,8 +673,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   useEffect(() => {
     const rawPhone = initialTenant?.phone ?? prefill?.prefillPhone ?? '';
     const parsedPhone = parsePhoneNumberFromString(normalizePhone(rawPhone) || rawPhone, 'IN');
-    setCountryCode(parsedPhone ? `+${parsedPhone.countryCallingCode}` : '+91');
-    const localPhone = parsedPhone?.nationalNumber ?? rawPhone;
+    const localPhone = parsedPhone?.number ?? rawPhone;
     if (initialTenant) {
       setPhoneError('');
       setAdvanceAlreadyPaid(0);
@@ -889,23 +887,12 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
           </label>
           <div>
             <Label>Phone</Label>
-            <div className="flex gap-2">
-              <input aria-label="Country code" type="tel" required pattern="[+][1-9][0-9]{0,2}"
-                autoComplete="tel-country-code" value={countryCode} className={`${inputCls} w-20 shrink-0`}
-                onChange={e => { setCountryCode(e.target.value); setPhoneError(''); }} />
-              <input aria-label="Phone number" type="tel" required autoComplete="tel-national"
-                inputMode="numeric" value={form.phone} className={`${inputCls} min-w-0 flex-1`}
-                placeholder={countryCode === '+91' ? '10-digit number' : 'Phone number'}
-                onChange={e => {
-                  const raw = e.target.value;
-                  const parsed = raw.trim().startsWith('+') || /^91\d{10}$/.test(raw)
-                    ? parsePhoneNumberFromString(normalizePhone(raw) || raw)
-                    : null;
-                  if (parsed) setCountryCode(`+${parsed.countryCallingCode}`);
-                  set('phone', parsed?.nationalNumber ?? raw.replace(/\D/g, ''));
-                  setPhoneError('');
-                }} />
-            </div>
+            <input aria-label="Phone number" type="tel" required autoComplete="tel" inputMode="tel"
+              value={form.phone}
+              className={inputCls}
+              placeholder="Mobile number or +91 number"
+              onChange={e => { set('phone', e.target.value); setPhoneError(''); }} />
+            <p className="mt-1 text-xs text-slate2">Indian numbers or international numbers with country code.</p>
             {phoneError && <p className="mt-1 text-xs text-coral">{phoneError}</p>}
           </div>
         </div>
