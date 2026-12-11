@@ -1279,11 +1279,14 @@ const ACTIVITY_DOT = {
   deposit_forfeited:'bg-coral',
 };
 
-function RecentActivity({ propertyId }) {
+function RecentActivity({ properties, revision }) {
   const [events, setEvents] = useState([]);
+  const ids = properties.map(p=>p.id).join(',');
   useEffect(() => {
-    fetchRecentActivity(propertyId).then(setEvents).catch(() => setEvents([]));
-  }, [propertyId]);
+    let current = true;
+    Promise.all(ids.split(',').filter(Boolean).map(id=>fetchRecentActivity(id))).then(groups=>{if(current) setEvents(groups.flat().sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,15));}).catch(()=>{if(current) setEvents([]);});
+    return ()=>{current=false;};
+  }, [ids, revision]);
   if (events.length === 0) return null;
   return (
     <Card className="overflow-hidden">
@@ -1294,7 +1297,7 @@ function RecentActivity({ propertyId }) {
             <span className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${ACTIVITY_DOT[e.type] ?? 'bg-slate2/40'}`} />
             <div className="flex-1 min-w-0">
               <p className="text-sm text-ink">{e.description}</p>
-              <p className="text-[11px] text-slate2 mt-0.5">{relativeTime(e.at)}</p>
+              <p className="text-[11px] text-slate2 mt-0.5">{properties.find(p=>p.id===e.propertyId)?.name} · {relativeTime(e.at)}</p>
             </div>
           </div>
         ))}
@@ -1303,7 +1306,7 @@ function RecentActivity({ propertyId }) {
   );
 }
 
-function PendingBookings({ bookings, onConvertBooking }) {
+function PendingBookings({ bookings, onConvertBooking, properties }) {
   if (bookings.length === 0) return null;
   return (
     <Card className="overflow-hidden">
@@ -1314,7 +1317,7 @@ function PendingBookings({ bookings, onConvertBooking }) {
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-ink truncate">{b.name}</p>
               <p className="text-xs text-slate2">
-                {b.advance_amount > 0 ? `Advance ₹${b.advance_amount}` : 'No advance'}
+                {properties.find(p=>p.id===b.property_id)?.name} · {b.advance_amount > 0 ? `Advance ₹${b.advance_amount}` : 'No advance'}
                 {b.expected_join_date ? ` · Joining ${b.expected_join_date}` : ''}
               </p>
             </div>
@@ -1332,7 +1335,7 @@ function PendingBookings({ bookings, onConvertBooking }) {
   );
 }
 
-function MovedOutThisMonth({ tenants }) {
+function MovedOutThisMonth({ tenants, properties }) {
   if (tenants.length === 0) return null;
   const month = new Date().toLocaleString('default', { month: 'long' });
   return (
@@ -1343,7 +1346,7 @@ function MovedOutThisMonth({ tenants }) {
           <div key={t.id} className="flex items-center gap-3 px-4 py-3">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-ink truncate">{t.name}</p>
-              <p className="text-xs text-slate2">Room {t.roomNumber} · Bed {t.bedNumber}</p>
+              <p className="text-xs text-slate2">{properties.find(p=>p.id===t.propertyId)?.name} · Room {t.roomNumber} · Bed {t.bedNumber}</p>
             </div>
             <div className="text-right shrink-0">
               <p className="text-xs text-slate2">{t.endDate}</p>
@@ -1517,9 +1520,9 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, tota
           <summary className="group flex min-h-12 cursor-pointer list-none items-center justify-between px-4 py-3.5 text-sm font-semibold text-ink [&::-webkit-details-marker]:hidden">Reports and activity <ChevronDown className="h-4 w-4 text-slate2" aria-hidden="true"/></summary>
           {showDetails && (
             <div className="flex flex-col gap-4 border-t border-border p-3 sm:p-4">
-              <PendingBookings bookings={pendingBookings} onConvertBooking={onConvertBooking} />
-              <MovedOutThisMonth tenants={movedOutThisMonth} />
-              <RecentActivity propertyId={selectedPropertyId} />
+              <PendingBookings bookings={pendingBookings} onConvertBooking={onConvertBooking} properties={properties} />
+              <MovedOutThisMonth tenants={movedOutThisMonth} properties={properties} />
+              <RecentActivity properties={properties} revision={revision} />
             </div>
           )}
         </details>
@@ -2437,6 +2440,8 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     await Promise.all((businessProperties.length ? businessProperties : [{ id: null }])
       .map(property => fetchTenants(property.id)))
   ).flat(), [businessProperties]);
+  const loadBusinessBookings = useCallback(async()=> (await Promise.all(businessProperties.map(async p=>(await fetchBookings(p.id)).map(b=>({...b,property_id:p.id}))))).flat(), [businessProperties]);
+  const loadBusinessMoveOuts = useCallback(async()=> (await Promise.all(businessProperties.map(p=>fetchMovedOutThisMonth(p.id)))).flat().sort((a,b)=>String(b.endDate).localeCompare(String(a.endDate))), [businessProperties]);
 
   useEffect(() => {
     if (hasSupabaseConfig && !activePropertyId) {
@@ -2451,12 +2456,12 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       .catch(e => { if (current) setError(e.message); })
       .finally(() => { if (current) setLoading(false); });
     if (activePropertyId) {
-      fetchMovedOutThisMonth(activePropertyId).then(data => { if (current) setMovedOutThisMonth(data); }).catch(() => {});
-      fetchBookings(activePropertyId).then(data => { if (current) setPendingBookings(data); }).catch(() => {});
+      loadBusinessMoveOuts().then(data => { if (current) setMovedOutThisMonth(data); }).catch(e=>{if(current)setError(e.message);});
+      loadBusinessBookings().then(data => { if (current) setPendingBookings(data); }).catch(e=>{if(current)setError(e.message);});
     }
 
     return () => { current = false; };
-  }, [activePropertyId, loadBusinessTenants]);
+  }, [activePropertyId, loadBusinessTenants, loadBusinessBookings, loadBusinessMoveOuts]);
 
   function changeProperty(id) {
     if (id === selectedPropertyId) return;
@@ -2614,7 +2619,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       setViewingTenantId(c.id);
       setAddedTenant({ ...c, propertyName: property?.name });
       setRoomsVersion(v => v + 1);
-      fetchBookings(selectedPropertyId).then(setPendingBookings).catch(() => {});
+      loadBusinessBookings().then(setPendingBookings).catch(() => {});
       logActivity(tenant.propertyId, property?.organization_id, 'tenant_assigned', `${c.name} assigned to Room ${c.roomNumber} Bed ${c.bedNumber}`);
       toast.success(`${c.name} added to ${property?.name ?? 'the selected property'}`);
     } catch (e) { toast.error(e.message); throw e; }
@@ -2709,7 +2714,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       if (editingTenant?.id === tenant.id) setEditingTenant(null);
       setRoomsVersion(v => v + 1);
       // Refresh dashboard lists
-      fetchMovedOutThisMonth(selectedPropertyId).then(setMovedOutThisMonth).catch(() => {});
+      loadBusinessMoveOuts().then(setMovedOutThisMonth).catch(() => {});
       const orgId = properties.find(p=>p.id===tenant.propertyId)?.organization_id;
       logActivity(tenant.propertyId, orgId, 'tenant_vacated', `${tenant.name} vacated Room ${tenant.roomNumber} Bed ${tenant.bedNumber} on ${endDate}`);
       toast.success(`${tenant.name} vacated`);
@@ -2837,7 +2842,8 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       try {
         await Promise.all([
           loadBusinessTenants().then(setTenants),
-          selectedPropertyId ? fetchBookings(selectedPropertyId).then(setPendingBookings) : Promise.resolve(),
+          loadBusinessBookings().then(setPendingBookings),
+          loadBusinessMoveOuts().then(setMovedOutThisMonth),
         ]);
       } catch { /* silent */ }
       setRefreshing(false);
@@ -3001,12 +3007,12 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                     selectedPropertyId={selectedPropertyId}
                     properties={businessProperties}
                     active={page === 'rooms'}
-                    onOccupancyChange={() => { loadBusinessTenants().then(setTenants).catch(e => toast.error(e.message)); }}
+                    onOccupancyChange={() => { Promise.all([loadBusinessTenants().then(setTenants), loadBusinessMoveOuts().then(setMovedOutThisMonth), loadBusinessBookings().then(setPendingBookings)]).catch(e => toast.error(e.message)); }}
                     roomsVersion={roomsVersion}
                     onAssignBed={prefill => { setRoomPrefill(prefill); navigateTo('tenants'); }}
                     onViewTenant={setViewingTenantId}
                     onConvertBooking={handleConvertBooking}
-                    onBookingsChange={() => fetchBookings(selectedPropertyId).then(setPendingBookings).catch(() => {})}
+                    onBookingsChange={() => loadBusinessBookings().then(setPendingBookings).catch(() => {})}
                   />
                 )}
               </div>

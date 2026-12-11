@@ -501,29 +501,6 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
   const [editingRoomNumber, setEditingRoomNumber] = useState(false);
   const [roomNumberDraft, setRoomNumberDraft] = useState(room.room_number);
   const [savingRoomNumber, setSavingRoomNumber] = useState(false);
-  const [markingAllPaid, setMarkingAllPaid] = useState(false);
-  const [confirmMarkAll, setConfirmMarkAll] = useState(false);
-
-  async function handleMarkAllPaid() {
-    const unpaidBeds = room.beds.filter(b => b.tenant && (b.rentPayment ? b.rentPayment.status !== 'paid' : b.occupancy?.payment_status === 'Unpaid'));
-    if (!unpaidBeds.length) return;
-    setMarkingAllPaid(true);
-    try {
-      const records = await Promise.all(unpaidBeds.map(async bed => ({ bed, record: await fetchCurrentMonthPaymentRecord(selectedPropertyId, bed.tenant.id) })));
-      if (records.some(({record})=>!record || record.status === 'paid')) throw new Error('Rent records changed. Refresh and review individual payments.');
-      const total = records.reduce((sum,{record})=>sum+Number(record.amount),0);
-      if (Math.round(total*100) !== Math.round(pendingAmt*100)) throw new Error('Amounts changed. Refresh and review before recording.');
-      const results = await Promise.allSettled(records.map(async ({bed,record})=>{
-        await markRecordPaid(record.id, Number(record.amount), null, dateInIndia());
-        await syncOccupancyPaymentStatus(bed.tenant.id, 'Paid');
-      }));
-      const succeeded=results.filter(r=>r.status==='fulfilled').length;
-      if(succeeded===records.length) toast.success(`${succeeded} payments recorded`);
-      else toast.warning(`${succeeded} fully synced. Review remaining payments before retrying.`);
-    } catch(e) { toast.error(e.message); }
-    finally { setMarkingAllPaid(false); onRoomUpdate(); }
-  }
-
   async function handleSaveRoomNumber() {
     const val = roomNumberDraft.trim();
     if (!val || val === room.room_number) { setEditingRoomNumber(false); return; }
@@ -683,12 +660,6 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {unpaid > 0 && (
-            <Btn variant="secondary" size="sm" onClick={() => setConfirmMarkAll(true)} disabled={markingAllPaid}>
-              {markingAllPaid ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-              Mark all paid
-            </Btn>
-          )}
           {hasAvailable && (
             <Btn variant="primary" size="sm" onClick={() => onAssign(room)}>
               <Plus className="h-4 w-4" />
@@ -722,13 +693,6 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
         </div>
       </div>
 
-      {confirmMarkAll && unpaid > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-amber/5 p-4">
-          <p className="flex-1 text-sm text-ink">Record {fmt(pendingAmt)} for {unpaid} unpaid {unpaid === 1 ? 'bed' : 'beds'} in this room?</p>
-          <Btn variant="secondary" size="sm" onClick={() => setConfirmMarkAll(false)}>Cancel</Btn>
-          <Btn size="sm" variant="primary" onClick={() => { setConfirmMarkAll(false); void handleMarkAllPaid(); }}>Record payments</Btn>
-        </div>
-      )}
       <div className="divide-y divide-border">
         {room.beds.map(bed => (
           <BedRow
