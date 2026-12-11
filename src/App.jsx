@@ -1221,6 +1221,7 @@ function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
   const sum = (rows, field) => rows.reduce((total, row) => total + Number(row[field] || 0), 0);
   const collected = data.receipts.reduce((total, row) => total + Number(row.amountCollected ?? row.amount ?? 0), 0);
   const billed = sum(data.billed, 'amount');
+  const expectedRent = data.billed.reduce((total, r) => total + (r.status === 'paid' ? Number(r.amountCollected ?? r.amount ?? 0) : Number(r.amount || 0)), 0);
   const unpaid = data.billed.filter(r => r.status !== 'paid');
   const pending = unpaid.reduce((total, r) => total + Math.max(0, Number(r.amount || 0) - Number(r.amountCollected || 0)), 0);
   const deductions = data.receipts.reduce((total, r) => total + Math.max(0, Number(r.amount || 0) - Number(r.amountCollected ?? r.amount ?? 0)), 0);
@@ -1234,6 +1235,11 @@ function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
     <SectionHeader title={`Business accounts · ${month}`} />
     <p className="px-4 pb-3 text-xs text-slate2">All properties · Recorded income and payments for this month.</p>
     <div className="px-3 sm:px-4 space-y-3">
+      <div className="rounded-xl border border-border bg-white p-3 sm:p-4">
+        <Label>Expected monthly rent collection</Label>
+        <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-ink">{fmt(expectedRent)}</p>
+        <p className="mt-1 text-xs text-slate2">Estimate for this billing month · actual settled amounts plus unpaid billed rent. Future deductions may reduce this.</p>
+      </div>
       <StatStrip stats={[
         { label:'Total Income', value:fmt(income), color:'text-leaf', tint:'mint' },
         { label:'Business Profit', value:fmt(result), color:result>=0?'text-leaf':'text-coral', tint:result>=0?'mint':'rose' },
