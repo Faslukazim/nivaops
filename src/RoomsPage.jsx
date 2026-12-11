@@ -1,3 +1,4 @@
+import { isAcRoom, AC_MONTHLY_RENT } from './utils/roomPricing';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import ActionSheet from './components/ActionSheet';
@@ -101,7 +102,7 @@ function RoomCard({ room, isSelected, onClick }) {
       }`}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-semibold text-ink">Room {room.room_number}</span>
+        <span className="text-sm font-semibold text-ink">Room {room.room_number}{isAcRoom(room.id) && <span className="ml-2 rounded-md border border-border px-1.5 py-0.5 text-xs font-medium text-slate2">AC</span>}</span>
         <span className="flex items-center gap-2">
           {unpaid > 0 ? <StatusBadge status="unpaid" label={`${unpaid} unpaid`} />
             : reserved > 0 ? <StatusBadge status="warning" label={`${reserved} booked`} />
@@ -110,7 +111,7 @@ function RoomCard({ room, isSelected, onClick }) {
         </span>
       </div>
       <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-slate2">
-        <span>{occupied} occupied · {vacant} vacant{reserved > 0 ? ` · ${reserved} reserved` : ''}{notices > 0 && <span className="font-semibold text-amber"> · {notices} on notice</span>}</span>
+        <span>{isAcRoom(room.id) && <span className="font-medium text-ink">{fmt(AC_MONTHLY_RENT)}/bed · </span>}{occupied} occupied · {vacant} vacant{reserved > 0 ? ` · ${reserved} reserved` : ''}{notices > 0 && <span className="font-semibold text-amber"> · {notices} on notice</span>}</span>
         <span className="flex flex-wrap gap-1" aria-hidden="true">
           {room.beds.map(bed => (
             <span key={bed.id} className={`h-2 w-2 rounded-full ${bed.occupancy?.notice_end_date ? 'bg-amber' : bed.tenant ? 'bg-green' : bed.booking ? 'bg-slate2' : 'bg-border'}`} />
@@ -659,7 +660,7 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
               </div>
             ) : (
               <div className="flex items-center gap-1 group">
-                <h2 className="font-semibold text-ink text-lg">Room {room.room_number}</h2>
+                <h2 className="font-semibold text-ink text-lg">Room {room.room_number}{isAcRoom(room.id) ? " · AC" : ""}</h2>
                 <IconBtn variant="ghost" onClick={() => { setRoomNumberDraft(room.room_number); setEditingRoomNumber(true); }} title="Rename room">
                   <Pencil className="h-3.5 w-3.5 text-slate2" />
                 </IconBtn>
@@ -668,6 +669,7 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
           </div>
           <p className="mt-1 text-sm text-slate2">{room.property?.name} · {occupied} occupied · {vacant} vacant{reserved > 0 ? ` · ${reserved} reserved` : ''}</p>
           <div className="mt-3 flex flex-wrap gap-2 text-xs font-medium tabular-nums">
+            {isAcRoom(room.id) && <span className="rounded-md border border-border bg-white px-2 py-1">AC · {fmt(AC_MONTHLY_RENT)} / bed / month</span>}
             {revenue > 0 && <span className="rounded-md border border-border bg-white px-2 py-1">{fmt(revenue)} / month</span>}
             {unpaid > 0 && <span className="rounded-md bg-coral/10 px-2 py-1 text-coral">{fmt(pendingAmt)} unpaid</span>}
           </div>

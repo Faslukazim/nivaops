@@ -16,6 +16,7 @@ import { seedSampleWorkspace, clearSampleWorkspace } from './services/seedServic
 import { fetchBookings, convertBooking } from './services/bookingService';
 import { hasSupabaseConfig } from './lib/supabase';
 import { STATUS, computeRecordStatus, computeTenantStatus } from './utils/paymentStatus';
+import { isAcRoom, AC_MONTHLY_RENT } from './utils/roomPricing';
 import { calculateMoveInFinancials, isBusinessExpense } from './utils/financialEngine';
 import RoomsPage from './RoomsPage';
 import FinancePage from './FinancePage';
@@ -600,7 +601,7 @@ function BedSelector({ properties, propertyId, roomId, bedId, onPropertyChange, 
       disabled: !propertyId || loadingRooms,
       options: rooms.map(r => {
         const free = r.beds?.filter(isSelectableBed).length ?? 0;
-        return { value: r.id, label: `Room ${r.room_number} (${free} free)`, disabled: free === 0 };
+        return { value: r.id, label: `Room ${r.room_number}${isAcRoom(r.id) ? ' · AC · ₹9,000' : ''} (${free} free)`, disabled: free === 0 };
       }),
       placeholder: loadingRooms ? 'Loading…' : 'Select room',
     },
@@ -700,6 +701,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
         ...emptyForm,
         propertyId: prefill.propertyId ?? defaultPropertyId ?? '',
         roomId: prefill.roomId ?? '',
+        monthlyRent: isAcRoom(prefill.roomId) ? String(AC_MONTHLY_RENT) : emptyForm.monthlyRent,
         bedId: prefill.bedId ?? '',
         name: prefill.prefillName ?? '',
         phone: localPhone,
@@ -915,7 +917,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
           roomId={form.roomId}
           bedId={form.bedId}
           onPropertyChange={v => set('propertyId', v)}
-          onRoomChange={v => set('roomId', v)}
+          onRoomChange={v => setForm(f => ({ ...f, roomId: v, monthlyRent: initialTenant ? f.monthlyRent : isAcRoom(v) ? String(AC_MONTHLY_RENT) : isAcRoom(f.roomId) ? emptyForm.monthlyRent : f.monthlyRent }))}
           onBedChange={v => set('bedId', v)}
           editingBedId={initialTenant?.bedId}
           reservedBedId={prefill?.bedId}
@@ -924,7 +926,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
         <h3 className="border-b border-border pb-2 text-sm font-semibold text-ink">Rent and fees</h3>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="block">
-            <Label>Monthly rent</Label>
+            <Label>Monthly rent{isAcRoom(form.roomId) ? ' · AC standard ₹9,000' : ''}</Label>
             <MoneyInput value={form.monthlyRent} onChange={v => set('monthlyRent', v)} className="mt-1.5" />
           </label>
           <label className="block">
