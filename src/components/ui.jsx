@@ -469,7 +469,7 @@ export function StatStrip({ stats }) {
       <div className="grid grid-cols-2 gap-px bg-black/[0.06] sm:grid-cols-4">
         {stats.map(s => {
           const Tile = s.onClick ? "button" : "div";
-          return <Tile key={s.label} {...(s.onClick ? { type: "button", onClick: s.onClick } : {})} className={`min-w-0 ${STAT_TONES[s.tint] ?? "bg-white"} px-3 py-3 sm:px-4 sm:py-4 text-left ${s.onClick ? "cursor-pointer hover:brightness-[.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-leaf" : ""}`}>
+          return <Tile key={s.label} {...(s.onClick ? { type: "button", onClick: s.onClick, "aria-label": s.actionLabel } : {})} className={`min-w-0 ${STAT_TONES[s.tint] ?? "bg-white"} px-3 py-3 sm:px-4 sm:py-4 text-left ${s.onClick ? "cursor-pointer hover:brightness-[.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-leaf" : ""}`}>
             <Label>{s.label}</Label>
             <p className={`mt-1.5 text-xl font-bold tabular-nums tracking-tight ${s.color ?? 'text-ink'}`}>{s.value}</p>
             {s.sub && <p className="mt-0.5 text-xs text-slate2">{s.sub}</p>}

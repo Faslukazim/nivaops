@@ -1188,8 +1188,14 @@ function DeductionReport({ properties, currentMonth, currentReceipts, onClose })
 function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
   const [showDeductions, setShowDeductions] = useState(false);
   const [showAccountDetails, setShowAccountDetails] = useState(false);
+  const [revealedProfitKey, setRevealedProfitKey] = useState(null);
   const ym = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
   const ids = properties.map(p => p.id).join(',');
+  const profitKey = `${ids}/${ym}`;
+  useEffect(() => {
+    setRevealedProfitKey(null);
+  }, [active, profitKey]);
+  const profitVisible = active && revealedProfitKey === profitKey;
   const orgId = properties[0]?.organization_id;
   const [snapshot, setSnapshot] = useState(null);
   const [retry, setRetry] = useState(0);
@@ -1242,7 +1248,13 @@ function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
       </div>
       <StatStrip stats={[
         { label:'Total Income', value:fmt(income), color:'text-leaf', tint:'mint' },
-        { label:'Business Profit', value:fmt(result), color:result>=0?'text-leaf':'text-coral', tint:result>=0?'mint':'rose' },
+        {
+          label:'Business Profit',
+          value:profitVisible ? fmt(result) : '₹*****',
+          color:profitVisible ? (result>=0?'text-leaf':'text-coral') : 'text-ink',
+          actionLabel:profitVisible ? 'Hide business profit' : 'Show business profit',
+          onClick:()=>setRevealedProfitKey(profitVisible ? null : profitKey),
+        },
         { label:'Pending rent', value:fmt(pending), sub:`${unpaid.length} unpaid records`, color:pending>0?'text-amber':'text-ink', onClick:()=>onOpenFinanceTab('rent') },
         { label:'Total Cash Outflow', value:fmt(paidExpenses), color:'text-ink' },
       ]} />
