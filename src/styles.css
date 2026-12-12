@@ -138,3 +138,16 @@ dialog {
 .niva-workspace :is(button,summary):disabled { cursor: not-allowed; }
 .niva-workspace :is(h1,h2,h3) { text-wrap: balance; }
 @media (max-width: 639px) { .niva-workspace :is(input,select,textarea) { scroll-margin-bottom: 8rem; } }
+
+/* Today screen: bed map panel and rent meter. */
+.today-deck {
+  background-color: #FBFCFA;
+  background-image: radial-gradient(rgba(15,40,25,.07) 1px, transparent 1px),
+    radial-gradient(120% 80% at 100% 0%, rgba(15,138,76,.12), transparent 60%);
+  background-size: 14px 14px, auto;
+  box-shadow: 0 0 0 1px rgba(15,40,25,.08), 0 1px 2px rgba(15,23,42,.06);
+}
+.today-bed { animation: today-bed-in .45s ease-out both; }
+@keyframes today-bed-in { from { opacity: 0; transform: scale(.4); } }
+.today-meter-tip { box-shadow: 0 0 10px #22C06E; }
+@media (prefers-reduced-motion: reduce) { .today-bed { animation: none; } }

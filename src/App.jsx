@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { useToast } from './lib/toast.jsx';
 import {
   BarChart2, BedDouble, Camera, CheckCircle2, ChevronDown, ChevronRight,
-  Home, Loader2, LogOut, MoreHorizontal, MoreVertical, Pencil, Plus, ReceiptText, RotateCcw, Save, Search, ShieldCheck, Sparkles, Trash2, UserPlus, Users, X,
+  DoorOpen, Home, Loader2, LogOut, MoreHorizontal, MoreVertical, Pencil, Plus, ReceiptText, RotateCcw, Save, Search, ShieldCheck, Sparkles, Trash2, UserPlus, Users, X,
 } from 'lucide-react';
 import { createTenant, deleteTenant, vacateTenant, giveVacateNotice, cancelVacateNotice, undoVacate, fetchTenants, fetchVacatedTenants, fetchMovedOutThisMonth, forfeitDeposit, returnDeposit, updateTenant, fetchDepositSettlementsForMonth } from './services/tenantService';
 import { addIncomeRecord, uploadIdPhoto, saveTenantIdPhoto, fetchIncomeRecords } from './services/incomeService';
@@ -20,6 +20,7 @@ import { isAcRoom, AC_MONTHLY_RENT } from './utils/roomPricing';
 import { calculateMoveInFinancials, isBusinessExpense } from './utils/financialEngine';
 import RoomsPage from './RoomsPage';
 import { WorkspaceSearch, DailyAttention } from './components/DailyWorkspace';
+import { TodayBoard } from './components/TodayBoard';
 import FinancePage from './FinancePage';
 import ExpenseBreakdown from './components/ExpenseBreakdown';
 import TenantProfile, { TenantRentStatus } from './TenantProfile';
@@ -1367,69 +1368,6 @@ function MovedOutThisMonth({ tenants, properties }) {
   );
 }
 
-function HomeScope({ properties, tenants, selectedPropertyId, active, roomsVersion, onRooms, children }) {
-  const [result, setResult] = useState(null);
-  const [retry, setRetry] = useState(0);
-  const selected = properties.find(property => property.id === selectedPropertyId);
-  const buildings = properties.filter(property => !property.is_demo && property.organization_id === selected?.organization_id);
-  const ids = buildings.map(property => property.id).join(',');
-  const showCombined = buildings.length > 1 && !selected?.is_demo;
-  const buildingIds = new Set(buildings.map(property => property.id));
-  const vacateNoticeCount = (tenants ?? []).filter(tenant => buildingIds.has(tenant.propertyId) && tenant.noticeEndDate).length;
-
-  useEffect(() => {
-    if (!active || !showCombined) return;
-    let current = true;
-    setResult(null);
-    Promise.all(ids.split(',').map(async id => {
-      const rooms = await fetchRoomsWithBeds(id);
-      const beds = rooms.flatMap(room => room.beds ?? []);
-      return { id, rooms: rooms.length, beds: beds.length,
-        occupied: beds.filter(bed => bed.status === 'occupied').length,
-        reserved: beds.filter(bed => bed.status === 'reserved').length };
-    })).then(rows => { if (current) setResult({ ids, rows }); })
-      .catch(() => { if (current) setResult({ ids, error: true }); });
-    return () => { current = false; };
-  }, [active, showCombined, ids, retry, roomsVersion]);
-
-  if (buildings.length < 2 || selected?.is_demo) return children;
-  const snapshot = result?.ids === ids ? result : null;
-  const rows = snapshot?.rows?.map(row => {
-    const capacity = row.beds;
-    return { ...row, beds: capacity, vacant: Math.max(0, capacity - row.occupied - row.reserved) };
-  });
-  const totals = rows?.reduce((sum, row) => ({
-    rooms: sum.rooms + row.rooms, beds: sum.beds + row.beds,
-    occupied: sum.occupied + row.occupied, vacant: sum.vacant + row.vacant,
-    reserved: sum.reserved + row.reserved,
-  }), { rooms: 0, beds: 0, occupied: 0, vacant: 0, reserved: 0 });
-
-  return <div className="flex flex-col gap-4">
-      <div>
-        {totals ? <StatStrip stats={[
-          { label: 'Rooms', value: totals.rooms },
-          { label: 'Occupancy', color: 'text-leaf', tint: 'mint', value: totals.beds ? `${Math.round(totals.occupied / totals.beds * 100)}%` : '—', sub: `${totals.occupied} of ${totals.beds} beds` },
-          { label: 'Vacant beds', value: totals.vacant, color: totals.vacant ? 'text-amber' : 'text-slate2', tint: 'neutral' },
-          { label: 'Vacate notice', value: vacateNoticeCount, color: vacateNoticeCount ? 'text-amber' : 'text-slate2' },
-        ]} /> : snapshot?.error ? <div role="alert" className="mt-3 text-sm text-coral">
-          Could not load occupancy. <button type="button" className="underline" onClick={() => setRetry(value => value + 1)}>Retry</button>
-        </div> : <p role="status" className="mt-3 text-sm text-slate2">Loading occupancy…</p>}
-      </div>
-      <Card className="divide-y divide-border">
-        {buildings.map(property => {
-          const row = rows?.find(item => item.id === property.id);
-          return <button type="button" key={property.id} className="flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left hover:bg-mist"
-            onClick={() => onRooms(property.id)}>
-            <span className="flex-1 font-semibold text-ink">{property.name}</span>
-            {row && <span className="text-xs text-slate2"><span className="font-semibold text-leaf">{row.occupied} occupied</span> · <span className="font-semibold text-amber">{row.vacant} vacant</span></span>}
-            <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-          </button>;
-        })}
-      </Card>
-      {children}
-  </div>;
-}
-
 function DashboardExpenses({ properties, active, onOpenExpenses }) {
   const ym = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
   const ids = properties.map(p => p.id).join(',');
@@ -1458,7 +1396,7 @@ function DashboardExpenses({ properties, active, onOpenExpenses }) {
   </Card>;
 }
 
-function DashboardPage({ tenants, allTenants, properties, active, revision, totalBeds, hasRooms, selectedPropertyId, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onOpenFinanceTab, onAddTenant, onConvertBooking, onEditNotice }) {
+function DashboardPage({ tenants, allTenants, properties, active, revision, roomsVersion, hasRooms, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onRoomsFor, onViewTenant, onOpenFinanceTab, onAddTenant, onConvertBooking, onEditNotice }) {
   const [showDetails, setShowDetails] = useState(false);
   const notices = (allTenants ?? tenants).filter(t => t.noticeEndDate).sort((a, b) => a.noticeEndDate.localeCompare(b.noticeEndDate));
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
@@ -1471,47 +1409,47 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, tota
     pendingBookings.length > 0 ? `${pendingBookings.length} reserved` : null,
   ].filter(Boolean).join(' · ');
 
+  const quickActions = [
+    { label: 'Add tenant', sub: 'Assign a bed and collect move-in', Icon: UserPlus, onClick: onAddTenant },
+    { label: 'Add expense', sub: 'Food, electricity, staff, repairs', Icon: ReceiptText, onClick: () => onOpenFinanceTab('expenses', 'add') },
+    { label: 'Rooms', sub: roomSummary, Icon: BedDouble, onClick: onGoToRooms },
+  ];
+
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-2"><div><h1 className="text-xl font-semibold tracking-tight text-ink">Daily workspace</h1><p className="mt-1 text-sm text-slate2">Rent, admissions and bed availability.</p></div><span className="text-xs font-medium text-slate2">{new Date().toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"long",timeZone:"Asia/Kolkata"})}</span></div>
-      <DailyAttention properties={properties} tenants={tenants} active={active} revision={revision} onFinance={onOpenFinanceTab} onRooms={onGoToRooms}/>
-      <div className="grid gap-3 md:grid-cols-2">
-        <Card className="p-4 sm:p-5">
-          <h2 className="text-lg font-semibold tracking-tight text-ink">Rent collection</h2>
-          <p className="mt-1 text-sm text-slate2">Review rent due, send reminders or record a payment.</p>
-          <Btn variant="primary" className="mt-4 min-h-11 w-full justify-between"
-            onClick={() => onOpenFinanceTab('rent', 'check')}>
-            Check rent
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </Btn>
-        </Card>
-        <Card className="divide-y divide-border overflow-hidden">
-          <button type="button" onClick={() => onOpenFinanceTab('expenses', 'add')}
-            className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-green">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-mist text-slate2"><ReceiptText className="h-5 w-5" aria-hidden="true" /></span>
-            <span className="flex-1">Add expense</span>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-green-hover transition-colors group-hover:bg-green/15"><Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" /></span>
+    <div className="flex flex-col gap-3">
+      <header className="px-0.5 pt-1">
+        <p className="text-[13px] font-semibold text-slate2">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })}</p>
+        <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink">Today</h1>
+      </header>
+      <TodayBoard properties={properties} tenants={allTenants ?? tenants} active={active} refreshKey={revision} roomsVersion={roomsVersion}
+        onRooms={onRoomsFor} onOpenRent={() => onOpenFinanceTab('rent', 'check')} />
+      <DailyAttention properties={properties} tenants={tenants} active={active} revision={revision} onFinance={onOpenFinanceTab} onRooms={onGoToRooms} upiId={upiId} onTenant={onViewTenant}/>
+      <section className="overflow-hidden rounded-[18px] bg-white shadow-card">
+        {quickActions.map(({ label, sub, Icon, onClick }, i) => (
+          <button key={label} type="button" onClick={onClick} className="flex min-h-[58px] w-full items-center gap-3 px-4 text-left hover:bg-mist">
+            <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] bg-tint/10 text-tint"><Icon className="h-[18px] w-[18px]" aria-hidden="true" /></span>
+            <span className={`flex min-w-0 flex-1 items-center gap-3 self-stretch py-2 ${i ? 'border-t border-border' : ''}`}>
+              <span className="min-w-0 flex-1"><span className="block text-[15px] font-medium text-ink">{label}</span><span className="block truncate text-[13px] text-slate2">{sub}</span></span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-slate2" aria-hidden="true" />
+            </span>
           </button>
-          <button type="button" onClick={onGoToRooms}
-            className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-green">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-mist text-slate2"><BedDouble className="h-5 w-5" aria-hidden="true" /></span>
-            <span className="flex-1">Rooms</span>
-            <span className="text-xs font-medium tabular-nums text-slate2">{roomSummary}</span>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-mist text-slate2 transition-colors group-hover:bg-green/10"><ChevronRight className="h-4 w-4" aria-hidden="true" /></span>
-          </button>
-          <button type="button" onClick={onAddTenant}
-            className="group flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-green">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-green-hover"><UserPlus className="h-5 w-5" aria-hidden="true" /></span>
-            <span className="flex-1">Add tenant</span>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-green-hover transition-colors group-hover:bg-green/15"><Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" /></span>
-          </button>
-        </Card>
-      </div>
-      <Card className="overflow-hidden">
-        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3"><div><h2 className="font-semibold text-ink">Upcoming vacancies</h2><p className="text-xs text-slate2">Both properties · Expected, not confirmed</p></div><span className="text-xl font-semibold tabular-nums text-amber">{notices.length}</span></div>
-        {shownNotices.length ? <div className="divide-y divide-border">{shownNotices.map(t => <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"><div className="min-w-0 flex-1"><p className="text-sm font-semibold text-ink">{properties.find(p => p.id === t.propertyId)?.name ?? t.propertyName ?? 'Property'} · Room {t.roomNumber} · Bed {t.bedNumber}</p><p className="text-xs text-slate2">Checkout {noticeDateLabel(t.noticeEndDate)} · {t.name}</p></div><div className="text-right"><p className="text-xs font-semibold text-amber">{t.noticeEndDate <= today ? 'Checkout pending' : `Expected ${noticeDateLabel(nextDay(t.noticeEndDate))}`}</p><button type="button" className="min-h-9 text-xs font-semibold text-green-hover" onClick={()=>onEditNotice(t)}>Edit notice</button></div></div>)}</div> : <p className="p-4 text-sm text-slate2">No scheduled move-outs.</p>}
-        <div className="flex flex-wrap gap-2 border-t border-border p-3">{notices.length > 5 && <Btn variant="ghost" onClick={() => setShowAllNotices(v => !v)}>{showAllNotices ? 'Show less' : `Show all ${notices.length}`}</Btn>}<Btn variant="secondary" className="flex-1 min-h-11 justify-center" onClick={onGoToRooms}>Check bed availability</Btn></div>
-      </Card>
+        ))}
+      </section>
+      <section className="rounded-[18px] bg-white px-4 pb-2 pt-3.5 shadow-card">
+        <div className="flex items-center gap-1.5 text-[15px] font-semibold text-due-ink">
+          <DoorOpen className="h-4 w-4" aria-hidden="true" />Move-outs
+          <span className="ml-auto text-sm font-normal text-slate2">Vacate notices · expected, not confirmed</span>
+        </div>
+        <p className="mt-3 font-display text-[30px] font-semibold leading-none tracking-tight tabular-nums text-ink">{notices.length}<span className="ml-1.5 font-sans text-[15px] font-medium tracking-normal text-slate2">{notices.length === 1 ? 'bed frees up' : 'beds free up'}</span></p>
+        {shownNotices.length ? <div className="mt-2">{shownNotices.map((t, i) => (
+          <div key={t.id} className={`flex items-center justify-between gap-3 py-2.5 ${i ? 'border-t border-border' : ''}`}>
+            <span className="grid h-10 w-10 shrink-0 place-items-center whitespace-pre-line rounded-xl bg-due/15 text-center font-display text-[11px] font-semibold leading-tight text-due-ink">{noticeDateLabel(t.noticeEndDate).split(' ').slice(0, 2).join('\n')}</span>
+            <div className="min-w-0 flex-1"><p className="truncate text-[15px] font-semibold text-ink">{t.name}</p><p className="truncate text-[13px] text-slate2">{properties.find(p => p.id === t.propertyId)?.name ?? t.propertyName ?? 'Property'} · Room {t.roomNumber} · Bed {t.bedNumber}</p></div>
+            <div className="shrink-0 text-right"><p className="text-xs font-semibold text-due-ink">{t.noticeEndDate <= today ? 'Checkout pending' : `Free from ${noticeDateLabel(nextDay(t.noticeEndDate))}`}</p><button type="button" className="min-h-9 text-xs font-semibold text-tint" onClick={()=>onEditNotice(t)}>Edit notice</button></div>
+          </div>))}</div> : <p className="py-3 text-sm text-slate2">No scheduled move-outs.</p>}
+        {notices.length > 5 && <button type="button" className="min-h-11 w-full border-t border-border text-sm font-semibold text-tint" onClick={() => setShowAllNotices(v => !v)}>{showAllNotices ? 'Show less' : `Show all ${notices.length}`}</button>}
+      </section>
+      <h2 className="mb-0 mt-4 px-0.5 font-display text-[22px] font-bold tracking-tight text-ink">Accounts</h2>
       <BusinessHealth properties={properties} active={active} revision={revision} onOpenFinanceTab={onOpenFinanceTab} />
       <DashboardExpenses properties={properties} active={active} onOpenExpenses={() => onOpenFinanceTab('expenses', 'view')} />
       <SetupChecklist
@@ -2500,11 +2438,6 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     setMountedPages(m => { const n = new Set(m); n.add(prev); return n; });
   }
 
-  const totalBeds = useMemo(() => {
-    if (selectedPropertyId) return properties.find(p => p.id === selectedPropertyId)?.total_beds ?? 0;
-    return properties.reduce((s, p) => s + (p.total_beds ?? 0), 0);
-  }, [properties, selectedPropertyId]);
-
   // Reload properties when rooms change so totalBeds stays current
   useEffect(() => {
     if (roomsVersion > 0) loadProperties({ background: true });
@@ -2939,20 +2872,17 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                 </div>
               )}
               <div className={page !== 'dashboard' ? 'hidden' : enteringPage === 'dashboard' ? 'page-enter' : undefined}>
-                {mountedPages.has('dashboard') && <HomeScope
-                  roomsVersion={roomsVersion}
-                  properties={properties} tenants={tenants} selectedPropertyId={selectedPropertyId} active={page === 'dashboard'}
-                  onRooms={id => { changeProperty(id); navigateTo('rooms'); }}
-                ><DashboardPage
+                {mountedPages.has('dashboard') && <DashboardPage
                   tenants={tenants.filter(tenant => businessProperties.some(p => p.id === tenant.propertyId))}
                   allTenants={tenants}
                   properties={businessProperties}
                   active={page === 'dashboard'}
                   revision={tenants}
-                  totalBeds={totalBeds}
+                  roomsVersion={roomsVersion}
                   hasRooms={hasRooms}
-                  selectedPropertyId={selectedPropertyId}
                   upiId={upiId}
+                  onRoomsFor={id => { if (id) changeProperty(id); navigateTo('rooms'); }}
+                  onViewTenant={setViewingTenantId}
                   movedOutThisMonth={movedOutThisMonth}
                   pendingBookings={effectivePendingBookings}
                   onGoToRooms={() => navigateTo('rooms')}
@@ -2964,7 +2894,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                     setRoomPrefill({ propertyId: selectedPropertyId });
                     navigateTo('tenants');
                   }}
-                /></HomeScope>}
+                />}
               </div>
               <div className={page !== 'rooms' ? 'hidden' : enteringPage === 'rooms' ? 'page-enter' : undefined}>
                 {mountedPages.has('rooms') && (
