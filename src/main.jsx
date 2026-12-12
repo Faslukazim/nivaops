@@ -1,9 +1,26 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import ReactDOM from 'react-dom/client';
+import Root from './Root.jsx';
+import { ToastProvider } from './lib/toast.jsx';
 import './styles.css';
 import './polish.css';
 
-function HelloScreen() {
+function SplashScreen() {
+  const [showApp, setShowApp] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setShowApp(true), 2000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (showApp) {
+    return (
+      <ToastProvider>
+        <Root />
+      </ToastProvider>
+    );
+  }
+
   return (
     <div style={{
       width: '100%',
@@ -35,6 +52,6 @@ if ('serviceWorker' in navigator) {
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <HelloScreen />
+    <SplashScreen />
   </React.StrictMode>,
 );
