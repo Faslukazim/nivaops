@@ -46,9 +46,8 @@ export function buildModel(data, tenants, properties, ym) {
   const records = data.groups.flatMap(g => g.records);
   const recordByTenant = new Map(records.map(r => [r.tenantId, r]));
   const stateOf = bed => {
-    if (bed.status === 'reserved') return 'book';
     const tenant = tenantByBed.get(bed.id);
-    if (!tenant) return bed.status === 'occupied' ? 'ok' : 'empty';
+    if (!tenant) return bed.status === 'reserved' ? 'book' : bed.status === 'occupied' ? 'ok' : 'empty';
     const record = recordByTenant.get(tenant.id);
     if (!record) return 'ok';
     const status = computeRecordStatus(record, ym);

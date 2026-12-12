@@ -253,21 +253,6 @@ function AddPropertyModal({ organizationId, onCreated, onClose }) {
 
 // ─── header ──────────────────────────────────────────────────────────────────
 
-function AppLogo({ onClick, compact = false }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex min-h-11 shrink-0 items-center gap-2"
-      aria-label="NivaOps home"
-      disabled={!onClick}
-    >
-      <NivaLogo size={28} />
-      <span className={`text-[15px] font-semibold tracking-tight text-ink ${compact ? 'hidden sm:inline' : ''}`}>NivaOps</span>
-    </button>
-  );
-}
-
 function UpdateAppButton({ className = '' } = {}) {
   const toast = useToast();
   const [updating, setUpdating] = useState(false);
@@ -341,7 +326,12 @@ function UpdateAppButton({ className = '' } = {}) {
   );
 }
 
-function Header({ organizationName, properties, selectedPropertyId, onPropertyChange, loadingProperties, onSignOut, isAdmin, onOpenAdmin, canAddProperty, onAddProperty, onDeleteProperty, onRenameProperty, onGoHome, showProperty = true, isOwner = true }) {
+function orgInitials(name) {
+  const caps = String(name || '').match(/[A-Z]/g)?.join('') ?? '';
+  return (caps.length >= 2 ? caps : String(name || 'N').replace(/\s+/g, '')).slice(0, 2).toUpperCase();
+}
+
+function Header({ organizationName, properties, selectedPropertyId, onPropertyChange, loadingProperties, onSignOut, isAdmin, onOpenAdmin, canAddProperty, onAddProperty, onDeleteProperty, onRenameProperty, onGoHome, showProperty = true, isOwner = true, search, pageTitle, scrolled }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
@@ -389,10 +379,16 @@ function Header({ organizationName, properties, selectedPropertyId, onPropertyCh
   );
 
   return (
-    <header className="sticky top-0 z-40 bg-white border-b border-black/[0.06] px-4 py-3 sm:px-6" style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}>
+    <header className={`sticky top-0 z-40 border-b px-4 py-2.5 transition-[background-color,border-color] duration-200 sm:px-6 ${scrolled ? 'border-black/[0.07] bg-white/80 backdrop-blur-xl backdrop-saturate-150' : 'border-transparent bg-light'}`} style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.625rem)' }}>
       <div className="mx-auto max-w-5xl">
-        <div className="flex items-center justify-between gap-2 sm:gap-4">
-          <div className="lg:hidden"><AppLogo onClick={handleLogoClick} compact={properties.length > 0} /></div>
+        <div className="flex items-center justify-between gap-2 sm:gap-3">
+          <button type="button" onClick={handleLogoClick} className={`flex min-h-11 min-w-0 items-center gap-2.5 text-left lg:hidden ${showProperty ? 'shrink-0' : 'flex-1'}`} aria-label={`${organizationName || 'NivaOps'} home`}>
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[11px] bg-[#0F1412] font-display text-[13px] font-bold text-white shadow-[inset_0_0_0_1.5px_rgba(43,212,125,.55)]">{orgInitials(organizationName)}</span>
+            {!showProperty && <span className="min-w-0">
+              <span key={scrolled ? 't' : 'o'} className="animate-fade-in block truncate text-[16px] font-bold leading-tight text-ink">{scrolled && pageTitle ? pageTitle : organizationName || 'NivaOps'}</span>
+              <span className="block truncate text-xs text-slate2">{scrolled && pageTitle ? organizationName : properties.length > 1 ? 'All properties' : selected?.name ?? ''}</span>
+            </span>}
+          </button>
           <div className="hidden sm:flex items-center gap-2 lg:ml-auto">{actions}</div>
           <div className="min-w-0 max-w-64 flex-1 sm:hidden">
             {showProperty && (
@@ -405,11 +401,12 @@ function Header({ organizationName, properties, selectedPropertyId, onPropertyCh
               compact
             />)}
           </div>
+          {search}
           <button
             type="button"
             ref={menuTrigger}
             onClick={() => setMobileMenuOpen(true)}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-white text-slate2 hover:bg-mist sm:hidden"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/[0.05] text-slate2 transition-colors hover:bg-ink/[0.09] hover:text-ink sm:hidden"
             aria-label="Workspace menu"
             aria-haspopup="dialog"
             aria-expanded={mobileMenuOpen}
@@ -1437,8 +1434,8 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, room
       </section>
       <section className="rounded-[18px] bg-white px-4 pb-2 pt-3.5 shadow-card">
         <div className="flex items-center gap-1.5 text-[15px] font-semibold text-due-ink">
-          <DoorOpen className="h-4 w-4" aria-hidden="true" />Move-outs
-          <span className="ml-auto text-sm font-normal text-slate2">Vacate notices · expected, not confirmed</span>
+          <DoorOpen className="h-4 w-4 shrink-0" aria-hidden="true" /><span className="whitespace-nowrap">Move-outs</span>
+          <span className="ml-auto text-right text-xs font-normal text-slate2">Vacate notices · expected</span>
         </div>
         <p className="mt-3 font-display text-[30px] font-semibold leading-none tracking-tight tabular-nums text-ink">{notices.length}<span className="ml-1.5 font-sans text-[15px] font-medium tracking-normal text-slate2">{notices.length === 1 ? 'bed frees up' : 'beds free up'}</span></p>
         {shownNotices.length ? <div className="mt-2">{shownNotices.map((t, i) => (
@@ -2694,6 +2691,14 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     }
   }
 
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 56);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
   // Pull-to-refresh
   const pullTouchY = useRef(null);
   const [pullY, setPullY] = useState(0);
@@ -2829,6 +2834,9 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         onRenameProperty={handleRenameProperty}
         onGoHome={() => navigateTo('dashboard')}
         isOwner={isOwner}
+        scrolled={scrolled}
+        pageTitle={page === 'dashboard' ? 'Today' : PAGES.find(p => p.id === page)?.label}
+        search={!loading && !loadingProperties && businessProperties.length > 0 && <WorkspaceSearch tenants={tenants} properties={businessProperties} onTenant={setViewingTenantId} onNavigate={navigateTo} onFinance={openFinanceTab} onAddTenant={()=>{setEditingTenant(null);setRoomPrefill({propertyId:selectedPropertyId});navigateTo('tenants');}}/>}
       />
       <TopNav active={page} onChange={navigateTo} bookingCount={effectivePendingBookings.length} overdueCount={tenants.filter(t => computeTenantStatus(t) === STATUS.OVERDUE).length} />
 
@@ -2842,7 +2850,6 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       )}
 
       <main className="niva-workspace mx-auto w-full min-w-0 max-w-5xl px-3 py-4 sm:px-6 sm:py-6">
-        {!loading&&!loadingProperties&&businessProperties.length>0&&<WorkspaceSearch tenants={tenants} properties={businessProperties} onTenant={setViewingTenantId} onNavigate={navigateTo} onFinance={openFinanceTab} onAddTenant={()=>{setEditingTenant(null);setRoomPrefill({propertyId:selectedPropertyId});navigateTo('tenants');}}/>}
 
         {error && (
           <div className="mb-4 rounded-lg border border-coral/30 bg-coral/5 px-4 py-3 text-sm text-coral flex items-start justify-between gap-3">
