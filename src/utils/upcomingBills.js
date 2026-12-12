@@ -20,3 +20,20 @@ export function billsForMonth(bills, ym, property) {
 export function unpaidTotal(bills) {
   return bills.reduce((paise, b) => paise + (b.payment ? 0 : Math.round(Number(b.amount) * 100)), 0) / 100;
 }
+
+// Home includes overdue bills from the current month and future bills up to
+// seven calendar days away. "today" is already the workspace's IST date.
+export function billAttentionWindow(today) {
+  const near = new Date(today + 'T00:00:00Z');
+  near.setUTCDate(near.getUTCDate() + 7);
+  const through = near.toISOString().slice(0, 10);
+  const firstMonth = today.slice(0, 7);
+  const lastMonth = through.slice(0, 7);
+  const end = new Date(Date.UTC(near.getUTCFullYear(), near.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
+  return { start: firstMonth + '-01', end, through, months: firstMonth === lastMonth ? [firstMonth] : [firstMonth, lastMonth] };
+}
+
+export function attentionBills(bills, window) {
+  return window.months.flatMap(ym => billsForMonth(bills, ym))
+    .filter(bill => !bill.payment && bill.due <= window.through);
+}
