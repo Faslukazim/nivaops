@@ -5,6 +5,7 @@ export default {
     extend: {
       fontFamily: {
         sans: ['Geist', 'Inter', 'system-ui', 'sans-serif'],
+        display: ['"Space Grotesk"', 'Geist', 'system-ui', 'sans-serif'],
       },
       colors: {
         midnight:      '#111827',
@@ -22,6 +23,14 @@ export default {
         warning:       '#F59E0B',
         error:         '#DC2626',
         info:          '#2563EB',
+        // Today screen bed and rent states
+        paid:          '#22C06E',
+        due:           '#F5A524',
+        'due-ink':     '#A15C00',
+        late:          '#EF4F57',
+        booked:        '#5B8CFF',
+        settled:       '#9AA7A0',
+        tint:          '#0F8A4C',
         // Legacy aliases so nothing breaks:
         ink:           '#0F172A',
         mist:          '#F8FAFC',
