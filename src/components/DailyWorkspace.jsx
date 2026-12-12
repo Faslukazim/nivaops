@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom';
 import {Search,X,ChevronRight,CheckCircle2} from 'lucide-react';
 import {Card,Btn,IconBtn,fmt} from './ui';
 import {supabase} from '../lib/supabase';
-import {billsForMonth,kolkataToday} from '../utils/upcomingBills';
+import {attentionBills,billAttentionWindow,kolkataToday} from '../utils/upcomingBills';
 import {ensurePaymentRecords,fetchPaymentRecords} from '../services/paymentService';
 import {computeRecordStatus,STATUS} from '../utils/paymentStatus';
 
@@ -36,20 +36,19 @@ export function DailyAttention({properties,tenants,active,revision,onFinance,onR
     let current=true;
     const load=async()=>{
       const groups=await Promise.all(ids.split(',').map(async id=>{await ensurePaymentRecords(id,ym);return fetchPaymentRecords(id,ym);}));
-      const [y,m]=ym.split('-').map(Number),end=new Date(Date.UTC(y,m,1)).toISOString().slice(0,10);
-      const {data,error}=await supabase.from('upcoming_bills').select('*,upcoming_bill_payments(due_on,paid_on,amount)').eq('organization_id',org).lt('first_due',end).or('end_before.is.null,end_before.gt.'+ym+'-01').gte('upcoming_bill_payments.due_on',ym+'-01').lt('upcoming_bill_payments.due_on',end);
-      return {ids,ym,records:groups.flat(),bills:error?null:billsForMonth(data??[],ym).filter(b=>!b.payment)};
+      const window=billAttentionWindow(today);
+      const {data,error}=await supabase.from('upcoming_bills').select('*,upcoming_bill_payments(due_on,paid_on,amount)').eq('organization_id',org).lt('first_due',window.end).or('end_before.is.null,end_before.gt.'+window.start).gte('upcoming_bill_payments.due_on',window.start).lt('upcoming_bill_payments.due_on',window.end);
+      return {ids,ym,today,records:groups.flat(),bills:error?null:attentionBills(data??[],window)};
     };
-    load().then(v=>{if(current)setState(v)}).catch(()=>{if(current)setState({ids,ym,error:true})});
+    load().then(v=>{if(current)setState(v)}).catch(()=>{if(current)setState({ids,ym,today,error:true})});
     return ()=>{current=false;};
-  },[active,ids,org,ym,revision,retry]);
-  const ready=state?.ids===ids&&state?.ym===ym&&!state.error;
+  },[active,ids,org,today,ym,revision,retry]);
+  const ready=state?.ids===ids&&state?.ym===ym&&state?.today===today&&!state.error;
   const byId=new Map(tenants.map(t=>[t.id,t]));
   const records=ready?state.records.filter(r=>{const n=byId.get(r.tenantId)?.noticeEndDate;return !(n&&!r.isMoveInMonth&&n<=ym+'-'+String(r.dueDay??1).padStart(2,'0'));}):[];
   const overdue=records.filter(r=>computeRecordStatus(r,ym)===STATUS.OVERDUE),due=records.filter(r=>computeRecordStatus(r,ym)===STATUS.DUE_TODAY);
   const checkout=tenants.filter(t=>t.noticeEndDate&&t.noticeEndDate<=today);
-  const near=new Date(today+'T00:00:00Z');near.setUTCDate(near.getUTCDate()+7);
-  const bills=ready&&state.bills!==null?state.bills.filter(b=>b.due<=near.toISOString().slice(0,10)):null;
+  const bills=ready?state.bills:null;
   const rows=[['Overdue rent',ready?overdue.length:null,ready?fmt(overdue.reduce((s,r)=>s+r.amount,0)):null,()=>onFinance('rent','check'),'text-coral'],['Rent due today',ready?due.length:null,ready?fmt(due.reduce((s,r)=>s+r.amount,0)):null,()=>onFinance('rent','check'),'text-amber'],['Checkouts to confirm',checkout.length,null,onRooms,'text-amber'],['Bills due in next 7 days or overdue this month',bills?.length??null,bills?fmt(bills.reduce((s,b)=>s+Number(b.amount),0)):null,()=>onFinance('upcoming'),'text-ink']];
   return <Card className="overflow-hidden"><div className="border-b border-border px-4 py-3"><h2 className="font-semibold text-ink">Needs attention</h2><p className="text-xs text-slate2">Current billing month · all properties</p></div>{state?.error&&<div className="p-3 text-sm text-slate2">Could not load rent tasks. <Btn onClick={()=>setRetry(v=>v+1)}>Retry</Btn></div>}{ready&&bills!==null&&rows.every(r=>r[1]===0)&&<p className="flex items-center gap-2 p-4 text-sm text-leaf"><CheckCircle2 className="h-4 w-4"/>No urgent items in these categories.</p>}<div className="divide-y divide-border">{rows.map(([label,count,amount,action,color])=><button key={label} type="button" onClick={action} className="flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left hover:bg-mist"><span className="min-w-0 flex-1 text-sm font-medium">{label}</span><span className={`text-sm font-semibold tabular-nums ${count?color:'text-slate2'}`}>{count===null?'—':count}{count>0&&amount?' · '+amount:''}</span><ChevronRight className="h-4 w-4 shrink-0 text-slate2"/></button>)}</div></Card>;
 }
