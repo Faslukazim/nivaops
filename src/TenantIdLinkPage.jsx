@@ -32,10 +32,10 @@ export default function TenantIdLinkPage({ tenantId, userId }) {
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [tenantId, userId]);
   return (
-    <main className="min-h-screen bg-mist px-4 py-8">
-      <section className="mx-auto max-w-xl rounded-2xl border border-border bg-white p-5">
+    <main className="min-h-screen today-deck px-4 py-8">
+      <section className="mx-auto max-w-xl rounded-[22px] bg-white p-5 shadow-card">
         <a href="/" className="text-sm font-semibold text-slate2">Back to NivaOps</a>
-        <h1 className="mt-4 text-xl font-bold text-ink">Tenant ID</h1>
+        <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink">Tenant ID</h1>
         {!result && <p className="mt-3 text-sm text-slate2" role="status">Checking access…</p>}
         {result && !result.url && <p className="mt-3 text-sm text-slate2">This ID is unavailable or your account doesn’t have access.</p>}
         {result?.url && <>

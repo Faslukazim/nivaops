@@ -72,7 +72,7 @@ export default function AuthPage({ onAuthed, onBack }) {
   }
 
   return (
-    <div className="min-h-screen bg-mist flex items-center justify-center px-4 py-10">
+    <div className="min-h-screen today-deck flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm">
 
         {onBack && (
@@ -89,8 +89,8 @@ export default function AuthPage({ onAuthed, onBack }) {
           <NivaOpsMark />
         </div>
 
-        <div className="rounded-2xl bg-white border border-border shadow-md p-8">
-          <h1 className="text-lg font-bold text-ink text-center">Welcome back</h1>
+        <div className="rounded-[22px] bg-white shadow-card p-5 sm:p-8">
+          <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink text-center">Welcome back</h1>
           <p className="mt-1 text-sm text-slate2 text-center">Sign in to your NivaOps workspace.</p>
 
           {error && (

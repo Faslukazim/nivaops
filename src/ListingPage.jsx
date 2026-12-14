@@ -182,13 +182,13 @@ export default function ListingPage({ city: initialCity }) {
       </header>
 
       <main>
-        <section className="relative overflow-hidden border-b border-black/[0.06] bg-white">
+        <section className="today-deck relative overflow-hidden border-b border-black/[0.06]">
           <div className="pointer-events-none absolute -right-32 -top-40 h-96 w-96 rounded-full bg-leaf/[0.07] blur-3xl" />
           <div className="relative mx-auto max-w-6xl px-4 pb-7 pt-9 sm:px-8 sm:pb-12 sm:pt-16">
             <div className="grid gap-7 lg:grid-cols-[1fr_460px] lg:items-end">
               <div>
                 <div className="mb-4 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.18em] text-leaf"><span className="h-1.5 w-1.5 rounded-full bg-leaf" />Live vacancy</div>
-                <h1 className="max-w-2xl text-[clamp(38px,7vw,66px)] font-extrabold leading-[.94] tracking-[-.06em] text-ink">Find a bed.<br /><span className="text-leaf">Move smarter.</span></h1>
+                <h1 className="max-w-2xl font-display text-[clamp(38px,7vw,66px)] font-bold leading-[1.05] tracking-tight text-ink">Find a bed.<br /><span className="text-leaf">Move smarter.</span></h1>
                 <p className="mt-4 text-[13px] text-slate2 sm:text-[15px]">Available now in {cityLabel}.</p>
               </div>
 

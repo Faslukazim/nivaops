@@ -69,9 +69,9 @@ export default function TenantProfile({ tenant, properties, onClose, onOpenRent,
       className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-2xl border border-border bg-white p-0 text-ink shadow-lift backdrop:bg-ink/40 sm:inset-y-0 sm:left-auto sm:h-full sm:max-h-none sm:w-96 sm:rounded-none sm:rounded-l-2xl"
     >
       <div>
-        <header className="sticky top-0 z-10 flex items-start justify-between gap-2 border-b border-border bg-white px-4 py-3">
+        <header className="sticky top-0 z-10 flex items-start justify-between gap-2 border-b border-border today-deck px-4 py-4">
           <div className="min-w-0">
-            <h2 id={titleId} className="break-words text-lg font-semibold">{tenant.name}</h2>
+            <h2 id={titleId} className="break-words font-display text-[22px] font-bold tracking-tight text-ink">{tenant.name}</h2>
             <p className="mt-0.5 text-sm text-slate2">{property?.name ? `${property.name} · ` : ''}Room {tenant.roomNumber} · Bed {tenant.bedNumber}</p>
           </div>
           <IconBtn onClick={onClose} aria-label="Close tenant profile" className="min-h-11 min-w-11 shrink-0">

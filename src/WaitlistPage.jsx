@@ -4,14 +4,14 @@ import { NivaLogo } from './components/NivaLogo';
 
 export default function WaitlistPage({ email, onSignOut }) {
   return (
-    <div className="min-h-screen bg-mist flex flex-col items-center justify-center px-5 text-center">
+    <div className="min-h-screen today-deck flex flex-col items-center justify-center px-5 text-center">
       <NivaLogo size={56} className="mb-6" />
 
       <div className="flex h-12 w-12 items-center justify-center rounded-full bg-amber/10 mb-4">
         <Clock className="h-6 w-6 text-amber" />
       </div>
 
-      <h1 className="text-xl font-bold text-ink">You're on the waitlist</h1>
+      <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink">You're on the waitlist</h1>
       <p className="mt-2 text-sm text-slate2 max-w-xs leading-relaxed">
         Thanks for signing up{email ? ` as ${email}` : ''}. We'll reach out soon to get you set up.
       </p>

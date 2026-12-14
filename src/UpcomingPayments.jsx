@@ -91,9 +91,9 @@ export default function UpcomingPayments({ organizationId, buildings, propertyFi
   const items = ready ? billsForMonth(data.bills, month, propertyFilter) : [];
   const fiscalLabel = new Date(month + '-02T00:00:00Z').toLocaleDateString('en-IN', { timeZone: 'UTC', month: 'long', year: 'numeric' });
   return <div className="grid gap-3">
-    <Card className="grid gap-3 p-4">
+    <Card className="today-deck grid gap-3 p-4 !rounded-[22px] !border-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold text-ink">Upcoming Payments</h2>
+        <h2 className="font-display text-[22px] font-bold tracking-tight text-ink">Upcoming payments</h2>
         {canManage && <button type="button" disabled={busy} className={primary} onClick={() => changeForm({ type: 'new' })}>Add bill</button>}
       </div>
       <div className="flex items-center justify-between gap-3">
@@ -101,7 +101,7 @@ export default function UpcomingPayments({ organizationId, buildings, propertyFi
         <span className="text-sm font-semibold">{fiscalLabel}</span>
         <button type="button" className={secondary} disabled={busy} onClick={() => navigate(1)} aria-label="Next month">›</button>
       </div>
-      {ready && <p className="text-sm text-slate2"><strong className="text-ink">{fmt(unpaidTotal(items), 2)}</strong> left to record for this month</p>}
+      {ready && <p className="text-sm text-slate2"><strong className="font-display text-[30px] font-semibold leading-tight tracking-tight tabular-nums break-words block text-ink">{fmt(unpaidTotal(items), 2)}</strong> left to record for this month</p>}
     </Card>
 
     {error && <div role="alert" className="rounded-xl bg-coral/10 p-3 text-sm text-coral">{error}

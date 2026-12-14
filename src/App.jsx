@@ -829,8 +829,8 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
 
   return (
     <Card className="overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-green/5 px-4 py-4 sm:px-6">
-        <h2 className="text-lg font-semibold text-ink">{initialTenant ? 'Edit tenant' : prefill?.bookingId ? 'Booking details' : bookingMode ? 'Add booking' : 'Add tenant'}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border today-deck px-4 py-4 sm:px-6">
+        <h2 className="font-display text-[22px] font-bold tracking-tight text-ink">{initialTenant ? 'Edit tenant' : prefill?.bookingId ? 'Booking details' : bookingMode ? 'Add booking' : 'Add tenant'}</h2>
         <div className="flex items-center gap-2">
           {!initialTenant && !prefill?.bookingId && !prefill?.bookingOnly && (
             <div className="flex rounded-lg border border-border overflow-hidden text-xs font-semibold">
@@ -2095,51 +2095,62 @@ function TenantsPage({
         </div>
       )}
       <div className="flex min-w-0 flex-col gap-3">
-        <div><h1 className="text-xl font-semibold tracking-tight text-ink">Tenants</h1><p className="mt-1 text-sm text-slate2">Manage residents, rent status and past stays.</p></div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate2" aria-hidden="true" />
-            <input
-              type="search"
-              value={query}
-              onChange={event => setQuery(event.target.value)}
-              aria-label="Search tenants by name, phone, or room"
-              placeholder="Search tenants"
-              className="min-h-11 w-full rounded-xl border border-border bg-white px-3 pl-9 text-base text-ink focus:ring-2 focus:ring-green/30"
-            />
+        <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink px-0.5 pt-1">Tenants</h1>
+        <section aria-label="Tenant directory" className="today-deck space-y-4 rounded-[22px] p-4 sm:p-5">
+          <div aria-live="polite" className="flex flex-wrap items-baseline gap-x-2 text-slate2">
+            {showPast && (loadingVacated || vacatedError) ? (
+              <span className="font-semibold">Past tenants</span>
+            ) : (
+              <>
+                <span className="font-display text-[40px] font-bold leading-none tracking-tight tabular-nums text-ink">{visibleTenants.length}</span>
+                <span className="font-medium">{showPast ? 'past' : 'current'} {visibleTenants.length === 1 ? 'tenant' : 'tenants'}</span>
+              </>
+            )}
           </div>
-          {!showForm && (
-            <div className="flex w-full gap-2 sm:w-auto">
-            <Btn variant="secondary" className="min-h-11 flex-1 whitespace-nowrap" onClick={onAddBooking}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Add booking
-            </Btn>
-            <Btn variant="primary" className="min-h-11 flex-1 whitespace-nowrap" onClick={() => { setShowPast(false); setShowForm(true); }}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Add tenant
-            </Btn>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate2" aria-hidden="true" />
+              <input
+                type="search"
+                value={query}
+                onChange={event => setQuery(event.target.value)}
+                aria-label="Search tenants by name, phone, or room"
+                placeholder="Search tenants"
+                className="min-h-11 w-full rounded-xl border border-border bg-white px-3 pl-9 text-base text-ink focus:ring-2 focus:ring-green/30"
+              />
             </div>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex gap-1">
-            <Btn variant={showPast ? 'ghost' : 'secondary'} aria-pressed={!showPast} className="min-h-11"
-              onClick={() => setShowPast(false)}>Current</Btn>
-            <Btn variant={showPast ? 'secondary' : 'ghost'} aria-pressed={showPast} className="min-h-11"
-              onClick={() => setShowPast(true)}>Past</Btn>
+            {!showForm && (
+              <div className="flex w-full gap-2 sm:w-auto">
+              <Btn variant="secondary" className="min-h-11 flex-1 whitespace-nowrap" onClick={onAddBooking}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add booking
+              </Btn>
+              <Btn variant="primary" className="min-h-11 flex-1 whitespace-nowrap" onClick={() => { setShowPast(false); setShowForm(true); }}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add tenant
+              </Btn>
+              </div>
+            )}
           </div>
-          {!showPast && (
-            <select aria-label="Filter tenants by rent status" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}
-              className="min-h-11 rounded-xl border border-border bg-white px-3 text-base text-ink">
-              <option value="all">All statuses</option>
-              <option value="unpaid">Unpaid</option>
-              <option value="paid">Paid</option>
-              <option value="notice">On notice</option>
-            </select>
-          )}
-        </div>
-        <p className="px-1 text-xs text-slate2">{visibleTenants.length} {showPast ? 'past' : 'current'} {visibleTenants.length === 1 ? 'tenant' : 'tenants'}</p>
-        <Card className="overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div role="group" aria-label="Tenant history" className="grid grid-cols-2 rounded-[14px] bg-ink/[0.05] p-0.5 flex-1 sm:max-w-xs">
+              <button type="button" aria-pressed={!showPast} className="min-h-11 rounded-xl px-4 text-[13px] font-semibold text-slate2 transition-colors hover:text-ink focus-visible:outline-tint aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-card"
+                onClick={() => setShowPast(false)}>Current</button>
+              <button type="button" aria-pressed={showPast} className="min-h-11 rounded-xl px-4 text-[13px] font-semibold text-slate2 transition-colors hover:text-ink focus-visible:outline-tint aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-card"
+                onClick={() => setShowPast(true)}>Past</button>
+            </div>
+            {!showPast && (
+              <select aria-label="Filter tenants by rent status" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}
+                className="min-h-11 rounded-xl border border-border bg-white px-3 text-base text-ink">
+                <option value="all">All statuses</option>
+                <option value="unpaid">Unpaid</option>
+                <option value="paid">Paid</option>
+                <option value="notice">On notice</option>
+              </select>
+            )}
+          </div>
+        </section>
+        <Card className="overflow-hidden !rounded-[18px] !border-0">
           {showPast && vacatedError ? (
             <p role="alert" className="p-4 text-sm text-coral">{vacatedError}</p>
           ) : showPast && loadingVacated ? (
