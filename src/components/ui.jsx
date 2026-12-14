@@ -535,7 +535,7 @@ export function ConfirmInline({ message, onConfirm, onCancel, confirmLabel = 'Co
 // ─── normalizePhone / isValidPhone ───────────────────────────────────────────
 // Store explicit international numbers as entered, and default local numbers to India.
 export function normalizePhone(raw) {
-  const phone = String(raw ?? '').trim().replace(/[\s()-]/g, '');
+  const phone = String(raw ?? '').trim().replace(/[\s()\u200b-\u200f\u202a-\u202e\u2066-\u2069-]/g, '');
   if (/^\+[1-9]\d*$/.test(phone)) return phone;
   if (/^00[1-9]\d*$/.test(phone)) return `+${phone.slice(2)}`;
   if (/^91\d{10}$/.test(phone)) return `+${phone}`;

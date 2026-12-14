@@ -303,7 +303,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-success bg-success/10 hover:bg-success/20 transition-colors"
             >
               <Plus className="h-3.5 w-3.5" />
-              Convert to Tenant
+              Open booking
             </button>
             <button
               type="button"
@@ -829,7 +829,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   }, []);
   const search = roomQuery.trim().toLowerCase();
   const visibleRooms = rooms.filter(room =>
-    (`${room.property.name} room ${room.room_number}`.toLowerCase().includes(search) || room.beds.some(bed => bed.tenant?.name?.toLowerCase().includes(search))) &&
+    (`${room.property.name} room ${room.room_number}`.toLowerCase().includes(search) || room.beds.some(bed => (bed.tenant?.name ?? bed.booking?.name)?.toLowerCase().includes(search))) &&
     (roomFilter === 'all' || (roomFilter === 'vacant' && room.beds.some(b => !b.tenant && !b.booking && b.status === 'available')) || (roomFilter === 'notice' && room.beds.some(b => b.tenant && b.occupancy?.notice_end_date)))
   );
 
@@ -991,9 +991,10 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <span className="inline-block rounded-md bg-amber/10 px-1.5 py-0.5 text-[10px] font-bold text-amber">
-                    Room {room.room_number} · Bed {bed.bed_number}
+                    {room.property.name} · Room {room.room_number} · Bed {bed.bed_number}
                   </span>
-                  <p className="mt-1 text-sm font-semibold text-ink truncate">{booking.name}</p>
+                  <button type="button" className="mt-1 block min-h-9 text-sm font-semibold text-tint"
+                    onClick={() => onConvertBooking({ ...booking, property_id: room.property.id, room_id: room.id, bed_id: bed.id })}>{booking.name}</button>
                 </div>
                 {booking.phone && (
                   <span className="text-xs text-slate2 tabular-nums">{booking.phone}</span>
@@ -1019,7 +1020,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
                 className="flex-1 flex min-h-11 items-center justify-center gap-1 rounded-lg bg-green text-white py-1.5 text-xs font-semibold hover:bg-green-hover transition-colors shadow-2xs"
               >
                 <Plus className="h-3.5 w-3.5" />
-                Convert to Tenant
+                Open booking
               </button>
               <button
                 type="button"
