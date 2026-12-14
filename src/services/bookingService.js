@@ -107,3 +107,20 @@ export async function convertBooking(bookingId, tenantId) {
 
   if (fallbackError) throw fallbackError;
 }
+export async function saveFutureBooking(form, originalBed) {
+  const { data, error } = await supabase.rpc('save_future_booking', {
+    p_id: form.bookingId || form.requestId,
+    p_original_bed: originalBed,
+    p_room: form.roomId,
+    p_bed: form.bedId,
+    p_join: form.joinDate,
+    p_name: form.name,
+    p_phone: form.phone,
+    p_rent: form.monthlyRent,
+    p_fee: form.admissionFee,
+    p_deposit: form.depositAmount,
+    p_due: form.rentDueDay,
+  });
+  if (error) throw error;
+  return Array.isArray(data) ? data[0] : data;
+}
