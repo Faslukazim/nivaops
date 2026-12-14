@@ -1,3 +1,5 @@
+import MenuAction from './components/MenuAction';
+import { ArrowRightLeft, CalendarDays, DoorOpen, Undo2, UserRound } from 'lucide-react';
 import { FormHeading } from './components/FormHeading';
 import { isAcRoom, AC_MONTHLY_RENT } from './utils/roomPricing';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -388,14 +390,15 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
         <button ref={actionTrigger} type="button" aria-label={`More actions for ${tenant.name}`} aria-haspopup="dialog" aria-expanded={actionsOpen} onClick={() => setActionsOpen(true)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border text-slate2 hover:bg-mist"><MoreHorizontal className="h-5 w-5" /></button>
       </div>
       <ActionSheet title={tenant.name} subtitle={`Room ${roomNumber} · Bed ${bed.bed_number}`} open={actionsOpen} onClose={closeActions}>
-            {[
-              [occ.notice_end_date ? 'Edit vacate notice' : 'Schedule vacate', () => { setScheduleOnly(true); setVacating(true); }],
-              ['Move to another bed', () => setMoving(true)],
-              ['View tenant', () => onViewTenant?.(tenant.id)],
-              ...(isPaid ? [['Undo payment', () => setConfirmUndo(true)]] : []),
-              ['Vacate', () => { setScheduleOnly(false); setVacating(true); }],
-            ].map(([label, fn]) => <button key={label} type="button" className="block min-h-11 w-full rounded-lg px-3 py-2 text-left text-sm font-medium hover:bg-mist" onClick={() => chooseAction(fn)}>{label}</button>)}
-
+        <MenuAction icon={UserRound} onClick={() => chooseAction(() => onViewTenant?.(tenant.id))}>View tenant</MenuAction>
+        <MenuAction icon={ArrowRightLeft} onClick={() => chooseAction(() => setMoving(true))}>Move to another bed</MenuAction>
+        <MenuAction icon={CalendarDays} onClick={() => chooseAction(() => { setScheduleOnly(true); setVacating(true); })}>
+          {occ.notice_end_date ? 'Edit vacate notice' : 'Schedule vacate'}
+        </MenuAction>
+        <div className="mt-2 border-t border-border pt-2">
+          {isPaid && <MenuAction icon={Undo2} danger onClick={() => chooseAction(() => setConfirmUndo(true))}>Undo payment</MenuAction>}
+          <MenuAction icon={DoorOpen} danger onClick={() => chooseAction(() => { setScheduleOnly(false); setVacating(true); })}>Vacate</MenuAction>
+        </div>
       </ActionSheet>
       {confirmUndo && <div className="mt-2"><ConfirmInline message="Undo this payment?" confirmLabel="Undo payment" onCancel={() => setConfirmUndo(false)} onConfirm={async () => { await onMarkUnpaid(tenant.id); setConfirmUndo(false); }} /></div>}
 

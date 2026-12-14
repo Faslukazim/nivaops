@@ -1,3 +1,4 @@
+import MenuAction from './components/MenuAction';
 import { FormHeading, FormSection } from './components/FormHeading';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -140,7 +141,7 @@ function PropertyPill({ properties, selectedId, onChange, loading, canAddPropert
             aria-label="Property"
             value={selectedId}
             onChange={e => onChange(e.target.value)}
-            className={`appearance-none truncate rounded-full bg-mist pl-3.5 pr-8 ${compact ? 'min-h-11 text-sm' : 'py-1.5 text-xs'} font-semibold text-ink border border-black/[0.06] hover:border-black/[0.15] focus:outline-none focus:ring-2 focus:ring-black/10 cursor-pointer transition-colors ${fullWidth ? 'w-full' : ''}`}
+            className={`appearance-none truncate rounded-[14px] bg-white shadow-card pl-3.5 pr-8 ${compact ? 'min-h-11 text-sm' : 'py-1.5 text-xs'} font-semibold text-ink border border-black/[0.06] hover:border-black/[0.15] focus:outline-none focus:ring-2 focus:ring-tint/20 cursor-pointer transition-colors ${fullWidth ? 'w-full' : ''}`}
           >
             {properties.map(p => (
               <option key={p.id} value={p.id}>{p.name}</option>
@@ -160,33 +161,27 @@ function PropertyPill({ properties, selectedId, onChange, loading, canAddPropert
         </button>
       )}
       {!compact && isOwner && selectedId && properties.length > 0 && (
-        <div className="relative" ref={menuRef}>
+        <div className="relative" ref={menuRef} onKeyDown={event => {
+          if (showMenu && event.key === 'Escape') {
+            setShowMenu(false);
+            event.currentTarget.querySelector('button').focus();
+          }
+        }}>
           <button
             type="button"
             onClick={() => setShowMenu(v => !v)}
-            title="More options"
+            aria-label="Property actions" aria-expanded={showMenu}
             className="inline-flex items-center justify-center rounded-full bg-[#F5F5F7] border border-black/[0.06] p-1.5 text-slate2 hover:bg-black/[0.05] hover:text-ink transition-colors"
           >
             <MoreVertical className="h-3.5 w-3.5" />
           </button>
           {showMenu && (
-            <div className="absolute right-0 top-full mt-1.5 w-44 rounded-2xl border border-black/[0.06] bg-white/95 backdrop-blur-xl shadow-xl py-1.5 z-50 overflow-hidden">
-              <button
-                type="button"
-                onClick={() => { setShowRename(true); setShowMenu(false); }}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-ink hover:bg-[#F5F5F7] transition-colors text-left"
-              >
-                <Pencil className="h-3.5 w-3.5 text-slate2" />
-                Rename
-              </button>
-              <button
-                type="button"
-                onClick={() => { setShowMenu(false); onDeleteProperty(); }}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-coral hover:bg-coral/5 transition-colors text-left"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Delete property
-              </button>
+            <div className="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-[18px] border border-border bg-white shadow-lift">
+              <p className="today-deck break-words px-4 py-3 font-display font-bold text-ink">{selectedProperty?.name}</p>
+              <div className="p-2">
+                <MenuAction icon={Pencil} onClick={() => { setShowRename(true); setShowMenu(false); }}>Rename</MenuAction>
+                <MenuAction icon={Trash2} danger onClick={() => { setShowMenu(false); onDeleteProperty(); }}>Delete property</MenuAction>
+              </div>
             </div>
           )}
         </div>
@@ -408,7 +403,7 @@ function Header({ organizationName, properties, selectedPropertyId, onPropertyCh
             type="button"
             ref={menuTrigger}
             onClick={() => setMobileMenuOpen(true)}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/[0.05] text-slate2 transition-colors hover:bg-ink/[0.09] hover:text-ink sm:hidden"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-white shadow-card text-slate2 transition-colors hover:bg-ink/[0.09] hover:text-ink sm:hidden"
             aria-label="Workspace menu"
             aria-haspopup="dialog"
             aria-expanded={mobileMenuOpen}
@@ -420,29 +415,49 @@ function Header({ organizationName, properties, selectedPropertyId, onPropertyCh
 
       {mobileMenuOpen && createPortal(
         <dialog ref={menuDialog} aria-label="Workspace menu" onCancel={e => { e.preventDefault(); closeMenu(); }} onClick={e => { if (e.target === e.currentTarget) closeMenu(); }}
-          className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-2xl border border-border bg-white p-0 text-ink shadow-lift backdrop:bg-ink/40">
-          <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-border" aria-hidden="true" />
-            <header className="flex items-center justify-between gap-3 pb-4">
-              <div className="flex min-w-0 items-center gap-3"><div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-mist"><NivaLogo size={22} /></div><div className="min-w-0"><h2 className="break-words text-lg font-semibold">{organizationName || 'Workspace'}</h2><p className="text-xs text-slate2">{isOwner ? 'Owner' : 'Workspace member'}</p></div></div>
-              <IconBtn aria-label="Close menu" onClick={closeMenu}><X className="h-5 w-5" /></IconBtn>
+          className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto overscroll-contain [scrollbar-gutter:auto] rounded-t-[24px] border-0 bg-mist p-0 text-ink shadow-lift backdrop:bg-ink/40">
+          <div className="pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <header className="today-deck p-4">
+              <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-ink/15" aria-hidden="true" />
+              <div className="flex items-center gap-3">
+                <div className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-white shadow-card"><NivaLogo size={24} /></div>
+                <div className="min-w-0 flex-1">
+                  <h2 className="break-words font-display text-[22px] font-bold leading-tight tracking-tight">{organizationName || 'Workspace'}</h2>
+                  <p className="text-[13px] text-slate2">{isOwner ? 'Owner' : 'Workspace member'}</p>
+                </div>
+                <IconBtn aria-label="Close menu" onClick={closeMenu} className="min-h-11 min-w-11 bg-white shadow-card"><X size={18} /></IconBtn>
+              </div>
             </header>
-            <p className="mb-2 text-xs font-semibold text-slate2">Properties</p>
-            <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
-              {loadingProperties ? <p className="p-3 text-sm text-slate2">Loading properties…</p> : properties.map(p => <button key={p.id} type="button" aria-pressed={p.id === selectedPropertyId} onClick={() => runMenuAction(() => onPropertyChange(p.id))} className="flex min-h-12 w-full items-center gap-3 px-3 py-3 text-left hover:bg-mist">
-                <BedDouble className="h-5 w-5 shrink-0 text-slate2" /><span className="min-w-0 flex-1 break-words text-sm font-medium">{p.name}</span>{p.id === selectedPropertyId && <CheckCircle2 className="h-5 w-5 shrink-0 text-green" aria-label="Selected" />}
-              </button>)}
-              {isOwner && canAddProperty && <button type="button" onClick={() => runMenuAction(onAddProperty)} className="flex min-h-12 w-full items-center gap-3 px-3 text-sm font-medium text-green-hover hover:bg-mist"><Plus className="h-5 w-5"/> Add property</button>}
-            </div>
-            {isOwner && selected && <><p className="mb-2 mt-4 text-xs font-semibold text-slate2">Manage {selected.name}</p><div className="divide-y divide-border rounded-xl border border-border">
-              <button type="button" onClick={() => runMenuAction(() => setRenameOpen(true))} className="flex min-h-12 w-full items-center gap-3 px-3 text-sm font-medium hover:bg-mist"><Pencil className="h-4 w-4 text-slate2"/> Rename property</button>
-              <button type="button" onClick={() => runMenuAction(onDeleteProperty)} className="flex min-h-12 w-full items-center gap-3 px-3 text-sm font-medium text-coral hover:bg-coral/5"><Trash2 className="h-4 w-4"/> Delete property</button>
-            </div></>}
-            <p className="mb-2 mt-4 text-xs font-semibold text-slate2">App & account</p>
-            <div className="flex flex-col gap-2">
-              <UpdateAppButton className="w-full !justify-start !bg-white !px-3 !text-sm" />
-              {isAdmin && <button type="button" onClick={() => runMenuAction(onOpenAdmin)} className="flex min-h-12 items-center gap-3 rounded-xl border border-border px-3 text-sm font-medium"><ShieldCheck className="h-5 w-5 text-slate2"/> Admin panel</button>}
-              {onSignOut && <button type="button" onClick={() => runMenuAction(() => setSignOutOpen(true))} className="flex min-h-12 items-center gap-3 rounded-xl border border-border px-3 text-sm font-medium text-coral"><LogOut className="h-5 w-5"/> Sign out</button>}
+            <div className="space-y-4 px-4 pt-4">
+              <section>
+                <h3 className="mb-2 px-1 text-[13px] font-semibold text-slate2">Properties</h3>
+                <div className="space-y-1 rounded-[18px] bg-white p-2 shadow-card">
+                  {loadingProperties ? <p className="p-3 text-sm text-slate2">Loading properties…</p> : properties.map(p => (
+                    <button key={p.id} type="button" aria-pressed={p.id === selectedPropertyId} onClick={() => runMenuAction(() => onPropertyChange(p.id))}
+                      className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-mist aria-pressed:bg-tint/10 aria-pressed:text-tint">
+                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-tint/[0.08] text-tint"><BedDouble size={17} /></span>
+                      <span className="min-w-0 flex-1 break-words text-sm font-semibold">{p.name}</span>
+                      {p.id === selectedPropertyId && <CheckCircle2 size={18} aria-hidden="true" />}
+                    </button>
+                  ))}
+                  {isOwner && canAddProperty && <MenuAction icon={Plus} onClick={() => runMenuAction(onAddProperty)}>Add property</MenuAction>}
+                </div>
+              </section>
+              {isOwner && selected && <section>
+                <h3 className="mb-2 break-words px-1 text-[13px] font-semibold text-slate2">Manage {selected.name}</h3>
+                <div className="rounded-[18px] bg-white p-2 shadow-card">
+                  <MenuAction icon={Pencil} onClick={() => runMenuAction(() => setRenameOpen(true))}>Rename property</MenuAction>
+                  <MenuAction icon={Trash2} danger onClick={() => runMenuAction(onDeleteProperty)}>Delete property</MenuAction>
+                </div>
+              </section>}
+              <section>
+                <h3 className="mb-2 px-1 text-[13px] font-semibold text-slate2">App & account</h3>
+                <div className="rounded-[18px] bg-white p-2 shadow-card">
+                  <UpdateAppButton className="w-full !justify-start !gap-3 !border-0 !px-2 !text-sm [&>svg]:h-8 [&>svg]:w-8 [&>svg]:rounded-[10px] [&>svg]:bg-tint/10 [&>svg]:p-2 [&>svg]:text-tint" />
+                  {isAdmin && <MenuAction icon={ShieldCheck} onClick={() => runMenuAction(onOpenAdmin)}>Admin panel</MenuAction>}
+                  {onSignOut && <MenuAction icon={LogOut} danger onClick={() => runMenuAction(() => setSignOutOpen(true))}>Sign out</MenuAction>}
+                </div>
+              </section>
             </div>
           </div>
         </dialog>, document.body
@@ -466,97 +481,52 @@ const PAGES = [
   { id: 'finance',   label: 'Finance',  icon: BarChart2 },
 ];
 
-function BottomNav({ active, onChange }) {
+function NavigationItems({ active, onChange, layout }) {
+  const mobile = layout === 'mobile';
+  const sidebar = layout === 'sidebar';
+  return PAGES.map(({ id, label, icon: Icon }) => {
+    const selected = active === id;
+    const arrangement = mobile ? 'min-w-0 flex-col gap-0.5 py-1' : sidebar ? 'w-full gap-3 px-3 py-2.5' : 'flex-1 justify-center gap-2 py-1.5';
+    return (
+      <button key={id} type="button" onClick={() => onChange(id)} aria-current={selected ? 'page' : undefined}
+        className={`flex min-h-11 items-center rounded-[14px] font-medium transition-colors focus-visible:outline-tint ${arrangement} ${mobile ? 'text-xs' : 'text-sm'} ${selected ? 'font-semibold text-tint' : 'text-slate2 hover:bg-mist hover:text-ink'} ${selected && !mobile ? 'bg-tint/[0.08]' : ''}`}>
+        <span className={`grid shrink-0 place-items-center rounded-[11px] ${mobile ? 'h-8 w-12' : 'h-8 w-8'} ${selected ? 'bg-tint text-white shadow-card' : ''}`}>
+          <Icon size={mobile ? 20 : 18} aria-hidden="true" />
+        </span>
+        {label}
+        {sidebar && selected && <span aria-hidden="true" className="ml-auto h-1.5 w-1.5 rounded-full bg-tint" />}
+      </button>
+    );
+  });
+}
+
+function BottomNav(props) {
   return (
-    <nav
-      aria-label="Main navigation"
-      className="fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-black/[0.08] sm:hidden shadow-[0_-4px_24px_rgba(0,0,0,0.03)]"
-      style={{ paddingBottom: 'calc(max(env(safe-area-inset-bottom, 0px), 8px) + 0.35rem)' }}
-    >
-      <div className="grid grid-cols-4">
-        {PAGES.map(p => {
-          const Icon = p.icon;
-          const isActive = active === p.id;
-          return (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => onChange(p.id)}
-              aria-current={isActive ? 'page' : undefined}
-              className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 py-2 text-xs transition-colors ${isActive ? 'font-semibold text-ink' : 'font-medium text-slate2 hover:text-ink'}`}
-            >
-              <span className={`flex h-8 w-14 items-center justify-center rounded-xl ${isActive ? "bg-black/[0.06]" : ""}`}><Icon className="h-5 w-5" aria-hidden="true" /></span>
-              {p.label}
-            </button>
-          );
-        })}
-      </div>
+    <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-4 border-t border-border bg-white px-2 pt-1 shadow-[0_-4px_20px_rgba(15,23,42,0.04)] sm:hidden"
+      style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 8px)' }}>
+      <NavigationItems {...props} layout="mobile" />
     </nav>
   );
 }
 
-function Sidebar({ active, onChange, bookingCount = 0, overdueCount = 0 }) {
+function Sidebar({ active, onChange }) {
   return (
-    <aside className="hidden lg:flex fixed inset-y-0 left-0 z-40 w-60 flex-col bg-[#FBFBFD] border-r border-black/[0.06]" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
-      <button
-        type="button"
-        onClick={() => onChange('dashboard')}
-        className="flex items-center gap-2.5 px-6 h-16 shrink-0 border-b border-black/[0.06] text-left hover:opacity-90 transition-opacity"
-      >
-        <NivaLogo size={22} />
-        <span className="font-bold tracking-tight text-ink text-base">Niva<span className="text-green">Ops</span></span>
+    <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col overflow-y-auto border-r border-border bg-white lg:flex" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+      <button type="button" onClick={() => onChange('dashboard')} className="today-deck flex h-20 shrink-0 items-center gap-2.5 px-5 text-left">
+        <span className="grid h-10 w-10 place-items-center rounded-[13px] bg-white shadow-card"><NivaLogo size={24} /></span>
+        <span className="font-display text-xl font-bold tracking-tight text-ink">Niva<span className="text-tint">Ops</span></span>
       </button>
-      <nav aria-label="Main navigation" className="flex-1 px-3 py-4 flex flex-col gap-1">
-        {PAGES.map(p => {
-          const Icon = p.icon;
-          const isActive = active === p.id;
-          return (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => onChange(p.id)}
-              aria-current={isActive ? 'page' : undefined}
-              className={`relative flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                isActive
-                  ? 'bg-black/[0.06] text-ink font-semibold'
-                  : 'text-slate2 hover:text-ink hover:bg-black/[0.03]'
-              }`}
-            >
-              <Icon className={`h-4 w-4 ${isActive ? 'text-ink stroke-[2.2]' : 'text-slate2'}`} />
-              {p.label}
-            </button>
-          );
-        })}
+      <nav aria-label="Main navigation" className="flex flex-col gap-1.5 px-3 py-5">
+        <NavigationItems active={active} onChange={onChange} layout="sidebar" />
       </nav>
     </aside>
   );
 }
 
-function TopNav({ active, onChange, bookingCount = 0, overdueCount = 0 }) {
+function TopNav(props) {
   return (
-    <nav aria-label="Main navigation" className="hidden sm:flex lg:hidden border-b border-black/[0.06] bg-white px-6">
-      <div className="mx-auto max-w-5xl w-full flex gap-1">
-        {PAGES.map(p => {
-          const Icon = p.icon;
-          const isActive = active === p.id;
-          return (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => onChange(p.id)}
-              aria-current={isActive ? 'page' : undefined}
-              className={`relative inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
-                isActive
-                  ? 'border-ink text-ink'
-                  : 'border-transparent text-slate2 hover:text-ink'
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              {p.label}
-            </button>
-          );
-        })}
-      </div>
+    <nav aria-label="Main navigation" className="mx-6 hidden gap-1 rounded-[18px] bg-white p-1 shadow-card sm:flex lg:hidden">
+      <NavigationItems {...props} layout="tablet" />
     </nav>
   );
 }
@@ -2870,7 +2840,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
     >
-      <Sidebar active={page} onChange={navigateTo} bookingCount={effectivePendingBookings.length} overdueCount={tenants.filter(t => computeTenantStatus(t) === STATUS.OVERDUE).length} />
+      <Sidebar active={page} onChange={navigateTo} />
 
       {/* Swipe-back affordance */}
       {swipeBackX > 0 && (
@@ -2936,7 +2906,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         pageTitle={page === 'dashboard' ? 'Today' : PAGES.find(p => p.id === page)?.label}
         search={!loading && !loadingProperties && businessProperties.length > 0 && <WorkspaceSearch tenants={tenants} properties={businessProperties} onTenant={setViewingTenantId} onNavigate={navigateTo} onFinance={openFinanceTab} onAddTenant={()=>{setEditingTenant(null);setRoomPrefill({propertyId:selectedPropertyId});navigateTo('tenants');}}/>}
       />
-      <TopNav active={page} onChange={navigateTo} bookingCount={effectivePendingBookings.length} overdueCount={tenants.filter(t => computeTenantStatus(t) === STATUS.OVERDUE).length} />
+      <TopNav active={page} onChange={navigateTo} />
 
       {(pullY > 0 || refreshing) && (
         <div
