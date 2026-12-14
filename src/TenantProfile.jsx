@@ -1,7 +1,7 @@
 import { dateInIndia } from './utils/receiptDate';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronRight, Loader2, MessageCircle, Phone, X } from 'lucide-react';
+import { ChevronRight, ReceiptText, UserRound, Loader2, MessageCircle, Phone, X } from 'lucide-react';
 import { Btn, IconBtn, StatusBadge, fmt } from './components/ui';
 import { fetchTenantPaymentHistory } from './services/paymentService';
 import { getIdPhotoUrl } from './services/incomeService';
@@ -111,8 +111,12 @@ export default function TenantProfile({ tenant, properties, onClose, onOpenRent,
             </div>
           )}
 
-          <details className="rounded-xl border border-border">
-            <summary className="min-h-12 cursor-pointer px-3 py-3 text-sm font-semibold text-ink hover:bg-mist rounded-xl">Payment history</summary>
+          <details className="group overflow-hidden rounded-[18px] border border-border">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 p-3 text-sm font-semibold text-ink hover:bg-mist group-open:bg-mist [&::-webkit-details-marker]:hidden">
+              <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-tint/10 text-tint"><ReceiptText size={17} aria-hidden="true" /></span>
+              Payment history
+              <ChevronRight size={16} aria-hidden="true" className="ml-auto text-slate2 transition-transform group-open:rotate-90" />
+            </summary>
             {history === null ? (
               <div role="status" aria-label="Loading payment history" className="flex justify-center p-3">
                 <Loader2 className="h-4 w-4 animate-spin text-slate2" aria-hidden="true" />
@@ -139,8 +143,12 @@ export default function TenantProfile({ tenant, properties, onClose, onOpenRent,
             )}
           </details>
 
-          <details className="rounded-xl border border-border">
-            <summary className="min-h-12 cursor-pointer px-3 py-3 text-sm font-semibold text-ink hover:bg-mist rounded-xl">Tenant details</summary>
+          <details className="group overflow-hidden rounded-[18px] border border-border">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 p-3 text-sm font-semibold text-ink hover:bg-mist group-open:bg-mist [&::-webkit-details-marker]:hidden">
+              <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-tint/10 text-tint"><UserRound size={17} aria-hidden="true" /></span>
+              Tenant details
+              <ChevronRight size={16} aria-hidden="true" className="ml-auto text-slate2 transition-transform group-open:rotate-90" />
+            </summary>
             <dl className="space-y-2 border-t border-border p-3 text-sm">
               {phone && <div className="flex justify-between gap-2"><dt className="text-slate2">Phone</dt><dd>{tenant.phone}</dd></div>}
               {tenant.joinDate && <div className="flex justify-between gap-2"><dt className="text-slate2">Joined</dt><dd>{tenant.joinDate}</dd></div>}

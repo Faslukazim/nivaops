@@ -1,3 +1,5 @@
+import MenuAction from './components/MenuAction';
+import { CalendarDays, ChartColumn, Copy, DoorOpen, Undo2, UserRound } from 'lucide-react';
 import { FormHeading } from './components/FormHeading';
 import { dateInIndia } from './utils/receiptDate';
 // ─── Finance Page ─────────────────────────────────────────────────────────────
@@ -86,6 +88,18 @@ const SUB_TABS = [
 function SubNav({ active, onChange }) {
   const moreMenu = useRef(null);
   const report = SUB_TABS.slice(3).find(tab => tab.id === active);
+  useEffect(() => {
+    function dismiss(event) {
+      const menu = moreMenu.current;
+      if (menu?.open && !menu.contains(event.target)) menu.open = false;
+    }
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+    };
+  }, []);
 
   function select(tab) {
     if (moreMenu.current) moreMenu.current.open = false;
@@ -101,18 +115,22 @@ function SubNav({ active, onChange }) {
           {tab.label}
         </button>
       ))}
-      <details ref={moreMenu} className="relative">
+      <details ref={moreMenu} className="relative" onKeyDown={event => {
+        if (event.key === 'Escape' && event.currentTarget.open) {
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector('summary').focus();
+        }
+      }}>
         <summary className={`flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl px-2 sm:px-3 text-xs sm:text-sm font-semibold [&::-webkit-details-marker]:hidden ${report ? 'bg-white text-ink shadow-card' : 'text-slate2 hover:text-ink'}`}>
           {report?.label ?? 'More'}
           <ChevronDown className="h-4 w-4" aria-hidden="true" />
         </summary>
-        <div className="absolute right-0 top-full z-20 mt-2 w-36 rounded-xl border border-border bg-white p-1 shadow-lift">
+        <div className="absolute right-0 top-full z-20 mt-2 w-52 rounded-[18px] border border-border bg-white p-2 shadow-lift">
           {SUB_TABS.slice(3).map(tab => (
-            <button key={tab.id} type="button" aria-current={active === tab.id ? 'page' : undefined}
-              onClick={() => select(tab.id)}
-              className="block min-h-11 w-full rounded-lg px-3 text-left text-sm font-medium text-ink hover:bg-mist">
+            <MenuAction key={tab.id} icon={tab.id === 'income' ? TrendingUp : ChartColumn}
+              aria-current={active === tab.id ? 'page' : undefined} onClick={() => select(tab.id)}>
               {tab.label}
-            </button>
+            </MenuAction>
           ))}
         </div>
       </details>
@@ -183,7 +201,7 @@ function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid, onView
     statusLine = <p className="text-xs text-slate2">Due on day {r.dueDay ?? 1}</p>;
   }
 
-  const menuItem = 'block min-h-11 w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-ink hover:bg-mist focus-visible:outline focus-visible:outline-2';
+
   return (
     <div className="px-4 py-3">
       <div className="flex items-start justify-between gap-3">
@@ -213,16 +231,15 @@ function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid, onView
           <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
         </button>
         <ActionSheet title={r.name} subtitle="Rent actions" open={menuOpen} onClose={closeMenu}>
-            {canSchedule && !notice && <button type="button" className={menuItem} onClick={() => selectAction(() => onScheduleVacate?.(tenant, dueDate))}>Schedule vacate</button>}
-            {canSchedule && notice && <>
-              <button type="button" className={menuItem} onClick={() => selectAction(() => onScheduleVacate?.(tenant, notice))}>Edit notice</button>
-            </>}
-            {tenant && <button type="button" className={menuItem + ' !text-coral'} onClick={() => selectAction(() => onConfirmVacate?.(tenant))}>Vacate</button>}
-            {phone && <button type="button" className={menuItem} onClick={() => selectAction(copyPhone)}>Copy number</button>}
-            <button type="button" className={menuItem} onClick={() => selectAction(() => onViewTenant?.(r.tenantId))}>View tenant</button>
-            {st === STATUS.PAID && <button type="button" className={menuItem + ' text-coral'} onClick={() => selectAction(() => setConfirmUndo(true))}>Undo payment</button>}
-
-
+          <MenuAction icon={UserRound} onClick={() => selectAction(() => onViewTenant?.(r.tenantId))}>View tenant</MenuAction>
+          {phone && <MenuAction icon={Copy} onClick={() => selectAction(copyPhone)}>Copy number</MenuAction>}
+          {canSchedule && <MenuAction icon={CalendarDays} onClick={() => selectAction(() => onScheduleVacate?.(tenant, notice || dueDate))}>
+            {notice ? 'Edit notice' : 'Schedule vacate'}
+          </MenuAction>}
+          {(tenant || st === STATUS.PAID) && <div className="mt-2 border-t border-border pt-2">
+            {st === STATUS.PAID && <MenuAction icon={Undo2} danger onClick={() => selectAction(() => setConfirmUndo(true))}>Undo payment</MenuAction>}
+            {tenant && <MenuAction icon={DoorOpen} danger onClick={() => selectAction(() => onConfirmVacate?.(tenant))}>Vacate</MenuAction>}
+          </div>}
         </ActionSheet>
       </div>
       {confirmUndo && <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-mist px-3 py-2 text-xs">

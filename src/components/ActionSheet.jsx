@@ -19,12 +19,20 @@ export default function ActionSheet({ title, subtitle, open, onClose, children }
   return createPortal(
     <dialog ref={ref} aria-label={title} onCancel={event => { event.preventDefault(); onClose(); }}
       onClick={event => { if (event.target === event.currentTarget) onClose(); }}
-      className="action-sheet fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none overflow-y-auto rounded-t-2xl border border-border bg-white p-0 text-ink shadow-lift backdrop:bg-ink/40 sm:inset-0 sm:m-auto sm:w-80 sm:rounded-2xl">
-      <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto mb-2 h-1 w-8 rounded-full bg-border sm:hidden" aria-hidden="true" />
-        <header className="flex items-start justify-between gap-2 px-3 pb-3 pt-1"><div className="min-w-0"><h2 className="break-words text-base font-semibold">{title}</h2>{subtitle && <p className="mt-1 text-xs text-slate2">{subtitle}</p>}</div><button type="button" aria-label="Close menu" onClick={onClose} className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-slate2 hover:bg-mist"><X className="h-5 w-5"/></button></header>
-        <div className="divide-y divide-border">{children}</div>
-        <button type="button" className="mt-3 min-h-11 w-full rounded-xl bg-mist text-sm font-semibold text-ink" onClick={onClose}>Cancel</button>
+      className="action-sheet [scrollbar-gutter:auto] fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none overflow-y-auto rounded-t-[24px] border border-border bg-white p-0 text-ink shadow-lift backdrop:bg-ink/40 sm:inset-0 sm:m-auto sm:w-96 sm:rounded-[22px]">
+      <div className="pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <header className="today-deck p-4">
+          <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-ink/15 sm:hidden" aria-hidden="true" />
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="break-words font-display text-[22px] font-bold leading-tight tracking-tight">{title}</h2>
+              {subtitle && <p className="mt-1 break-words text-[13px] text-slate2">{subtitle}</p>}
+            </div>
+            <button type="button" aria-label="Close menu" onClick={onClose} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white text-slate2 shadow-card hover:text-ink"><X size={18} /></button>
+          </div>
+        </header>
+        <div className="space-y-1 p-3">{children}</div>
+        <div className="px-4"><button type="button" className="min-h-11 w-full rounded-xl bg-mist text-sm font-semibold text-ink hover:bg-ink/5" onClick={onClose}>Cancel</button></div>
       </div>
     </dialog>, document.body);
 }
