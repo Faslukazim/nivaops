@@ -13,7 +13,8 @@ import { logActivity, fetchRecentActivity } from './services/activityService';
 import { fetchProperties, fetchRoomsWithBeds, updatePropertyUpiId, updatePropertyName, createProperty, deleteProperty } from './services/propertyService';
 import { fetchExpenses, fetchCommonExpenses } from './services/financeService';
 import { seedSampleWorkspace, clearSampleWorkspace } from './services/seedService';
-import { fetchBookings, convertBooking } from './services/bookingService';
+import { dateInIndia } from './utils/receiptDate';
+import { fetchBookings, convertBooking, saveFutureBooking } from './services/bookingService';
 import { hasSupabaseConfig } from './lib/supabase';
 import { STATUS, computeRecordStatus, computeTenantStatus } from './utils/paymentStatus';
 import { isAcRoom, AC_MONTHLY_RENT } from './utils/roomPricing';
@@ -658,6 +659,8 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   const admissionRequest = useRef(null);
   const [form, setForm] = useState(emptyForm);
   const fullPhone = form.phone;
+  const future = !initialTenant && form.joinDate > dateInIndia();
+  const submitLabel = initialTenant ? 'Save changes' : future ? 'Save booking' : prefill?.bookingId ? 'Check in' : 'Add tenant';
   const [phoneError, setPhoneError] = useState('');
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(initialTenant?.idPhotoUrl ?? null);
@@ -670,6 +673,10 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   const [advanceAlreadyPaid, setAdvanceAlreadyPaid] = useState(0);
 
   useEffect(() => {
+    admissionRequest.current = null;
+    setDayGuestMode(false);
+    setPhotoFile(null);
+    setPhotoPreview(initialTenant?.idPhotoUrl ?? null);
     const rawPhone = initialTenant?.phone ?? prefill?.prefillPhone ?? '';
     const parsedPhone = parsePhoneNumberFromString(normalizePhone(rawPhone) || rawPhone, 'IN');
     const localPhone = parsedPhone?.number ?? rawPhone;
@@ -704,6 +711,8 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
         phone: localPhone,
         joinDate: prefill.joinDate ?? new Date().toISOString().slice(0, 10),
         bookingId: prefill.bookingId ?? null,
+        rentDueDay: String(Math.min(Number((prefill.joinDate || dateInIndia()).slice(-2)), 28)),
+        ...prefill.terms,
       });
       setAdvanceAlreadyPaid(Number(prefill.advanceAmount || 0));
     } else {
@@ -758,7 +767,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
       setPhoneError('Please enter the tenant\'s real name.');
       return;
     }
-    if (!isValidPhone(fullPhone)) {
+    if ((!future || fullPhone.trim()) && !isValidPhone(fullPhone)) {
       setPhoneError('Enter a valid Indian mobile number or include the international country code.');
       return;
     }
@@ -771,9 +780,13 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
       setPhoneError('Monthly rent must be greater than 0');
       return;
     }
-    const today = new Date().toISOString().slice(0, 10);
-    if (form.joinDate > today) {
+    const today = dateInIndia();
+    if (initialTenant && form.joinDate > today) {
       setPhoneError('Join date cannot be in the future');
+      return;
+    }
+    if (!future && prefill?.bookingId && form.bedId !== prefill.bedId) {
+      setPhoneError('Check in to the reserved bed first, then use Move to switch beds.');
       return;
     }
     const dueDay = Math.min(Number(form.rentDueDay || form.joinDate?.slice(8, 10) || 1), 28);
@@ -786,6 +799,8 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
       await onSubmit({
         ...form,
         requestId: admissionRequest.current,
+        saveAsBooking: future,
+        originalBed: prefill?.bookingId ? prefill.bedId : null,
         phone: normalizePhone(fullPhone),
         monthlyRent: rent,
         rentDueDay: dueDay,
@@ -809,9 +824,9 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-green/5 px-4 py-4 sm:px-6">
-        <h2 className="text-lg font-semibold text-ink">{initialTenant ? 'Edit tenant' : 'Add tenant'}</h2>
+        <h2 className="text-lg font-semibold text-ink">{initialTenant ? 'Edit tenant' : future || prefill?.bookingId ? 'Booking details' : 'Add tenant'}</h2>
         <div className="flex items-center gap-2">
-          {!initialTenant && (
+          {!initialTenant && !prefill?.bookingId && (
             <div className="flex rounded-lg border border-border overflow-hidden text-xs font-semibold">
               <button type="button" aria-pressed={!dayGuestMode} onClick={() => setDayGuestMode(false)} className={`min-h-11 px-3 py-1.5 transition-colors ${!dayGuestMode ? 'bg-green-hover text-white' : 'text-slate2 hover:bg-mist'}`}>Monthly</button>
               <button type="button" aria-pressed={dayGuestMode} onClick={() => setDayGuestMode(true)}  className={`min-h-11 px-3 py-1.5 transition-colors ${dayGuestMode  ? 'bg-green-hover text-white' : 'text-slate2 hover:bg-mist'}`}>Day Guest</button>
@@ -886,7 +901,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
           </label>
           <div>
             <Label>Phone</Label>
-            <input aria-label="Phone number" type="tel" required autoComplete="tel" inputMode="tel"
+            <input aria-label="Phone number" type="tel" required={!future} autoComplete="tel" inputMode="tel"
               value={form.phone}
               className={inputCls}
               placeholder="Mobile number or +91 number"
@@ -921,7 +936,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
               required
               type="date"
               value={form.joinDate}
-              max={new Date().toISOString().slice(0, 10)}
+              max={initialTenant ? dateInIndia() : undefined}
               onChange={e => {
                 const d = e.target.value;
                 set('joinDate', d);
@@ -1018,7 +1033,11 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
         })()}
 
         {/* ID Photo */}
-        <div>
+        {future ? (
+          <p role="status" className="rounded-xl bg-mist p-3 text-sm text-ink">
+            Bed reserved only. Rent starts when you confirm check-in. Capture ID at check-in.
+          </p>
+        ) : <div>
           <Label>ID Photo</Label>
           <div className="mt-1.5 flex items-center gap-3">
             <label className="flex items-center gap-2 cursor-pointer rounded-lg border border-border px-3 py-2.5 text-sm font-semibold text-slate2 hover:bg-mist transition-colors">
@@ -1030,8 +1049,8 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
               <img src={photoPreview} alt="ID" className="h-12 w-16 rounded-lg object-cover border border-border" />
             )}
           </div>
-        </div>
-
+        </div>}
+        {phoneError && <p role="alert" className="text-sm text-coral">{phoneError}</p>}
         <Btn
           variant="primary"
           disabled={saving}
@@ -1040,7 +1059,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
           {...{ type: 'submit' }}
         >
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-          {initialTenant ? 'Save changes' : 'Add tenant'}
+          {submitLabel}
         </Btn>
       </form>
       )}
@@ -1330,7 +1349,7 @@ function PendingBookings({ bookings, onConvertBooking, properties }) {
               onClick={() => onConvertBooking(b)}
               className="shrink-0 text-xs font-semibold text-success border border-success/30 rounded-lg px-2.5 py-1.5 hover:bg-success/5 transition-colors"
             >
-              Convert
+              Open booking
             </button>
           </div>
         ))}
@@ -1419,6 +1438,11 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, room
         <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink">Today</h1>
       </header>
       <TodayBoard properties={properties} tenants={allTenants ?? tenants} active={active} refreshKey={revision} roomsVersion={roomsVersion}
+        onBooked={(propertyId, bedId) => {
+          const matches = pendingBookings.filter(b => bedId ? b.bed_id === bedId : propertyId === 'all' || b.property_id === propertyId);
+          if (matches.length === 1) onConvertBooking(matches[0]);
+          else onGoToRooms();
+        }}
         onRooms={onRoomsFor} onOpenRent={() => onOpenFinanceTab('rent', 'check')} />
       <DailyAttention properties={properties} tenants={tenants} active={active} revision={revision} onFinance={onOpenFinanceTab} onRooms={onGoToRooms} upiId={upiId} onTenant={onViewTenant}/>
       <section className="overflow-hidden rounded-[18px] bg-white shadow-card">
@@ -2492,7 +2516,16 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   async function handleAdd(tenant) {
     setSaving(true); setError('');
     try {
-      const { _photoFile, bookingId, advanceAmount, bookingAdvance, ...rest } = tenant;
+      const { _photoFile, bookingId, advanceAmount, bookingAdvance, saveAsBooking, originalBed, ...rest } = tenant;
+      if (saveAsBooking) {
+        const saved = await saveFutureBooking(tenant, originalBed);
+        setPendingBookings(rows => [saved, ...rows.filter(b => b.id !== saved.id)]);
+        setRoomsVersion(v => v + 1);
+        setAddedTenant(null);
+        toast.success(saved.name + ' booked for ' + saved.expected_join_date + '. Rent has not started.');
+        navigateTo('rooms');
+        return;
+      }
       const advance = Number(bookingAdvance || advanceAmount || 0);
       const c = await createTenant({
         ...rest,
@@ -2589,7 +2622,13 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       prefillName: booking.name,
       prefillPhone: booking.phone,
       advanceAmount: Number(booking.advance_amount || 0),
-      joinDate: booking.expected_join_date || new Date().toISOString().slice(0, 10),
+      joinDate: booking.expected_join_date || dateInIndia(),
+      terms: booking.move_in_terms && {
+        monthlyRent: String(booking.move_in_terms.monthlyRent),
+        rentDueDay: String(booking.move_in_terms.rentDueDay),
+        admissionFee: String(booking.move_in_terms.admissionFee),
+        depositAmount: String(booking.move_in_terms.depositAmount),
+      },
     });
     setEditingTenant(null);
     navigateTo('tenants');

@@ -81,7 +81,7 @@ const countStates = props => {
   return counts;
 };
 
-function BedMap({ property, showName, onRooms }) {
+function BedMap({ property, showName, onRooms, onBooked }) {
   return (
     <div className="grid gap-2">
       {showName && (
@@ -97,7 +97,11 @@ function BedMap({ property, showName, onRooms }) {
             {rooms.map(room => (
               <div key={room.id} title={`Room ${room.number}`}
                 className="grid grid-cols-[repeat(2,13px)] gap-[3px] rounded-[7px] border border-ink/[0.07] bg-ink/[0.03] p-1">
-                {room.beds.map(bed => (
+                {room.beds.map(bed => bed.state === 'book' && onBooked ? (
+                  <button key={bed.id} type="button" aria-label={'Open booking for ' + bed.title}
+                    onClick={() => onBooked(property.id, bed.id)}
+                    className={`today-bed block h-[9px] w-[13px] rounded-[3px] ${CELL.book}`} />
+                ) : (
                   <i key={bed.id} title={bed.title} className={`today-bed block h-[9px] w-[13px] rounded-[3px] ${CELL[bed.state]}`} />
                 ))}
               </div>
@@ -136,7 +140,7 @@ function RentMeter({ model, month, onOpenRent }) {
   );
 }
 
-export function TodayBoard({ properties, tenants, active, refreshKey, roomsVersion, onRooms, onOpenRent }) {
+export function TodayBoard({ properties, tenants, active, refreshKey, roomsVersion, onRooms, onBooked, onOpenRent }) {
   const { data, ym, retry } = useTodayData({ properties, active, refreshKey, roomsVersion });
   if (!properties.length) return null;
   if (!data || data.error) {
@@ -149,10 +153,10 @@ export function TodayBoard({ properties, tenants, active, refreshKey, roomsVersi
     );
   }
   const month = new Date(ym + '-02').toLocaleDateString('en-IN', { month: 'long' });
-  return <TodayBoardView model={buildModel(data, tenants, properties, ym)} month={month} onRooms={onRooms} onOpenRent={onOpenRent} />;
+  return <TodayBoardView model={buildModel(data, tenants, properties, ym)} month={month} onBooked={onBooked} onRooms={onRooms} onOpenRent={onOpenRent} />;
 }
 
-export function TodayBoardView({ model, month, onRooms, onOpenRent }) {
+export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent }) {
   const [shown, setShown] = useState('all');
   const visible = shown === 'all' ? model.props : model.props.filter(p => p.id === shown);
   const counts = countStates(visible);
@@ -167,7 +171,7 @@ export function TodayBoardView({ model, month, onRooms, onOpenRent }) {
           {staying}<span className="ml-2 font-sans text-[17px] font-medium tracking-normal text-slate2">staying tonight</span>
         </p>
         <p className="mt-1.5 text-sm text-slate2">
-          <b className="font-semibold text-ink">{counts.empty + counts.book} beds open</b> of {total}{counts.book ? ` · ${counts.book} already booked` : ''}
+          <b className="font-semibold text-ink">{counts.empty} available</b> of {total}{counts.book ? ` · ${counts.book} already booked` : ''}
         </p>
         {many && (
           <div className="mt-4 flex gap-0.5 rounded-[10px] bg-ink/[0.06] p-0.5" role="group" aria-label="Show property">
@@ -180,11 +184,17 @@ export function TodayBoardView({ model, month, onRooms, onOpenRent }) {
           </div>
         )}
         <div className="mt-3 grid gap-1">
-          {visible.map(p => <BedMap key={p.id} property={p} showName={many && shown === 'all'} onRooms={onRooms} />)}
+          {visible.map(p => <BedMap key={p.id} property={p} showName={many && shown === 'all'} onRooms={onRooms} onBooked={onBooked} />)}
         </div>
         {total === 0 && <p className="mt-3 text-sm text-slate2">No rooms set up yet.</p>}
         <div className="mt-4 flex flex-wrap gap-x-3.5 gap-y-2 border-t border-ink/[0.08] pt-3.5 text-[13px] text-slate2">
-          {BED_STATES.filter(s => counts[s.key] || ['paid', 'empty'].includes(s.key)).map(s => (
+          {BED_STATES.filter(s => counts[s.key] || ['paid', 'empty'].includes(s.key)).map(s => s.key === 'book' && onBooked ? (
+            <button key={s.key} type="button" onClick={() => onBooked(shown)}
+              className="flex min-h-9 items-center gap-1.5 font-semibold text-tint">
+              <i aria-hidden="true" className={`block h-2 w-3 rounded-[2px] ${s.cell}`} />
+              Booked {counts.book}<ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          ) : (
             <span key={s.key} className="flex items-center gap-1.5">
               <i className={`block h-2 w-3 rounded-[2px] ${s.cell}`} aria-hidden="true" />{s.label}
               <b className="font-display font-semibold tabular-nums text-ink">{counts[s.key]}</b>
