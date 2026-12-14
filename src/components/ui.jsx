@@ -72,7 +72,7 @@ export function fmt(value, maximumFractionDigits = 0) {
 
 export function Label({ children, className = '' }) {
   return (
-    <span className={`text-xs font-medium leading-snug text-slate2 ${className}`}>
+    <span className={`field-caption text-xs font-medium leading-snug text-slate2 ${className}`}>
       {children}
     </span>
   );
@@ -179,15 +179,15 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly 
       <div className="absolute inset-0 bg-black/30 " onClick={() => { if (!saving) onCancel(); }} />
       <div className="relative w-full sm:max-w-sm bg-white rounded-t-[28px] sm:rounded-[24px] border border-black/[0.06] shadow-2xl max-h-[92dvh] overflow-y-auto pb-[env(safe-area-inset-bottom)]">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-black/[0.06]">
+        <div className="today-deck flex items-center justify-between px-5 py-4">
           <div>
-            <h2 className="font-semibold text-ink">{scheduleOnly ? (tenant.noticeEndDate ? 'Edit Vacate Notice' : 'Schedule Vacate') : 'Vacate Tenant'}</h2>
+            <h2 className="font-display text-[22px] font-bold tracking-tight text-ink">{scheduleOnly ? (tenant.noticeEndDate ? 'Edit Vacate Notice' : 'Schedule Vacate') : 'Vacate Tenant'}</h2>
             <p className="text-xs text-slate2 mt-0.5">{tenant.name} · Room {tenant.roomNumber} Bed {tenant.bedNumber}</p>
           </div>
           <IconBtn variant="ghost" disabled={saving} onClick={() => { if (!saving) onCancel(); }}><X className="h-4 w-4" /></IconBtn>
         </div>
 
-        <div className="p-4 flex flex-col gap-4">
+        <div className="entry-form p-4 flex flex-col gap-4">
           {/* End date */}
           <label className="block">
             <Label>Move-Out Date</Label>
@@ -555,7 +555,7 @@ export function MoneyInput({ value, onChange, min = 0, max = Infinity, label, cl
   const num = Number(value) || 0;
   const adjust = delta => onChange(String(Math.min(max, Math.max(min, Math.round((num + delta) * 100) / 100))));
   return (
-    <div className={`flex items-center rounded-lg border border-border bg-white overflow-hidden ${className}`}>
+    <div className={`money-control flex items-center rounded-lg border border-border bg-white overflow-hidden ${className}`}>
       <button
         type="button"
         aria-label="Decrease by ₹500"
@@ -645,10 +645,10 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
       onCancel={event => { event.preventDefault(); if (!saving.current) onCancel(); }}
       className="fixed inset-x-0 bottom-0 top-auto m-0 w-full max-h-[90dvh] max-w-none overflow-hidden rounded-t-2xl border border-border bg-white p-0 text-ink shadow-lift backdrop:bg-ink/40 sm:inset-0 sm:m-auto sm:max-w-sm sm:rounded-2xl"
     >
-      <form onSubmit={handleSubmit} className="flex max-h-[89dvh] flex-col">
+      <form onSubmit={handleSubmit} className="entry-form flex max-h-[89dvh] flex-col">
         <div className="min-h-0 space-y-3 overflow-y-auto p-5">
-          <div>
-            <h2 id={titleId} className="text-lg font-semibold">Record payment</h2>
+          <div className="today-deck -mx-5 -mt-5 p-5">
+            <h2 id={titleId} className="font-display text-[22px] font-bold tracking-tight">Record payment</h2>
             <p className="mt-1 break-words text-sm text-slate2">{record.name} · Room {record.roomNumber} · Bed {record.bedNumber}</p>
             {context && <p className="mt-0.5 break-words text-sm text-slate2">{context}</p>}
           </div>

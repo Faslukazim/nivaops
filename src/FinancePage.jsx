@@ -1,3 +1,4 @@
+import { FormHeading } from './components/FormHeading';
 import { dateInIndia } from './utils/receiptDate';
 // ─── Finance Page ─────────────────────────────────────────────────────────────
 // Sub-tabs: Rent | Income | Expenses | P&L
@@ -545,9 +546,9 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
   return (
     <div className="flex flex-col gap-3">
       {showForm ? (
-        <Card className="p-4">
-          <h2 className="font-display text-[22px] font-bold tracking-tight text-ink">{editingExpense ? 'Edit expense' : 'Add expense'}</h2>
-          <form onSubmit={handleAdd} className="mt-4 flex flex-col gap-3">
+        <Card className="overflow-hidden !rounded-[20px] !border-0">
+          <FormHeading kind="rent">{editingExpense ? 'Edit expense' : 'Add expense'}</FormHeading>
+          <form onSubmit={handleAdd} className="entry-form flex flex-col gap-4 p-4 sm:p-5">
             <fieldset disabled={saving} className="grid min-w-0 gap-3 sm:grid-cols-2">
               <label className="block min-w-0 text-sm font-medium text-ink sm:col-span-2">Expense belongs to<select required value={form.allocation || ''} onChange={event => set('allocation', event.target.value)} className={inputCls}><option value="" disabled>Choose property</option>{eligibleProperties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}<option value="common">Common · Both properties</option></select>{form.allocation === 'common' && <p className="mt-1 text-xs font-normal text-slate2">Counted once in combined accounts, excluded from individual property expenses.</p>}</label>
               <label className="block min-w-0 text-sm font-medium text-ink">
@@ -836,15 +837,15 @@ function IncomeTab({ financeIds, selectedPropertyId, organizationId, tenants }) 
         </Btn>
       ) : (
         <Card className="overflow-hidden !rounded-[18px] !border-0">
-          <SectionHeader title="Add Income" action={<IconBtn variant="ghost" onClick={() => { setShowForm(false); setForm(emptyIncomeForm()); setPhotoFile(null); setPhotoPreview(null); }}><ChevronLeft className="h-4 w-4" /></IconBtn>} />
-          <form onSubmit={handleAdd} className="p-4 flex flex-col gap-3">
+          <FormHeading kind="receipt" action={<IconBtn aria-label="Close income form" variant="ghost" onClick={() => { setShowForm(false); setForm(emptyIncomeForm()); setPhotoFile(null); setPhotoPreview(null); }}><ChevronLeft className="h-4 w-4" /></IconBtn>}>Add income</FormHeading>
+          <form onSubmit={handleAdd} className="entry-form p-4 sm:p-5 flex flex-col gap-4">
             {/* Type chips */}
             <div>
               <Label>Type</Label>
               <div className="mt-1.5 flex flex-wrap gap-2">
                 {INCOME_TYPE_CHIPS.map(chip => (
                   <button key={chip.id} type="button" onClick={() => set('typeChip', chip.id)}
-                    className={`rounded-full px-3 py-1.5 text-xs font-semibold border transition-colors ${form.typeChip === chip.id ? 'bg-ink text-white border-ink' : 'bg-white text-slate2 border-border hover:border-slate2/40'}`}>
+                    className={`rounded-xl min-h-11 px-3 py-1.5 text-[13px] font-semibold border transition-colors ${form.typeChip === chip.id ? 'bg-tint/10 text-tint border-tint/30' : 'bg-white text-slate2 border-border hover:border-slate2/40'}`}>
                     {chip.label}
                   </button>
                 ))}
@@ -861,7 +862,7 @@ function IncomeTab({ financeIds, selectedPropertyId, organizationId, tenants }) 
                     <input type="tel" value={form.phone} onChange={e => set('phone', e.target.value)} className={`mt-1.5 ${inputCls}`} placeholder="9876543210" inputMode="tel" />
                   </label>
                 </div>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid gap-3 sm:grid-cols-3">
                   <label className="block"><Label>Daily Rate (₹)</Label>
                     <input required type="number" min="1" value={form.daily_rate} onChange={e => set('daily_rate', e.target.value)} className={`mt-1.5 ${inputCls}`} placeholder="300" />
                   </label>
@@ -881,7 +882,7 @@ function IncomeTab({ financeIds, selectedPropertyId, organizationId, tenants }) 
                 <div>
                   <Label>ID Photo</Label>
                   <div className="mt-1.5 flex items-center gap-3">
-                    <label className="flex items-center gap-2 cursor-pointer rounded-lg border border-border px-3 py-2.5 text-sm font-semibold text-slate2 hover:bg-mist transition-colors">
+                    <label className="id-capture">
                       <Camera className="h-4 w-4" />{photoPreview ? 'Retake' : 'Capture ID'}
                       <input type="file" accept="image/*" capture="environment" onChange={e => { const f = e.target.files?.[0]; if (f) { setPhotoFile(f); setPhotoPreview(URL.createObjectURL(f)); } }} className="sr-only" />
                     </label>

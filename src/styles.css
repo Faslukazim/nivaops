@@ -151,3 +151,22 @@ dialog {
 @keyframes today-bed-in { from { opacity: 0; transform: scale(.4); } }
 .today-meter-tip { box-shadow: 0 0 10px #22C06E; }
 @media (prefers-reduced-motion: reduce) { .today-bed { animation: none; } }
+
+/* Entry forms opt in so search boxes and dashboard controls keep their own layout. */
+.entry-form :is(input:not([type="file"],[type="checkbox"],[type="radio"],[type="hidden"],[type="range"],.money-control input), select, textarea),
+.entry-form .money-control {
+  @apply min-h-11 min-w-0 max-w-full rounded-xl border border-border bg-mist text-ink transition-colors;
+}
+.entry-form :is(input:not([type="file"],[type="checkbox"],[type="radio"],[type="hidden"],[type="range"]),select,textarea):focus,
+.entry-form .money-control:focus-within {
+  @apply border-tint bg-white outline-none ring-2 ring-tint/20;
+}
+.entry-form .money-control input:focus { @apply bg-transparent ring-0; }
+.entry-form .money-control button { @apply w-11 text-tint hover:bg-tint/10; }
+.entry-form .money-control input { @apply font-display text-base font-semibold tabular-nums; }
+.entry-form :is(label, div) > .field-caption { @apply text-[13px] font-medium text-ink; }
+.entry-form :is(select, input):disabled { @apply cursor-not-allowed text-slate2 opacity-60; }
+.entry-form button[type="submit"] { @apply min-h-12 rounded-xl; }
+.entry-form .id-capture {
+  @apply flex min-h-16 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-tint/40 bg-tint/5 text-sm font-semibold text-tint transition-colors hover:bg-tint/10 focus-within:ring-2 focus-within:ring-tint;
+}

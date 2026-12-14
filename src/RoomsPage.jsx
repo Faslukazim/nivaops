@@ -1,3 +1,4 @@
+import { FormHeading } from './components/FormHeading';
 import { isAcRoom, AC_MONTHLY_RENT } from './utils/roomPricing';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -106,8 +107,8 @@ function MoveBedForm({ tenant, fromRoomId, rooms, onConfirm, onCancel, saving })
   const selectCls = 'w-full appearance-none rounded-lg border border-border bg-white px-3 py-2 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-ink/20 focus:border-ink disabled:bg-mist disabled:text-slate2';
 
   return (
-    <div className="border-t border-border bg-mist px-4 py-3">
-      <p className="text-xs font-semibold text-ink mb-3">
+    <div className="entry-form today-deck border-t border-border px-4 py-4">
+      <p className="font-display text-lg font-bold tracking-tight text-ink mb-3">
         Move {tenant.name} to a new bed
       </p>
 
@@ -192,15 +193,15 @@ function BookBedForm({ bedNumber, onSave, onCancel }) {
   }
 
   return (
-    <div className="border-t border-border bg-mist px-4 py-3">
-      <p className="text-xs font-semibold text-ink mb-3">Book Bed {bedNumber}</p>
+    <div className="entry-form today-deck border-t border-border px-4 py-4">
+      <p className="font-display text-lg font-bold tracking-tight text-ink mb-3">Book bed {bedNumber}</p>
       {err && <p className="mb-2 text-xs text-coral">{err}</p>}
       <form onSubmit={handleSubmit} className="flex flex-col gap-2">
-        <input autoFocus value={name} onChange={e => setName(e.target.value)} className={inputCls} placeholder="Visitor name *" />
+        <input autoFocus aria-label="Visitor name" value={name} onChange={e => setName(e.target.value)} className={inputCls} placeholder="Visitor name *" />
         <input value={phone} onChange={e => setPhone(e.target.value)} className={inputCls} placeholder="Phone number" />
         <div className="grid grid-cols-2 gap-2">
-          <input type="number" min="0" value={advance} onChange={e => setAdvance(e.target.value)} className={inputCls} placeholder="Advance paid (₹)" />
-          <input type="date" value={joinDate} onChange={e => setJoinDate(e.target.value)} className={inputCls} />
+          <input type="number" min="0" aria-label="Advance paid" value={advance} onChange={e => setAdvance(e.target.value)} className={inputCls} placeholder="Advance paid (₹)" />
+          <input type="date" aria-label="Join date" value={joinDate} onChange={e => setJoinDate(e.target.value)} className={inputCls} />
         </div>
         <div className="flex gap-2 pt-1">
           <Btn variant="secondary" size="sm" onClick={onCancel} {...{ type: 'button' }}>Cancel</Btn>
@@ -740,12 +741,13 @@ function AddRoomSheet({ onSave, onCancel, rooms, properties, defaultPropertyId }
         className="w-full sm:max-w-sm bg-white rounded-t-2xl sm:rounded-2xl p-5 shadow-xl max-h-[90dvh] overflow-y-auto"
         style={{ paddingBottom: 'calc(max(env(safe-area-inset-bottom, 0px), 16px) + 1rem)' }}
       >
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-bold text-ink">Add Room</h3>
-          <button type="button" onClick={onCancel} className="text-slate2 hover:text-ink"><X className="h-5 w-5" /></button>
+        <div className="-mx-5 -mt-5 mb-5">
+          <FormHeading kind="room" action={
+            <button type="button" onClick={onCancel} aria-label="Close room form" className="grid h-11 w-11 place-items-center rounded-xl text-slate2 hover:bg-white"><X size={18} /></button>
+          }>Add room</FormHeading>
         </div>
         {err && <p className="mb-3 text-sm text-coral">{err}</p>}
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <form onSubmit={handleSubmit} className="entry-form flex flex-col gap-4">
           {properties.length > 1 && (
             <label className="block">
               <Label>Property</Label>
@@ -762,6 +764,17 @@ function AddRoomSheet({ onSave, onCancel, rooms, properties, defaultPropertyId }
             <Label>Number of beds</Label>
             <input type="number" min="1" max="20" value={beds} onChange={e => setBeds(e.target.value)} className={`mt-1.5 ${inputCls}`} />
           </label>
+          {Number.isInteger(Number(beds)) && beds > 0 && beds <= 20 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-mist p-3">
+              <div className="min-w-0">
+                <p className="break-words font-display font-semibold text-ink">{roomNumber.trim() ? 'Room ' + roomNumber.trim() : 'New room'}</p>
+                <p className="text-xs text-slate2">{Number(beds)} {Number(beds) === 1 ? 'bed' : 'beds'}</p>
+              </div>
+              <div className="grid grid-cols-5 gap-1" aria-hidden="true">
+                {Array.from({ length: Number(beds) }, (_, i) => <span key={i} className="h-3 w-4 rounded-[4px] border border-tint/50 bg-white" />)}
+              </div>
+            </div>
+          )}
           <div className="flex gap-2 pt-1">
             <Btn variant="ghost" className="flex-1 justify-center" onClick={onCancel} {...{ type: 'button' }}>Cancel</Btn>
             <Btn variant="primary" className="flex-1 justify-center" disabled={saving} {...{ type: 'submit' }}>
