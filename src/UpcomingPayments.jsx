@@ -1,3 +1,4 @@
+import { FormHeading } from './components/FormHeading';
 import { useEffect, useRef, useState } from 'react';
 import { Card, fmt } from './components/ui';
 import { supabase } from './lib/supabase';
@@ -107,9 +108,9 @@ export default function UpcomingPayments({ organizationId, buildings, propertyFi
     {error && <div role="alert" className="rounded-xl bg-coral/10 p-3 text-sm text-coral">{error}
       {!form && <button className={button} onClick={() => { setError(''); reload(n => n + 1); }}>Retry</button>}
     </div>}
-    {form && <Card className="p-4">
-      <form key={form.type + (form.bill?.id ?? '')} onSubmit={submit} className="grid gap-3">
-        <h3 className="font-semibold">{form.type === 'new' ? 'Add a bill' : form.type === 'pay' ? `Record payment: ${form.bill.label}` : `Stop scheduling: ${form.bill.label}`}</h3>
+    {form && <Card className="overflow-hidden !rounded-[20px] !border-0">
+      <form key={form.type + (form.bill?.id ?? '')} onSubmit={submit} className="entry-form grid gap-4 p-4 sm:p-5">
+        <div className="-mx-4 -mt-4 sm:-mx-5 sm:-mt-5"><FormHeading kind="bill">{form.type === 'new' ? 'Add a bill' : form.type === 'pay' ? `Record payment: ${form.bill.label}` : `Stop scheduling: ${form.bill.label}`}</FormHeading></div>
         {form.type === 'new' && <>
           <FormField label="Bill name"><input className={field} name="label" required maxLength="120" placeholder="Building rent, breakfast or Wi-Fi" /></FormField>
           <FormField label="Expense category"><select name="category" className={field}>{categories.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></FormField>

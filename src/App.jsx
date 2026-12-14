@@ -1,3 +1,4 @@
+import { FormHeading, FormSection } from './components/FormHeading';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -88,10 +89,10 @@ function RenamePropertyModal({ currentName, onSave, onClose }) {
       <div className="w-full max-w-xs rounded-2xl bg-white border border-black/[0.08] shadow-2xl p-6"
         onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm font-bold text-ink">Rename property</h2>
+          <h2 className="font-display text-xl font-bold tracking-tight text-ink">Rename property</h2>
           <button onClick={onClose} className="text-slate2 hover:text-ink"><X className="h-4 w-4" /></button>
         </div>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+        <form onSubmit={handleSubmit} className="entry-form flex flex-col gap-3">
           <input
             autoFocus
             value={name}
@@ -227,11 +228,11 @@ function AddPropertyModal({ organizationId, onCreated, onClose }) {
       <div className="w-full max-w-xs rounded-2xl bg-white border border-black/[0.08] shadow-2xl p-6"
         onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm font-bold text-ink">Add property</h2>
+          <h2 className="font-display text-xl font-bold tracking-tight text-ink">Add property</h2>
           <button onClick={onClose} className="text-slate2 hover:text-ink"><X className="h-4 w-4" /></button>
         </div>
         {error && <p className="text-xs text-coral mb-3">{error}</p>}
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+        <form onSubmit={handleSubmit} className="entry-form flex flex-col gap-3">
           <input
             autoFocus
             type="text"
@@ -828,22 +829,32 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   const inputCls2 = 'w-full rounded-lg border border-border px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ink/20 focus:border-ink';
 
   return (
-    <Card className="overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border today-deck px-4 py-4 sm:px-6">
-        <h2 className="font-display text-[22px] font-bold tracking-tight text-ink">{initialTenant ? 'Edit tenant' : prefill?.bookingId ? 'Booking details' : bookingMode ? 'Add booking' : 'Add tenant'}</h2>
-        <div className="flex items-center gap-2">
-          {!initialTenant && !prefill?.bookingId && !prefill?.bookingOnly && (
-            <div className="flex rounded-lg border border-border overflow-hidden text-xs font-semibold">
-              <button type="button" aria-pressed={!dayGuestMode} onClick={() => setDayGuestMode(false)} className={`min-h-11 px-3 py-1.5 transition-colors ${!dayGuestMode ? 'bg-green-hover text-white' : 'text-slate2 hover:bg-mist'}`}>Monthly</button>
-              <button type="button" aria-pressed={dayGuestMode} onClick={() => setDayGuestMode(true)}  className={`min-h-11 px-3 py-1.5 transition-colors ${dayGuestMode  ? 'bg-green-hover text-white' : 'text-slate2 hover:bg-mist'}`}>Day Guest</button>
-            </div>
-          )}
-          <IconBtn variant="ghost" onClick={onCancel} title="Close"><X className="h-4 w-4" /></IconBtn>
+    <div className="entry-form min-w-0 space-y-3">
+      <header className="today-deck flex flex-wrap items-center justify-between gap-3 rounded-[22px] p-4 sm:p-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-tint text-white">
+            {initialTenant ? <Pencil size={20} /> : <UserPlus size={21} />}
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-[13px] font-medium text-slate2">{properties.find(p => p.id === form.propertyId)?.name || 'Tenants'}</p>
+            <h2 className="font-display text-[26px] font-bold leading-tight tracking-tight text-ink">
+              {initialTenant ? 'Edit tenant' : dayGuestMode ? 'Add day guest' : prefill?.bookingId ? 'Booking details' : bookingMode ? 'Add booking' : 'Add tenant'}
+            </h2>
+          </div>
         </div>
-      </div>
-
+        <IconBtn variant="ghost" onClick={onCancel} aria-label="Close form" className="order-2 bg-white shadow-card"><X size={18} /></IconBtn>
+        {!initialTenant && !prefill?.bookingId && !prefill?.bookingOnly && (
+          <div role="group" aria-label="Stay type" className="order-3 grid w-full grid-cols-2 rounded-[14px] bg-ink/[0.05] p-0.5 sm:order-1 sm:ml-auto sm:w-auto">
+            {['Monthly', 'Day guest'].map((label, index) => (
+              <button key={label} type="button" aria-pressed={dayGuestMode === Boolean(index)} onClick={() => setDayGuestMode(Boolean(index))}
+                className="min-h-11 rounded-xl px-4 text-[13px] font-semibold text-slate2 aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-card">{label}</button>
+            ))}
+          </div>
+        )}
+      </header>
       {dayGuestMode && !initialTenant ? (
-        <form onSubmit={handleAddDayGuest} className="flex flex-col gap-5 p-4 sm:p-6">
+        <form onSubmit={handleAddDayGuest} className="flex flex-col gap-4 rounded-[18px] bg-white p-4 shadow-card sm:p-5">
+          <FormHeading kind="person" compact>Guest details</FormHeading>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block">
               <Label>Name</Label>
@@ -869,15 +880,15 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
             </label>
           </div>
           {guestForm.daily_rate && guestForm.days && (
-            <div className="rounded-lg bg-mist px-3 py-2.5 flex items-center justify-between">
+            <div className="today-deck rounded-2xl p-4 flex items-center justify-between">
               <Label>Total</Label>
-              <span className="text-sm font-bold text-ink tabular-nums">{fmt(Number(guestForm.daily_rate) * Number(guestForm.days))}</span>
+              <span className="font-display text-2xl font-bold text-ink tabular-nums">{fmt(Number(guestForm.daily_rate) * Number(guestForm.days))}</span>
             </div>
           )}
           <div>
             <Label>ID Photo</Label>
             <div className="mt-1.5 flex items-center gap-3">
-              <label className="flex items-center gap-2 cursor-pointer rounded-lg border border-border px-3 py-2.5 text-sm font-semibold text-slate2 hover:bg-mist transition-colors">
+              <label className="id-capture">
                 <Camera className="h-4 w-4" />
                 {guestPhotoPreview ? 'Retake' : 'Capture ID'}
                 <input type="file" accept="image/*" capture="environment" onChange={handleGuestPhotoChange} className="sr-only" />
@@ -892,209 +903,210 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
           </Btn>
         </form>
       ) : (
-      <form onSubmit={handleSubmit} className="flex flex-col gap-5 p-4 sm:p-6">
-        <h3 className="border-b border-border pb-2 text-sm font-semibold text-ink">Contact details</h3>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="block">
-            <Label>Name</Label>
-            <input
-              required
-              value={form.name}
-              onChange={e => set('name', e.target.value)}
-              className={inputCls}
-              placeholder="Full name"
-            />
-          </label>
-          <div>
-            <Label>Phone</Label>
-            <input aria-label="Phone number" type="tel" required={!bookingMode} autoComplete="tel" inputMode="tel"
-              value={form.phone}
-              className={inputCls}
-              placeholder="Mobile number or +91 number"
-              onChange={e => { set('phone', e.target.value); setPhoneError(''); }} />
-            <p className="mt-1 text-xs text-slate2">Indian numbers or international numbers with country code.</p>
-            {phoneError && <p className="mt-1 text-xs text-coral">{phoneError}</p>}
-          </div>
-        </div>
-
-        <h3 className="border-b border-border pb-2 text-sm font-semibold text-ink">Room assignment</h3>
-        <BedSelector
-          properties={properties}
-          propertyId={form.propertyId}
-          roomId={form.roomId}
-          bedId={form.bedId}
-          onPropertyChange={v => set('propertyId', v)}
-          onRoomChange={v => setForm(f => ({ ...f, roomId: v, monthlyRent: initialTenant ? f.monthlyRent : isAcRoom(v) ? String(AC_MONTHLY_RENT) : isAcRoom(f.roomId) ? emptyForm.monthlyRent : f.monthlyRent }))}
-          onBedChange={v => set('bedId', v)}
-          editingBedId={initialTenant?.bedId}
-          reservedBedId={prefill?.bedId}
-        />
-
-        <h3 className="border-b border-border pb-2 text-sm font-semibold text-ink">Rent and fees</h3>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="block">
-            <Label>Monthly rent{isAcRoom(form.roomId) ? ' · AC standard ₹9,000' : ''}</Label>
-            <MoneyInput value={form.monthlyRent} onChange={v => set('monthlyRent', v)} className="mt-1.5" />
-          </label>
-          <label className="block">
-            <Label>Join date</Label>
-            <input
-              required
-              type="date"
-              value={form.joinDate}
-              max={initialTenant ? dateInIndia() : undefined}
-              min={bookingMode ? dateInIndia() : undefined}
-              onChange={e => {
-                const d = e.target.value;
-                set('joinDate', d);
-                setCheckIn(false);
-                if (!initialTenant && d) set('rentDueDay', String(Math.min(Number(d.slice(8, 10)), 28)));
-              }}
-              className={inputCls}
-            />
-          </label>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="block">
-            <Label>Rent Due Day <span className="text-slate2 font-normal">(1–28)</span></Label>
-            <input
-              required
-              type="number"
-              min="1"
-              max="28"
-              value={form.rentDueDay}
-              onChange={e => set('rentDueDay', String(Math.min(Number(e.target.value), 28)))}
-              className={`mt-1.5 ${inputCls}`}
-              placeholder="e.g. 5"
-            />
-            <p className="mt-1 text-xs text-slate2">Rent is due on this day every month</p>
-          </label>
-          <div />
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="block">
-            <Label>Admission Fee <span className="text-slate2 font-normal">(one-time)</span></Label>
-            <MoneyInput value={form.admissionFee} onChange={v => set('admissionFee', v)} className="mt-1.5" />
-            {initialTenant && <p className="mt-1 text-xs text-slate2">One-time, already collected — for records only</p>}
-          </label>
-          <label className="block">
-            <Label>Security Deposit <span className="text-slate2 font-normal">(refundable)</span></Label>
-            <MoneyInput value={form.depositAmount} onChange={v => set('depositAmount', v)} className="mt-1.5" />
-          </label>
-        </div>
-
-        {!initialTenant && (() => {
-          const currentMonth = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
-          if (!bookingMode && form.joinDate && form.joinDate.slice(0, 7) < currentMonth) {
-            return (
-              <div className="rounded-xl border border-border bg-mist p-4">
-                <Label>Monthly rent</Label>
-                <p className="text-lg font-bold text-ink">{fmt(Number(form.monthlyRent) || 0)}</p>
-                <p className="mt-1 text-xs text-slate2">Existing tenant. Record this month’s rent when paid. Admission and deposit belong to the original move-in.</p>
-              </div>
-            );
-          }
-          const fin = calculateMoveInFinancials({
-            monthlyRent: form.monthlyRent,
-            admissionFee: form.admissionFee,
-            depositAmount: form.depositAmount,
-            bookingAdvance: advanceAlreadyPaid + Number(payment),
-          });
-          return (
-            <div className="rounded-xl border border-green/20 bg-green/5 p-4 flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <Label>Move-in total</Label>
-                  <p className="text-xs text-slate2 mt-0.5">
-                    Rent ({fmt(fin.breakdown.rent)}) + Admission ({fmt(fin.breakdown.admissionFee)}) + Deposit ({fmt(fin.breakdown.depositAmount)})
-                  </p>
-                </div>
-                <p className="shrink-0 text-lg font-bold text-ink tabular-nums">
-                  {fmt(fin.totalCharges)}
-                </p>
-              </div>
-
-              {prefill?.advanceHistory?.length > 0 && (
-                <div className="border-t border-border pt-3 text-sm">
-                  <h3 className="font-semibold text-ink">Payment history</h3>
-                  {prefill.advanceHistory.map((entry, i) => (
-                    <div key={i} className="mt-1 flex justify-between text-slate2">
-                      <span>{entry.opening ? 'Opening balance' : 'Recorded'} · {dateInIndia(new Date(entry.recorded_at))}</span>
-                      <span>{fmt(entry.amount)}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {bookingMode && (
+        <form onSubmit={handleSubmit} className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(300px,34%)]">
+          <div className="min-w-0 space-y-3">
+            <FormSection kind="person" title="Contact details">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block">
-                  <Label>{advanceAlreadyPaid ? 'Additional payment (₹)' : 'Booking advance (₹)'}</Label>
-                  <input type="number" inputMode="numeric" min="0" step="1"
-                    max={Math.max(0, fin.totalCharges - advanceAlreadyPaid)} placeholder="0"
-                    value={payment} onChange={e => setPayment(e.target.value)} className={inputCls} />
-                  <span className="mt-1 block text-xs text-slate2">Enter only the new amount received. Leave blank for no payment.</span>
+                  <Label>Name</Label>
+                  <input
+                    required
+                    value={form.name}
+                    onChange={e => set('name', e.target.value)}
+                    className={inputCls}
+                    placeholder="Full name"
+                  />
                 </label>
-              )}
-              {(bookingMode || advanceAlreadyPaid > 0) && (
-                <div className="pt-3 border-t border-black/[0.06] flex flex-col gap-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-leaf">{Number(payment) ? 'Total advance after saving' : 'Advance paid'}</span>
-                    <span className="text-sm font-bold text-leaf tabular-nums">{fmt(fin.bookingAdvance)}</span>
-                  </div>
-                  <div className="flex items-center justify-between rounded-lg bg-white p-3 border border-black/[0.06]">
-                    <div>
-                      <span className="text-xs font-bold text-ink block">Remaining Balance</span>
-                      <span className="text-[11px] text-slate2">Amount left to collect</span>
-                    </div>
-                    <span className="text-base font-bold text-coral tabular-nums">
-                      {fmt(fin.balance)}
-                    </span>
-                  </div>
-
+                <div>
+                  <Label>Phone</Label>
+                  <input aria-label="Phone number" type="tel" required={!bookingMode} autoComplete="tel" inputMode="tel"
+                    value={form.phone}
+                    className={inputCls}
+                    placeholder="Mobile number or +91 number"
+                    onChange={e => { set('phone', e.target.value); setPhoneError(''); }} />
+                  <p className="mt-1 text-xs text-slate2">Include the country code for international numbers.</p>
+                  {phoneError && <p className="mt-1 text-xs text-coral">{phoneError}</p>}
                 </div>
-              )}
-            </div>
-          );
-        })()}
+              </div>
+            </FormSection>
+            <FormSection kind="room" title="Room assignment">
+              <BedSelector
+                properties={properties}
+                propertyId={form.propertyId}
+                roomId={form.roomId}
+                bedId={form.bedId}
+                onPropertyChange={v => set('propertyId', v)}
+                onRoomChange={v => setForm(f => ({ ...f, roomId: v, monthlyRent: initialTenant ? f.monthlyRent : isAcRoom(v) ? String(AC_MONTHLY_RENT) : isAcRoom(f.roomId) ? emptyForm.monthlyRent : f.monthlyRent }))}
+                onBedChange={v => set('bedId', v)}
+                editingBedId={initialTenant?.bedId}
+                reservedBedId={prefill?.bedId}
+              />
+            </FormSection>
+            <FormSection kind="rent" title="Rent and fees">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="block sm:col-span-2">
+                  <Label>Monthly rent{isAcRoom(form.roomId) ? ' · AC standard ₹9,000' : ''}</Label>
+                  <MoneyInput value={form.monthlyRent} onChange={v => set('monthlyRent', v)} className="mt-1.5" />
+                </label>
+                <label className="block">
+                  <Label>Join date</Label>
+                  <input
+                    required
+                    type="date"
+                    value={form.joinDate}
+                    max={initialTenant ? dateInIndia() : undefined}
+                    min={bookingMode ? dateInIndia() : undefined}
+                    onChange={e => {
+                      const d = e.target.value;
+                      set('joinDate', d);
+                      setCheckIn(false);
+                      if (!initialTenant && d) set('rentDueDay', String(Math.min(Number(d.slice(8, 10)), 28)));
+                    }}
+                    className={inputCls}
+                  />
+                </label>
+                <label className="block">
+                  <Label>Rent due day <span className="text-slate2 font-normal">(1–28)</span></Label>
+                  <input
+                    required
+                    type="number"
+                    min="1"
+                    max="28"
+                    value={form.rentDueDay}
+                    onChange={e => set('rentDueDay', String(Math.min(Number(e.target.value), 28)))}
+                    className={`mt-1.5 ${inputCls}`}
+                    placeholder="e.g. 5"
+                  />
+                  <p className="mt-1 text-xs text-slate2">Repeats every month</p>
+                </label>
+              </div>
 
-        {prefill?.bookingId && form.joinDate <= dateInIndia() && !Number(payment) && (
-          <label className="flex min-h-11 items-center gap-2 text-sm font-medium text-ink">
-            <input type="checkbox" checked={checkIn} onChange={e => setCheckIn(e.target.checked)} />
-            Check in and start rent on {form.joinDate}
-          </label>
-        )}
-        {bookingMode ? (
-          <p role="status" className="rounded-xl bg-mist p-3 text-sm text-ink">
-            Bed reserved only. Rent starts when you confirm check-in. Capture ID at check-in.
-          </p>
-        ) : <div>
-          <Label>ID Photo</Label>
-          <div className="mt-1.5 flex items-center gap-3">
-            <label className="flex items-center gap-2 cursor-pointer rounded-lg border border-border px-3 py-2.5 text-sm font-semibold text-slate2 hover:bg-mist transition-colors">
-              <Camera className="h-4 w-4" />
-              {photoPreview ? 'Retake' : 'Capture ID'}
-              <input type="file" accept="image/*" capture="environment" onChange={handlePhotoChange} className="sr-only" />
-            </label>
-            {photoPreview && (
-              <img src={photoPreview} alt="ID" className="h-12 w-16 rounded-lg object-cover border border-border" />
-            )}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <Label>Admission fee <span className="text-slate2 font-normal">(one-time)</span></Label>
+                  <MoneyInput value={form.admissionFee} onChange={v => set('admissionFee', v)} className="mt-1.5" />
+                  {initialTenant && <p className="mt-1 text-xs text-slate2">One-time, already collected — for records only</p>}
+                </label>
+                <label className="block">
+                  <Label>Security deposit <span className="text-slate2 font-normal">(refundable)</span></Label>
+                  <MoneyInput value={form.depositAmount} onChange={v => set('depositAmount', v)} className="mt-1.5" />
+                </label>
+              </div>
+            </FormSection>
           </div>
-        </div>}
-        {phoneError && <p role="alert" className="text-sm text-coral">{phoneError}</p>}
-        <Btn
-          variant="primary"
-          disabled={saving}
-          className="w-full py-3 justify-center"
-          onClick={undefined}
-          {...{ type: 'submit' }}
-        >
-          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-          {submitLabel}
-        </Btn>
-      </form>
+          <div className="min-w-0 space-y-3 lg:sticky lg:top-24">
+            {!initialTenant && (() => {
+              const currentMonth = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
+              if (!bookingMode && form.joinDate && form.joinDate.slice(0, 7) < currentMonth) {
+                return (
+                  <div className="today-deck rounded-[18px] p-5">
+                    <Label>Monthly rent</Label>
+                    <p className="font-display text-[30px] font-bold text-ink">{fmt(Number(form.monthlyRent) || 0)}</p>
+                    <p className="mt-1 text-xs text-slate2">Existing tenant. Record this month’s rent when paid. Admission and deposit belong to the original move-in.</p>
+                  </div>
+                );
+              }
+              const fin = calculateMoveInFinancials({
+                monthlyRent: form.monthlyRent,
+                admissionFee: form.admissionFee,
+                depositAmount: form.depositAmount,
+                bookingAdvance: advanceAlreadyPaid + Number(payment),
+              });
+              return (
+                <div className="today-deck flex flex-col gap-4 rounded-[20px] p-4 sm:p-5">
+                  <div>
+                    <div className="flex items-center gap-2 text-sm font-semibold text-tint">
+                      <ReceiptText size={17} aria-hidden="true" /> Move-in total
+                    </div>
+                    <p className="mt-1 break-words font-display text-[32px] font-bold leading-tight tracking-tight tabular-nums text-ink">{fmt(fin.totalCharges)}</p>
+                  </div>
+                  <dl className="space-y-2.5 border-t border-dashed border-ink/20 pt-3 text-[13px] text-slate2">
+                    {[['Monthly rent', fin.breakdown.rent], ['Admission fee', fin.breakdown.admissionFee], ['Security deposit', fin.breakdown.depositAmount]].map(([label, amount]) => (
+                      <div className="flex flex-wrap justify-between gap-1" key={label}>
+                        <dt>{label}</dt><dd className="font-semibold tabular-nums text-ink">{fmt(amount)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {prefill?.advanceHistory?.length > 0 && (
+                    <div className="border-t border-border pt-3 text-sm">
+                      <h3 className="font-semibold text-ink">Payment history</h3>
+                      {prefill.advanceHistory.map((entry, i) => (
+                        <div key={i} className="mt-1 flex justify-between text-slate2">
+                          <span>{entry.opening ? 'Opening balance' : 'Recorded'} · {dateInIndia(new Date(entry.recorded_at))}</span>
+                          <span>{fmt(entry.amount)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {bookingMode && (
+                    <label className="block">
+                      <Label>{advanceAlreadyPaid ? 'Additional payment (₹)' : 'Booking advance (₹)'}</Label>
+                      <input type="number" inputMode="numeric" min="0" step="1"
+                        max={Math.max(0, fin.totalCharges - advanceAlreadyPaid)} placeholder="0"
+                        value={payment} onChange={e => setPayment(e.target.value)} className={inputCls} />
+                      <span className="mt-1 block text-xs text-slate2">Enter only the new amount received. Leave blank for no payment.</span>
+                    </label>
+                  )}
+                  {(bookingMode || advanceAlreadyPaid > 0) && (
+                    <div className="pt-3 border-t border-black/[0.06] flex flex-col gap-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-leaf">{Number(payment) ? 'Total advance after saving' : 'Advance paid'}</span>
+                        <span className="text-sm font-bold text-leaf tabular-nums">{fmt(fin.bookingAdvance)}</span>
+                      </div>
+                      <div className="flex items-center justify-between rounded-lg bg-white p-3 border border-black/[0.06]">
+                        <div>
+                          <span className="text-xs font-bold text-ink block">Remaining balance</span>
+                          <span className="text-[11px] text-slate2">Amount left to collect</span>
+                        </div>
+                        <span className="text-base font-bold text-coral tabular-nums">
+                          {fmt(fin.balance)}
+                        </span>
+                      </div>
+
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {prefill?.bookingId && form.joinDate <= dateInIndia() && !Number(payment) && (
+              <label className="flex min-h-11 items-center gap-2 text-sm font-medium text-ink">
+                <input type="checkbox" checked={checkIn} onChange={e => setCheckIn(e.target.checked)} />
+                Check in and start rent on {form.joinDate}
+              </label>
+            )}
+            {bookingMode ? (
+              <p role="status" className="rounded-xl bg-mist p-3 text-sm text-ink">
+                Bed reserved only. Rent starts when you confirm check-in. Capture ID at check-in.
+              </p>
+            ) : <div className="rounded-[18px] bg-white p-4 shadow-card">
+              <FormHeading kind="identity" compact>ID photo</FormHeading>
+              <div className="mt-1.5 flex items-center gap-3">
+                <label className="id-capture">
+                  <Camera className="h-4 w-4" />
+                  {photoPreview ? 'Retake' : 'Capture ID'}
+                  <input type="file" accept="image/*" capture="environment" onChange={handlePhotoChange} className="sr-only" />
+                </label>
+                {photoPreview && (
+                  <img src={photoPreview} alt="ID" className="h-12 w-16 rounded-lg object-cover border border-border" />
+                )}
+              </div>
+            </div>}
+            {phoneError && <p role="alert" className="text-sm text-coral">{phoneError}</p>}
+            <Btn
+              variant="primary"
+              disabled={saving}
+              className="w-full !bg-tint py-3 justify-center hover:!bg-green-hover"
+              onClick={undefined}
+              {...{ type: 'submit' }}
+            >
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              {submitLabel}
+            </Btn>
+          </div>
+        </form>
       )}
-    </Card>
+    </div>
   );
 }
 
@@ -1547,8 +1559,8 @@ function UpiSettings({ propertyId, upiId, onSave }) {
 
   return (
     <Card className="overflow-hidden">
-      <SectionHeader title="Property Settings" />
-      <form onSubmit={handleSave} className="p-4 flex flex-col gap-3">
+      <FormHeading kind="property">Property settings</FormHeading>
+      <form onSubmit={handleSave} className="entry-form p-4 flex flex-col gap-3">
         <label className="block">
           <Label>GPay / UPI ID</Label>
           <p className="text-xs text-slate2 mt-0.5 mb-1.5">Added to WhatsApp rent reminders so tenants can pay instantly.</p>
@@ -1633,7 +1645,7 @@ function RazorpaySettings({ organizationId }) {
             </Btn>
           </>
         ) : (
-          <form onSubmit={handleSave} className="flex flex-col gap-3">
+          <form onSubmit={handleSave} className="entry-form flex flex-col gap-3">
             <p className="text-xs text-slate2">
               Get these from your Razorpay Dashboard → Settings → API Keys. Use Test keys (rzp_test_...) to try it safely first.
             </p>
@@ -1771,7 +1783,7 @@ function TeamSettings({ organizationId }) {
             Add staff / manager
           </Btn>
         ) : (
-          <form onSubmit={handleInvite} className="flex flex-col gap-3">
+          <form onSubmit={handleInvite} className="entry-form flex flex-col gap-3">
             {error && <p className="text-xs text-coral">{error}</p>}
             <label className="block">
               <Label>Email</Label>
@@ -2079,7 +2091,7 @@ function TenantsPage({
   }
 
   return (
-    <div className={`grid min-w-0 grid-cols-1 gap-4 ${showForm ? 'xl:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]' : ''}`}>
+    <div className="grid min-w-0 grid-cols-1 gap-5">
       {showForm && (
         <div className="min-w-0">
           <TenantForm
