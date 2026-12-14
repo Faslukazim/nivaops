@@ -1,6 +1,5 @@
 import { hasSupabaseConfig, supabase } from '../lib/supabase';
 import { calculateMoveInFinancials } from '../utils/financialEngine';
-import { convertBooking } from './bookingService';
 
 const STORAGE_KEY = 'stayb-tenants';
 
@@ -46,11 +45,11 @@ function writeLocalTenants(tenants) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(tenants));
 }
 
-function toUiTenant(occupancy, convertedBooking) {
+function toUiTenant(occupancy) {
   const monthlyRent = Number(occupancy.monthly_rent ?? 0);
   const admissionFee = Number(occupancy.admission_fee ?? 0);
   const depositAmount = Number(occupancy.deposit_amount ?? 0);
-  const bookingAdvance = Number(convertedBooking?.advance_amount ?? occupancy.booking_advance ?? 0);
+  const bookingAdvance = Number(occupancy.booking_advance ?? 0);
 
   const fin = calculateMoveInFinancials({
     monthlyRent,
@@ -88,7 +87,7 @@ function toUiTenant(occupancy, convertedBooking) {
     remainingDueToCollect: fin.remainingDueToCollect,
     moveInCollection: fin.totalCharges,
     bookingAdvance: fin.bookingAdvance,
-    bookingId: convertedBooking?.id ?? occupancy.booking_id ?? null,
+    bookingId: occupancy.booking_id ?? null,
     id_photo_url: occupancy.tenant.id_photo_url ?? null,
     noticeEndDate: occupancy.notice_end_date ?? null,
     noticeDepositAction: occupancy.notice_deposit_action ?? null,
@@ -156,44 +155,9 @@ export async function fetchTenants(propertyId) {
 
   if (propertyId) query.eq('property_id', propertyId);
 
-  const bookingsQuery = supabase
-    .from('bookings')
-    .select('id, bed_id, advance_amount, status, name')
-    .in('status', ['converted', 'pending']);
-  if (propertyId) bookingsQuery.eq('property_id', propertyId);
-
-  const [{ data, error }, { data: allBookings }] = await Promise.all([
-    query,
-    bookingsQuery.then(r => r, () => ({ data: [] })),
-  ]);
+  const { data, error } = await query;
   if (error) throw error;
-
-  const convertedByBed = {};
-  const pendingByBed = {};
-  for (const b of allBookings ?? []) {
-    if (b.status === 'converted') {
-      if (!convertedByBed[b.bed_id]) convertedByBed[b.bed_id] = b;
-    } else if (b.status === 'pending') {
-      if (!pendingByBed[b.bed_id]) pendingByBed[b.bed_id] = b;
-    }
-  }
-
-  return data.map(occ => {
-    let booking = convertedByBed[occ.bed_id];
-    if (!booking && pendingByBed[occ.bed_id]) {
-      const p = pendingByBed[occ.bed_id];
-      const tenantName = (occ.tenant?.name || '').trim().toLowerCase();
-      const bookingName = (p.name || '').trim().toLowerCase();
-      if (tenantName && bookingName && tenantName === bookingName) {
-        booking = p;
-        // Auto-reconcile booking in background
-        convertBooking(p.id, occ.tenant?.id).catch(err => {
-          console.warn('Auto-reconciliation of booking failed in fetchTenants:', err);
-        });
-      }
-    }
-    return toUiTenant(occ, booking);
-  });
+  return data.map(toUiTenant);
 }
 
 export async function createTenant(tenant) {
@@ -218,11 +182,7 @@ export async function createTenant(tenant) {
     },
   });
   if (error) throw error;
-  const convertedBooking = (tenant.bookingAdvance || tenant.advanceAmount) ? {
-    advance_amount: tenant.bookingAdvance || tenant.advanceAmount,
-    id: tenant.bookingId,
-  } : null;
-  return toUiTenant(occupancy, convertedBooking);
+  return toUiTenant(occupancy);
 }
 
 export async function updateTenant(id, patch) {

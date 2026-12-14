@@ -6,7 +6,7 @@ import { useToast } from './lib/toast.jsx';
 import { ArrowLeft, MoreHorizontal, BedDouble, Bookmark, Check, ChevronDown, ChevronRight, Loader2, Search, Pencil, Plus, Trash2, UserPlus, X } from 'lucide-react';
 import { fetchRoomsWithOccupants, createRoom, deleteRoom, deleteBed, updateRoomNumber } from './services/propertyService';
 import { vacateTenant, giveVacateNotice, cancelVacateNotice, moveTenant, updateTenant } from './services/tenantService';
-import { createBooking, cancelBooking, convertBooking } from './services/bookingService';
+import { createBooking, cancelBooking } from './services/bookingService';
 import { fetchCurrentMonthPaymentRecord, markRecordPaid, markRecordUnpaid, syncOccupancyPaymentStatus, correctUnpaidRecordDue } from './services/paymentService';
 import { logActivity } from './services/activityService';
 import { calculateMoveInFinancials } from './utils/financialEngine';
@@ -379,7 +379,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
       </div>
       <div className="mt-3 flex items-center gap-2">
         {!isPaid && tenant.phone && !occ.notice_end_date && <WhatsAppLink organizationId={organizationId} name={tenant.name} phone={tenant.phone} roomNumber={roomNumber} bedNumber={bed.bed_number}
-          rent={rentPayment?.amount ?? (roomRentFinancials(occ, tenant.bookingAdvance).balance || occ.monthly_rent)} label="WhatsApp" upiId={upiId} advance={occ.start_date?.startsWith(dateInIndia().slice(0, 7)) ? tenant.bookingAdvance : 0} className="min-h-11 min-w-0 flex-1 !px-2" />}
+          rent={rentPayment?.amount ?? roomRentFinancials(occ, tenant.bookingAdvance).balance} label="WhatsApp" upiId={upiId} advance={occ.start_date?.startsWith(dateInIndia().slice(0, 7)) ? tenant.bookingAdvance : 0} className="min-h-11 min-w-0 flex-1 !px-2" />}
         {!isPaid ? <Btn variant="primary" size="sm" className="min-h-11 min-w-0 flex-1 text-center leading-tight !px-2" onClick={() => {
           const fin = roomRentFinancials(occ, tenant.bookingAdvance);
           onMarkPaid({ tenantId: tenant.id, name: tenant.name, roomNumber, bedNumber: bed.bed_number, monthlyRent: fin.breakdown.rent, bookingAdvance: fin.bookingAdvance, moveInCollection: fin.totalCharges, balance: fin.balance });
@@ -451,7 +451,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
 
 // ─── Room detail panel ────────────────────────────────────────────────────────
 
-function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, onClose, onAssign, onAssignBed, onRoomUpdate, onViewTenant, onDeleteRoom, onConvertBooking, onBookingsChange }) {
+function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, onAssign, onAssignBed, onRoomUpdate, onViewTenant, onDeleteRoom, onConvertBooking, onBookingsChange }) {
   const toast = useToast();
   const occupied = room.beds.filter(b => b.tenant).length;
   const reserved = room.beds.filter(b => !b.tenant && b.booking).length;
@@ -463,7 +463,7 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
     .filter(b => b.tenant && (b.rentPayment ? b.rentPayment.status !== 'paid' : b.occupancy?.payment_status === 'Unpaid'))
     .reduce((s, b) => {
       const fin = roomRentFinancials(b.occupancy, b.tenant?.bookingAdvance);
-      return s + Number(b.rentPayment?.amount ?? (fin.balance > 0 ? fin.balance : fin.breakdown.rent));
+      return s + Number(b.rentPayment?.amount ?? fin.balance);
     }, 0);
   const [collectingBed, setCollectingBed] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -596,9 +596,6 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border today-deck p-4 sm:p-5">
         <div>
           <div className="flex items-center gap-2">
-            <IconBtn variant="ghost" onClick={onClose} className="sm:hidden">
-              <ArrowLeft className="h-4 w-4" />
-            </IconBtn>
             {editingRoomNumber ? (
               <div className="flex items-center gap-1">
                 <input
@@ -785,7 +782,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   const toast = useToast();
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [selectedRoom, setSelectedRoom] = useState(null);
+  const [requestedRoom, setRequestedRoom] = useState(null);
   const [error, setError] = useState('');
   const [addingRoom, setAddingRoom] = useState(false);
   const [roomQuery, setRoomQuery] = useState('');
@@ -803,6 +800,9 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
     (roomFilter === 'all' || (roomFilter === 'vacant' && room.beds.some(b => !b.tenant && !b.booking && b.status === 'available')) || (roomFilter === 'notice' && room.beds.some(b => b.tenant && b.occupancy?.notice_end_date)))
   );
 
+  // Never render actions for a room excluded by the current search or filter.
+  const selectedRoom = visibleRooms.find(room => room.id === requestedRoom?.id) ?? null;
+
   const roomSections = properties.map(property => {
     const matches = visibleRooms.filter(room => room.property.id === property.id);
     return matches.length > 0 && (
@@ -810,7 +810,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
         <h2 className="px-3 pb-1 pt-3 text-[13px] font-semibold text-slate2">{property.name}</h2>
         {matches.map(room => (
           <RoomCard key={room.id} room={room} isSelected={selectedRoom?.id === room.id}
-            onClick={() => setSelectedRoom(room)} />
+            onClick={() => setRequestedRoom(room)} />
         ))}
       </section>
     );
@@ -827,7 +827,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
       if (version !== requestVersion.current) return;
       const data = groups.flat();
       setRooms(data);
-      setSelectedRoom(current => {
+      setRequestedRoom(current => {
         if (current) {
           const refreshed = data.find(room => room.id === current.id);
           if (refreshed) return refreshed;
@@ -847,7 +847,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   }, [load, roomsVersion]);
 
   useEffect(() => {
-    if (active && window.innerWidth < 640) setSelectedRoom(null);
+    if (active && window.innerWidth < 640) setRequestedRoom(null);
   }, [active]);
 
   async function refreshAfterRoomChange() {
@@ -895,7 +895,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   async function handleDeleteRoom(roomId) {
     try {
       await deleteRoom(roomId);
-      setSelectedRoom(null);
+      setRequestedRoom(null);
       toast.success('Room deleted');
       await load();
     } catch (e) { toast.error(e.message); }
@@ -1010,7 +1010,13 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
               </button>
               <button
                 type="button"
-                onClick={() => setSelectedRoom(room)}
+                onClick={() => {
+                  if (!visibleRooms.some(item => item.id === room.id)) {
+                    setRoomFilter('all');
+                    setRoomQuery('');
+                  }
+                  setRequestedRoom(room);
+                }}
                 className="min-h-11 px-2.5 py-1.5 rounded-lg border border-border text-xs font-medium text-slate2 hover:text-ink hover:bg-mist transition-colors"
               >
                 View
@@ -1028,7 +1034,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
       <div className="flex flex-col" style={{ minHeight: 'calc(100dvh - 160px)' }}>
         <button
           type="button"
-          onClick={() => setSelectedRoom(null)}
+          onClick={() => setRequestedRoom(null)}
           className="mb-3 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-slate2 hover:text-ink transition-colors self-start px-3 rounded-xl bg-white border border-border"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -1043,7 +1049,6 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
             selectedPropertyId={selectedRoom.property.id}
             organizationId={selectedRoom.property.organization_id}
             upiId={selectedRoom.property.upi_id}
-            onClose={() => setSelectedRoom(null)}
             onAssign={handleAssign}
             onAssignBed={onAssignBed}
             onRoomUpdate={refreshAfterRoomChange}
@@ -1107,7 +1112,6 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
               selectedPropertyId={selectedRoom.property.id}
               organizationId={selectedRoom.property.organization_id}
               upiId={selectedRoom.property.upi_id}
-              onClose={() => setSelectedRoom(null)}
               onAssign={handleAssign}
               onAssignBed={onAssignBed}
               onRoomUpdate={refreshAfterRoomChange}
@@ -1119,8 +1123,8 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
           ) : (
             <EmptyState
               icon={BedDouble}
-              title="Select a room"
-              body="Choose a room from the list to view bed details."
+              title={visibleRooms.length ? "Select a room" : "No rooms to display"}
+              body={visibleRooms.length ? "Choose a room from the list to view bed details." : "Check your search and filters."}
             />
           )}
         </Card>

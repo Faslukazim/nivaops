@@ -14,7 +14,7 @@ import { fetchProperties, fetchRoomsWithBeds, updatePropertyUpiId, updatePropert
 import { fetchExpenses, fetchCommonExpenses } from './services/financeService';
 import { seedSampleWorkspace, clearSampleWorkspace } from './services/seedService';
 import { dateInIndia } from './utils/receiptDate';
-import { fetchBookings, convertBooking, saveFutureBooking } from './services/bookingService';
+import { fetchBookings, saveFutureBooking } from './services/bookingService';
 import { hasSupabaseConfig } from './lib/supabase';
 import { STATUS, computeRecordStatus, computeTenantStatus } from './utils/paymentStatus';
 import { isAcRoom, AC_MONTHLY_RENT } from './utils/roomPricing';
@@ -2590,15 +2590,6 @@ export default function App({ session, organizationName, organizationId: orgIdPr
           await saveTenantIdPhoto(c.id, path);
         } catch {
           toast.error('Tenant added, but the ID photo could not be saved.');
-        }
-      }
-      // If converted from a booking, mark the booking converted only after tenant/occupancy creation succeeded
-      if (bookingId) {
-        try {
-          await convertBooking(bookingId, c.id);
-        } catch (bookingErr) {
-          console.error('Failed to convert booking after tenant creation:', bookingErr);
-          toast.error(`Tenant created, but booking status could not be updated: ${bookingErr.message}`);
         }
       }
       setTenants(cur => [c, ...cur.filter(row => row.id !== c.id)]);
