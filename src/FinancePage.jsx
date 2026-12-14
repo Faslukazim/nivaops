@@ -57,9 +57,9 @@ function ymLabel(ym) {
 function MonthNav({ ym, onChange, disabled = false }) {
   const cur = ymNow();
   return (
-    <div className="flex items-center justify-between px-2 py-1 bg-white rounded-2xl border border-black/[0.06] shadow-sm">
+    <div className="flex items-center justify-between px-3 py-2 bg-white rounded-[18px] shadow-card">
       <IconBtn aria-label="Previous month" disabled={disabled} onClick={() => onChange(ymPrev(ym))} className="rounded-full hover:bg-black/[0.04]"><ChevronLeft className="h-4 w-4 text-ink" /></IconBtn>
-      <span className="text-sm font-semibold text-ink tabular-nums tracking-tight">{ymLabel(ym)}</span>
+      <span className="font-display text-lg font-semibold text-ink tabular-nums tracking-tight">{ymLabel(ym)}</span>
       <IconBtn
         onClick={() => onChange(ymNext(ym))}
         aria-label="Next month"
@@ -92,16 +92,16 @@ function SubNav({ active, onChange }) {
   }
 
   return (
-    <nav aria-label="Finance" className="flex min-w-0 items-stretch gap-1 rounded-xl border border-border bg-white p-1 sm:w-fit">
+    <nav aria-label="Finance" className="flex min-w-0 items-stretch gap-0.5 rounded-[14px] bg-ink/[0.05] p-0.5 [&>details>summary]:justify-center sm:[&>details]:flex-1">
       {SUB_TABS.slice(0, 3).map(tab => (
         <button key={tab.id} type="button" aria-current={active === tab.id ? 'page' : undefined}
           onClick={() => select(tab.id)}
-          className={`min-h-11 min-w-0 flex-1 rounded-xl px-1 sm:px-4 text-xs sm:text-sm font-semibold ${active === tab.id ? 'bg-black/[0.06] text-ink' : 'text-slate2 hover:bg-mist'}`}>
+          className={`min-h-11 min-w-0 flex-1 rounded-xl px-1 sm:px-4 text-xs sm:text-sm font-semibold ${active === tab.id ? 'bg-white text-ink shadow-card' : 'text-slate2 hover:text-ink'}`}>
           {tab.label}
         </button>
       ))}
       <details ref={moreMenu} className="relative">
-        <summary className={`flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl px-2 sm:px-3 text-xs sm:text-sm font-semibold [&::-webkit-details-marker]:hidden ${report ? 'bg-black/[0.06] text-ink' : 'text-slate2 hover:bg-mist'}`}>
+        <summary className={`flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl px-2 sm:px-3 text-xs sm:text-sm font-semibold [&::-webkit-details-marker]:hidden ${report ? 'bg-white text-ink shadow-card' : 'text-slate2 hover:text-ink'}`}>
           {report?.label ?? 'More'}
           <ChevronDown className="h-4 w-4" aria-hidden="true" />
         </summary>
@@ -308,7 +308,7 @@ function RentTab({ organizationId, rentProperties, tenants, onViewTenant, onPaym
   }
   grouped[STATUS.OVERDUE]?.sort((a, b) => recordDaysOverdue(b, ym) - recordDaysOverdue(a, ym));
   grouped[STATUS.DUE_SOON]?.sort((a, b) => recordDaysUntilDue(a) - recordDaysUntilDue(b));
-  const hasMatches = sections.some(status => grouped[status].length > 0);
+  const matchCount = sections.reduce((sum, status) => sum + grouped[status].length, 0);
 
   async function syncCurrentTenant(record, status) {
     if (ym !== ymNow()) return;
@@ -346,25 +346,35 @@ function RentTab({ organizationId, rentProperties, tenants, onViewTenant, onPaym
 
   return (
     <div className="flex flex-col gap-3">
-      <MonthNav ym={ym} onChange={setYm} />
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex gap-1">
-          {[['unpaid', 'Unpaid'], ['paid', 'Paid']].map(([id, label]) => (
-            <Btn key={id} variant={tab === id ? 'secondary' : 'ghost'} aria-pressed={tab === id}
-              className="min-h-11" onClick={() => setTab(id)}>{label}</Btn>
-          ))}
+      <section aria-label="Rent records" className="today-deck space-y-3 rounded-[22px] p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {!loading && !error && (
+            <p className="flex flex-wrap items-baseline gap-x-2 font-medium text-slate2">
+              <span className="font-display text-[40px] font-bold leading-none tracking-tight tabular-nums text-ink">{matchCount}</span>
+              {tab} rent {matchCount === 1 ? 'record' : 'records'}
+            </p>
+          )}
+          <MonthNav ym={ym} onChange={setYm} />
         </div>
-        <input type="search" aria-label="Search rent by name, phone, or room" placeholder="Search rent"
-          value={query} onChange={event => { setQuery(event.target.value); setTenantFilter(null); }}
-          className="min-h-11 min-w-0 flex-1 basis-36 rounded-xl border border-border bg-white px-3 text-sm text-ink focus:ring-2 focus:ring-green/30" />
-      </div>
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <div role="group" aria-label="Payment status" className="grid grid-cols-2 rounded-[14px] bg-ink/[0.05] p-0.5 flex-1">
+            {[['unpaid', 'Unpaid'], ['paid', 'Paid']].map(([id, label]) => (
+              <button type="button" key={id} aria-pressed={tab === id}
+                className="min-h-11 rounded-xl px-4 text-[13px] font-semibold text-slate2 transition-colors hover:text-ink focus-visible:outline-tint aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-card" onClick={() => setTab(id)}>{label}</button>
+            ))}
+          </div>
+          <input type="search" aria-label="Search rent by name, phone, or room" placeholder="Search rent"
+            value={query} onChange={event => { setQuery(event.target.value); setTenantFilter(null); }}
+            className="min-h-11 min-w-0 rounded-[14px] border border-border bg-white px-3 text-sm text-ink focus:ring-2 focus:ring-green/30 sm:w-2/5" />
+        </div>
+      </section>
       {error ? (
         <div role="alert" className="rounded-xl border border-coral/30 bg-coral/5 p-4 text-sm text-coral">{error}</div>
       ) : loading ? (
         <div role="status" className="flex justify-center py-10">
           <Loader2 className="h-5 w-5 animate-spin text-slate2" aria-label="Loading rent" />
         </div>
-      ) : hasMatches ? (
+      ) : matchCount > 0 ? (
         sections.map(status => (
           <RentSection organizationId={organizationId} key={status} title={STATUS_META[status].label} meta={STATUS_META[status]}
             records={grouped[status]} ym={ym}
@@ -536,7 +546,7 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
     <div className="flex flex-col gap-3">
       {showForm ? (
         <Card className="p-4">
-          <h2 className="text-base font-semibold text-ink">{editingExpense ? 'Edit expense' : 'Add expense'}</h2>
+          <h2 className="font-display text-[22px] font-bold tracking-tight text-ink">{editingExpense ? 'Edit expense' : 'Add expense'}</h2>
           <form onSubmit={handleAdd} className="mt-4 flex flex-col gap-3">
             <fieldset disabled={saving} className="grid min-w-0 gap-3 sm:grid-cols-2">
               <label className="block min-w-0 text-sm font-medium text-ink sm:col-span-2">Expense belongs to<select required value={form.allocation || ''} onChange={event => set('allocation', event.target.value)} className={inputCls}><option value="" disabled>Choose property</option>{eligibleProperties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}<option value="common">Common · Both properties</option></select>{form.allocation === 'common' && <p className="mt-1 text-xs font-normal text-slate2">Counted once in combined accounts, excluded from individual property expenses.</p>}</label>
@@ -583,10 +593,10 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
 
       {/* Stats */}
       {(expenses.length > 0 || byCategory.length > 0) && (
-        <Card className="overflow-hidden">
-          <div className="px-4 py-3 flex items-center justify-between border-b border-border">
+        <Card className="overflow-hidden !rounded-[18px] !border-0">
+          <div className="today-deck flex flex-wrap items-center justify-between gap-2 p-4">
             <Label>Total paid expenses</Label>
-            <span className="text-xl font-bold tabular-nums text-coral">{fmt(total, 2)}</span>
+            <span className="font-display text-[30px] font-semibold leading-tight tracking-tight tabular-nums break-words text-coral">{fmt(total, 2)}</span>
           </div>
           <ExpenseBreakdown expenses={expenses} properties={properties} onEdit={canDelete ? openEdit : undefined} />
           {byCategory.length > 0 && (
@@ -647,7 +657,7 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
       )}
 
       {/* Expense list */}
-      <Card className="overflow-hidden">
+      <Card className="overflow-hidden !rounded-[18px] !border-0">
         <SectionHeader title="Paid expenses" />
         {loading ? (
           <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-slate2" /></div>
@@ -796,10 +806,10 @@ function IncomeTab({ financeIds, selectedPropertyId, organizationId, tenants }) 
 
       {/* Stats */}
       {records.length > 0 && (
-        <Card className="overflow-hidden">
-          <div className="px-4 py-3 flex items-center justify-between border-b border-border">
+        <Card className="overflow-hidden !rounded-[18px] !border-0">
+          <div className="today-deck flex flex-wrap items-center justify-between gap-2 p-4">
             <Label>Total Income</Label>
-            <span className="text-xl font-bold tabular-nums text-leaf">{fmt(total)}</span>
+            <span className="font-display text-[30px] font-semibold leading-tight tracking-tight tabular-nums break-words text-leaf">{fmt(total)}</span>
           </div>
           {byType.length > 0 && (
             <div className="divide-y divide-border">
@@ -825,7 +835,7 @@ function IncomeTab({ financeIds, selectedPropertyId, organizationId, tenants }) 
           <Plus className="h-4 w-4" /> Add Income
         </Btn>
       ) : (
-        <Card className="overflow-hidden">
+        <Card className="overflow-hidden !rounded-[18px] !border-0">
           <SectionHeader title="Add Income" action={<IconBtn variant="ghost" onClick={() => { setShowForm(false); setForm(emptyIncomeForm()); setPhotoFile(null); setPhotoPreview(null); }}><ChevronLeft className="h-4 w-4" /></IconBtn>} />
           <form onSubmit={handleAdd} className="p-4 flex flex-col gap-3">
             {/* Type chips */}
@@ -917,7 +927,7 @@ function IncomeTab({ financeIds, selectedPropertyId, organizationId, tenants }) 
       )}
 
       {/* Records list */}
-      <Card className="overflow-hidden">
+      <Card className="overflow-hidden !rounded-[18px] !border-0">
         <SectionHeader title="Income Records" />
         {loading ? (
           <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-slate2" /></div>
@@ -1051,16 +1061,16 @@ function PLTab({ active, financeIds, includeShared, properties, organizationId }
             <p className="mt-1 text-xs text-slate2">{ymLabel(ym)}</p>
           </div>
 
-          <Card className="flex items-center justify-between gap-3 p-4">
+          <Card className="today-deck flex flex-wrap items-center justify-between gap-3 p-5 !rounded-[22px] !border-0">
             <div>
               <p className="font-semibold">Rent billed for {ymLabel(ym)}</p>
               <p className="text-xs text-slate2">Total from rent records for this billing month</p>
             </div>
-            <span className="font-semibold tabular-nums">{fmt(rentBilled)}</span>
+            <span className="font-display text-[30px] font-semibold leading-tight tracking-tight tabular-nums break-words">{fmt(rentBilled)}</span>
           </Card>
 
           {/* Income section */}
-          <Card className="overflow-hidden">
+          <Card className="overflow-hidden !rounded-[18px] !border-0">
             <div className="px-4 py-2.5 border-b border-border flex items-center justify-between">
               <Label>Recorded income</Label>
               <span className="text-sm font-bold text-leaf tabular-nums">{fmt(totalIncome)}</span>
@@ -1096,7 +1106,7 @@ function PLTab({ active, financeIds, includeShared, properties, organizationId }
 
           <MonthlyReview ym={ym} records={records} expenses={expenses} incomeRecs={incomeRecs} financeIds={financeIds} organizationId={organizationId} includeShared={includeShared}/>
           {/* Expenses section */}
-          <Card className="overflow-hidden">
+          <Card className="overflow-hidden !rounded-[18px] !border-0">
             <div className="px-4 py-2.5 border-b border-border flex items-center justify-between">
               <Label>Operating expenses</Label>
               <span className="text-sm font-bold text-coral tabular-nums">{fmt(totalExpenses)}</span>
@@ -1146,8 +1156,8 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
   }, [openTabRequest]);
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <div><h1 className="text-xl font-semibold tracking-tight text-ink">Finance</h1><p className="mt-1 text-sm text-slate2">Collections, expenses and business accounts.</p></div>
+    <div className="flex min-w-0 flex-col gap-3">
+      <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink px-0.5 pt-1">Finance</h1>
       <SubNav active={tab} onChange={changeTab} />
       {['rent', 'expenses', 'income', 'pl', 'upcoming'].includes(tab) && buildings.length > 1 && (
         <div className="flex flex-wrap gap-3 text-sm">

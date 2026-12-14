@@ -590,15 +590,15 @@ export default function AdminPage({ onSignOut, onOpenApp }) {
 
         {/* Stats bar */}
         {!loading && approved.length > 0 && (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="today-deck grid grid-cols-3 divide-x divide-ink/10 rounded-[22px] py-4">
             {[
               { label: 'Accounts', value: approved.length, icon: Building2 },
               { label: 'Tenants',  value: totalTenants,    icon: Users },
               { label: 'Pro',      value: proCount,        icon: TrendingUp },
             ].map(s => (
-              <div key={s.label} className="rounded-2xl bg-white border border-border px-4 py-3 flex flex-col gap-1">
+              <div key={s.label} className="flex flex-col gap-1 px-2 sm:px-5">
                 <s.icon className="h-3.5 w-3.5 text-slate2" />
-                <p className="text-xl font-bold text-ink">{s.value}</p>
+                <p className="font-display text-[30px] font-semibold leading-tight tracking-tight tabular-nums break-words text-ink">{s.value}</p>
                 <p className="text-xs text-slate2">{s.label}</p>
               </div>
             ))}
@@ -609,7 +609,7 @@ export default function AdminPage({ onSignOut, onOpenApp }) {
         {(loading || pending.length > 0) && (
           <section>
             <div className="flex items-center gap-2 mb-3">
-              <h2 className="text-sm font-bold text-ink">Pending approval</h2>
+              <h2 className="font-display text-lg font-bold tracking-tight text-ink">Pending approval</h2>
               {pending.length > 0 && (
                 <span className="rounded-full bg-amber/15 text-amber text-xs font-bold px-2 py-0.5">{pending.length}</span>
               )}
@@ -626,7 +626,7 @@ export default function AdminPage({ onSignOut, onOpenApp }) {
         {/* Active accounts */}
         <section>
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-bold text-ink">
+            <h2 className="font-display text-lg font-bold tracking-tight text-ink">
               Active <span className="font-normal text-slate2">({approved.length})</span>
             </h2>
             <button onClick={() => setShowCreate(v => !v)}

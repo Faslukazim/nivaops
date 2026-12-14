@@ -365,7 +365,7 @@ export default function LandingPage({ onShowAuth, onTryDemo, demoLoading }) {
 
       {/* ─── HERO SECTION (Apple Minimalist Layout) ──────────────────────────── */}
       <section
-        className="relative overflow-hidden pb-16 sm:pb-24"
+        className="today-deck relative overflow-hidden pb-16 sm:pb-24"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 6.5rem)' }}
       >
         <div className="mx-auto max-w-6xl px-4 sm:px-8">
@@ -375,7 +375,7 @@ export default function LandingPage({ onShowAuth, onTryDemo, demoLoading }) {
             <div className="text-center lg:text-left lg:col-span-7">
               
               {/* Main Headline */}
-              <h1 className="text-4xl font-semibold tracking-[-0.03em] text-[#1D1D1F] sm:text-5xl lg:text-[56px] leading-[1.08]">
+              <h1 className="font-display text-4xl font-bold tracking-tight text-ink sm:text-5xl lg:text-[56px] leading-[1.08]">
                 Run your PG without the{' '}
                 <span className="text-leaf">rent-day headache.</span>
               </h1>

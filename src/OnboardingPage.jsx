@@ -44,7 +44,7 @@ export default function OnboardingPage({ email, onCreated, onSignOut }) {
   }
 
   return (
-    <div className="min-h-screen bg-mist flex flex-col">
+    <div className="min-h-screen today-deck flex flex-col">
 
       {/* Top bar */}
       <div
@@ -71,7 +71,7 @@ export default function OnboardingPage({ email, onCreated, onSignOut }) {
           {step === 1 && (
             <form onSubmit={handleStep1} className="flex flex-col gap-6">
               <div>
-                <h1 className="text-2xl font-extrabold text-ink tracking-tight">
+                <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink">
                   What's your business called?
                 </h1>
                 <p className="mt-2 text-sm text-slate2">
@@ -113,7 +113,7 @@ export default function OnboardingPage({ email, onCreated, onSignOut }) {
                   <CheckCircle2 className="h-4 w-4" />
                   {orgName}
                 </div>
-                <h1 className="text-2xl font-extrabold text-ink tracking-tight">
+                <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink">
                   Tell us about your first property
                 </h1>
                 <p className="mt-2 text-sm text-slate2">
