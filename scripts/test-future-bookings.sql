@@ -12,8 +12,20 @@ insert into beds(room_id,bed_number) values(c,'1') returning id into d;
 insert into beds(room_id,bed_number) values(f,'2') returning id into e;
 perform set_config('request.jwt.claim.sub',u::text,true);
 set local role authenticated;
-x:=public.save_future_booking(y,null,c,d,j,'Fixture','0000000000',7500,500,500,20);
-update bookings set advance_amount=4000 where id=y;
+x:=public.save_booking_with_advance(y,null,c,d,(now() at time zone 'Asia/Kolkata')::date,'Fixture','',7500,500,500,20,0,1000);
+if x.advance_amount<>1000 or x.status<>'pending' then raise exception 'initial'; end if;
+x:=public.save_booking_with_advance(y,d,c,d,j,'Fixture','',7500,500,500,20,1000,3000);
+if x.advance_amount<>4000 or jsonb_array_length(x.advance_history)<>2 or x.advance_history->1->>'amount'<>'3000' then raise exception 'history'; end if;
+begin
+perform public.save_booking_with_advance(y,d,c,d,j,'Fixture','',7500,500,500,20,1000,3000);
+raise exception 'duplicate advance allowed';
+exception when others then if sqlerrm not like 'Advance changed%' then raise;end if;end;
+begin
+perform public.save_booking_with_advance(y,d,c,d,j,'Fixture','',7500,500,500,20,4000,4501);
+raise exception 'excess allowed';
+exception when others then if sqlerrm not like 'Enter a whole%' then raise;end if;end;
+x:=public.save_booking_with_advance(y,d,c,d,j,'Fixture','',7500,500,500,20,4000,0);
+if jsonb_array_length(x.advance_history)<>2 then raise exception 'extra receipt'; end if;
 x:=public.save_future_booking(y,d,c,d,j+1,'Fixture','0000000000',7500,500,500,20);
 if x.expected_join_date<>j+1 then raise exception 'date';end if;
 begin

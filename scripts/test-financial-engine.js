@@ -175,4 +175,16 @@ console.log('--- RUNNING FINANCIAL ENGINE TESTS (P0 & P1) ---');
   console.log('✓ Test 8 Passed: Month 2 Recurring Cycle Reverts to Standard Rent');
 }
 
+{
+  const bookings = [{ status: 'pending', advance_amount: 4000, advance_history: [
+    { amount: 1000, recorded_at: '2026-12-10T09:00:00Z' },
+    { amount: 3000, recorded_at: '2026-12-31T19:00:00Z' },
+  ] }];
+  for (const [yearMonth, amount] of [['2026-12', 1000], ['2027-01', 3000]]) {
+    const result = reconcileMonthlyAccounts({ bookings, yearMonth });
+    assert.equal(result.inflow.bookingAdvancesCollected, amount);
+    assert.equal(result.netProfit, 0);
+  }
+}
+
 console.log('ALL FINANCIAL ENGINE TESTS PASSED SUCCESSFULLY!');

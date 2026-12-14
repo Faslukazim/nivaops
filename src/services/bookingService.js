@@ -1,3 +1,4 @@
+import { bookingPaymentsForMonth } from '../utils/financialEngine.js';
 import { supabase, hasSupabaseConfig } from '../lib/supabase';
 
 export async function fetchBookings(propertyId) {
@@ -21,10 +22,7 @@ export async function fetchBookingsForMonth(propertyId, yearMonth) {
     .order('created_at', { ascending: false });
   if (error) throw error;
   if (!yearMonth) return data || [];
-  return (data || []).filter(b => {
-    const d = b.created_at || b.booking_date || '';
-    return d.slice(0, 7) === yearMonth;
-  });
+  return (data || []).filter(b => bookingPaymentsForMonth(b, yearMonth).length > 0);
 }
 
 export async function createBooking(propertyId, _organizationId, { roomId, bedId, name, phone, advanceAmount, expectedJoinDate }) {
@@ -108,7 +106,9 @@ export async function convertBooking(bookingId, tenantId) {
   if (fallbackError) throw fallbackError;
 }
 export async function saveFutureBooking(form, originalBed) {
-  const { data, error } = await supabase.rpc('save_future_booking', {
+  const { data, error } = await supabase.rpc('save_booking_with_advance', {
+    p_expected: form.advanceAmount,
+    p_payment: form.payment,
     p_id: form.bookingId || form.requestId,
     p_original_bed: originalBed,
     p_room: form.roomId,
