@@ -16,7 +16,7 @@ import { dateInIndia } from './utils/receiptDate';
 import {
   fmt, Label, Card, SectionHeader, Btn, IconBtn,
   StatusBadge, WhatsAppLink,
-  PageLoader, StatStrip, ConfirmInline, EmptyState, CollectModal, VacateModal,
+  PageLoader, ConfirmInline, EmptyState, CollectModal, VacateModal,
 } from './components/ui';
 
 // ─── Occupancy bar ────────────────────────────────────────────────────────────
@@ -69,11 +69,11 @@ function RoomCard({ room, isSelected, onClick }) {
       onClick={onClick}
       aria-pressed={isSelected}
       className={`w-full rounded-xl border px-3.5 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green ${
-        isSelected ? 'border-green/40 bg-green/5' : 'border-border bg-white hover:bg-mist'
+        isSelected ? 'border-tint/25 bg-tint/[0.07]' : 'border-transparent bg-white hover:bg-mist'
       }`}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-semibold text-ink">Room {room.room_number}{isAcRoom(room.id) && <span className="ml-2 rounded-md border border-border px-1.5 py-0.5 text-xs font-medium text-slate2">AC</span>}</span>
+        <span className="font-display text-[16px] font-semibold tracking-tight text-ink">Room {room.room_number}{isAcRoom(room.id) && <span className="ml-2 rounded-md border border-border px-1.5 py-0.5 text-xs font-medium text-slate2">AC</span>}</span>
         <span className="flex items-center gap-2">
           {unpaid > 0 ? <StatusBadge status="unpaid" label={`${unpaid} unpaid`} />
             : reserved > 0 ? <StatusBadge status="warning" label={`${reserved} booked`} />
@@ -85,7 +85,7 @@ function RoomCard({ room, isSelected, onClick }) {
         <span>{isAcRoom(room.id) && <span className="font-medium text-ink">{fmt(AC_MONTHLY_RENT)}/bed · </span>}{occupied} occupied · {vacant} vacant{reserved > 0 ? ` · ${reserved} reserved` : ''}{notices > 0 && <span className="font-semibold text-amber"> · {notices} on notice</span>}</span>
         <span className="flex flex-wrap gap-1" aria-hidden="true">
           {room.beds.map(bed => (
-            <span key={bed.id} className={`h-2 w-2 rounded-full ${bed.occupancy?.notice_end_date ? 'bg-amber' : bed.tenant ? 'bg-green' : bed.booking ? 'bg-slate2' : 'bg-border'}`} />
+            <span key={bed.id} className={`h-2.5 w-3.5 rounded-[3px] ${bed.occupancy?.notice_end_date ? 'bg-due' : bed.tenant ? 'bg-paid' : bed.booking ? 'border border-dashed border-booked' : 'border border-slate2/40 bg-white'}`} />
           ))}
         </span>
       </div>
@@ -593,7 +593,7 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border bg-mist/50 p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border today-deck p-4 sm:p-5">
         <div>
           <div className="flex items-center gap-2">
             <IconBtn variant="ghost" onClick={onClose} className="sm:hidden">
@@ -615,7 +615,7 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
               </div>
             ) : (
               <div className="flex items-center gap-1 group">
-                <h2 className="font-semibold text-ink text-lg">Room {room.room_number}{isAcRoom(room.id) ? " · AC" : ""}</h2>
+                <h2 className="font-display text-[22px] font-bold tracking-tight text-ink">Room {room.room_number}{isAcRoom(room.id) ? " · AC" : ""}</h2>
                 <IconBtn variant="ghost" onClick={() => { setRoomNumberDraft(room.room_number); setEditingRoomNumber(true); }} title="Rename room">
                   <Pencil className="h-3.5 w-3.5 text-slate2" />
                 </IconBtn>
@@ -807,7 +807,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
     const matches = visibleRooms.filter(room => room.property.id === property.id);
     return matches.length > 0 && (
       <section key={property.id} className="space-y-1">
-        <h2 className="px-3 pb-1 pt-3 text-xs font-semibold text-slate2">{property.name}</h2>
+        <h2 className="px-3 pb-1 pt-3 text-[13px] font-semibold text-slate2">{property.name}</h2>
         {matches.map(room => (
           <RoomCard key={room.id} room={room} isSelected={selectedRoom?.id === room.id}
             onClick={() => setSelectedRoom(room)} />
@@ -918,31 +918,49 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
     </div>
   );
 
+  const occupancy = Math.round((stats.occupied / (stats.totalBeds || 1)) * 100);
   const summaryStrip = (
-    <div className="mb-5 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h1 className="text-xl font-semibold tracking-tight text-ink">Rooms</h1></div>
+    <div className="mb-3 space-y-3">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-0.5 pt-1">
+        <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink">Rooms</h1>
         <Btn variant="primary" onClick={() => setAddingRoom(true)}>
           <Plus className="h-4 w-4" /> Add room
         </Btn>
-      </div>
-      <StatStrip stats={[
-        { label: 'Total rooms',     value: rooms.length,                          color: 'text-ink' },
-        { label: 'Occupancy',       value: `${Math.round((stats.occupied / (stats.totalBeds || 1)) * 100)}%` },
-        { label: 'Available now', value: stats.vacant, color: 'text-leaf' },
-        { label: 'On vacate notice', value: stats.notices, color: stats.notices ? 'text-amber' : 'text-slate2' },
-      ]} />
-
+      </header>
+      <section aria-label="Room availability" className="today-deck rounded-[22px] p-4 sm:p-5">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <span className="font-display text-[40px] font-bold leading-none tracking-tight tabular-nums text-ink">{stats.vacant}</span>
+          <span className="font-medium text-slate2">{stats.vacant === 1 ? 'bed' : 'beds'} available now</span>
+        </div>
+        <p className="mt-2 text-[13px] text-slate2">
+          <strong className="font-semibold text-ink">{occupancy}% occupied</strong>
+          {' · '}{stats.totalBeds} {stats.totalBeds === 1 ? 'bed' : 'beds'} across {rooms.length} {rooms.length === 1 ? 'room' : 'rooms'}
+        </p>
+        <div aria-hidden="true" className="mt-4 grid h-3 grid-cols-[repeat(24,minmax(0,1fr))] gap-[3px]">
+          {Array.from({ length: 24 }, (_, i) => (
+            <span key={i} className="overflow-hidden rounded-[3px] bg-ink/[0.07]">
+              <span className="block h-full bg-paid" style={{ width: Math.min(100, Math.max(0, occupancy * 24 - i * 100)) + '%' }} />
+            </span>
+          ))}
+        </div>
+        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-slate2">
+          {[[ 'Occupied', stats.occupied, 'bg-paid' ], [ 'On notice', stats.notices, 'bg-due' ], [ 'Booked', allBookedBeds.length, 'border border-dashed border-booked' ]].map(([label, count, color]) => (
+            <span key={label} className="flex items-center gap-1.5">
+              <span aria-hidden="true" className={`h-2 w-3 rounded-[2px] ${color}`} />
+              {label} <strong className="font-semibold tabular-nums text-ink">{count}</strong>
+            </span>
+          ))}
+        </div>
+      </section>
     </div>
   );
-
   const bookedBedsSection = allBookedBeds.length > 0 ? (
-    <div className="mb-4 rounded-2xl border border-amber/20 bg-amber/[0.04] p-3.5 sm:p-4">
+    <div className="mb-3 rounded-[18px] bg-white shadow-card p-3.5 sm:p-4">
       <div className="flex items-center justify-between gap-2 mb-2.5">
         <div className="flex items-center gap-2">
-          <Bookmark className="h-4 w-4 text-amber" />
-          <span className="text-xs font-bold uppercase tracking-wider text-amber">
-            Booked Beds ({allBookedBeds.length})
+          <Bookmark className="h-4 w-4 text-booked" />
+          <span className="text-[15px] font-semibold text-ink">
+            Booked beds ({allBookedBeds.length})
           </span>
         </div>
         <span className="text-[11px] font-medium text-slate2">
@@ -958,7 +976,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
             <div>
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <span className="inline-block rounded-md bg-amber/10 px-1.5 py-0.5 text-[10px] font-bold text-amber">
+                  <span className="inline-block rounded-md bg-booked/10 px-2 py-1 text-xs font-medium text-ink">
                     {room.property.name} · Room {room.room_number} · Bed {bed.bed_number}
                   </span>
                   <button type="button" className="mt-1 block min-h-9 text-sm font-semibold text-tint"
@@ -1044,18 +1062,26 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
       {refreshError}
       {summaryStrip}
       {bookedBedsSection}
-      <div className="mb-3 flex flex-wrap gap-2">{[['all','All rooms'],['vacant','Vacant'],['notice','On notice']].map(([id,label]) => <Btn key={id} size="sm" variant={roomFilter === id ? 'primary' : 'secondary'} aria-pressed={roomFilter === id} className="min-h-11" onClick={() => setRoomFilter(id)}>{label}</Btn>)}</div>
-
-      {rooms.length > 0 && (
-        <label className="mb-3 flex max-w-sm items-center gap-2 rounded-xl border border-border bg-white px-3 focus-within:border-green">
-          <Search className="h-4 w-4 text-slate2" aria-hidden="true" />
-          <input type="search" aria-label="Find a room or tenant" placeholder="Find a room or tenant"
+      <div className="mb-3 flex flex-col gap-3 md:flex-row">
+        <div role="group" aria-label="Filter rooms" className="grid flex-1 grid-cols-3 rounded-[14px] bg-ink/[0.05] p-0.5">
+          {[['all','All rooms'],['vacant','Vacant'],['notice','On notice']].map(([id,label]) => (
+            <button key={id} type="button" aria-pressed={roomFilter === id} onClick={() => setRoomFilter(id)}
+              className={`min-h-11 rounded-xl text-[13px] font-semibold transition-colors focus-visible:outline-tint ${roomFilter === id ? 'bg-white text-ink shadow-card' : 'text-slate2 hover:text-ink'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {rooms.length > 0 && (
+          <label className="flex items-center gap-2 rounded-[14px] border border-border bg-white px-3 focus-within:border-tint md:w-2/5">
+            <Search className="h-4 w-4 text-slate2" aria-hidden="true" />
+            <input type="search" aria-label="Find a room or tenant" placeholder="Find a room or tenant"
             value={roomQuery} onChange={event => setRoomQuery(event.target.value)}
             className="min-h-11 w-full bg-transparent text-sm outline-none" />
         </label>
-      )}
-      <div className="hidden sm:grid sm:grid-cols-[minmax(190px,1fr)_minmax(0,2.2fr)] items-start gap-4">
-        <div className="flex max-h-[65vh] min-w-0 flex-col gap-1 overflow-y-auto rounded-2xl border border-border bg-white p-1.5">
+        )}
+      </div>
+      <div className="hidden sm:grid sm:grid-cols-[minmax(220px,1fr)_minmax(0,1.85fr)] items-start gap-4">
+        <div className="flex max-h-[65vh] min-w-0 flex-col gap-1 overflow-y-auto rounded-[18px] bg-white p-2 shadow-card">
           {rooms.length === 0 ? (
             <Card>
               <div className="flex flex-col items-center gap-3 py-8 px-4 text-center">
