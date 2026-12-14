@@ -54,36 +54,6 @@ function formatJoinDate(dateStr) {
   }
 }
 
-function AvailabilityPanel({ rooms, onOpenRoom }) {
-  const today = dateInIndia();
-  const [moveInDate, setMoveInDate] = useState('');
-  const { available, expected } = getAvailability(rooms, today, moveInDate);
-  const allExpected = getAvailability(rooms, today).expected;
-  const awaitingCheckout = allExpected.filter(item => item.pending).length;
-  const fmtDate = value => new Date(value + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-  const bedRow = ({ room, bed, checkout, expectedFrom, pending }) => (
-    <button type="button" key={bed.id} onClick={() => onOpenRoom(room)} className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-3 text-left hover:bg-mist">
-      <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-ink">{room.property.name} · Room {room.room_number} · Bed {bed.bed_number}</span>
-        {checkout && <span className="block text-xs text-slate2 mt-0.5">Checkout: {fmtDate(checkout)} · {bed.tenant?.name}</span>}
-      </span>
-      <span className="text-right"><span className={`block text-xs font-semibold ${checkout ? 'text-amber' : 'text-leaf'}`}>{!checkout ? 'Available now' : pending ? 'Checkout pending' : `Expected from ${fmtDate(expectedFrom)}`}</span>
-        <span className="block text-[11px] text-slate2">{room.capacity || room.beds.length}-sharing{checkout ? ' · Not guaranteed' : ''}</span></span>
-      <ChevronRight className="h-4 w-4 shrink-0 text-slate2" aria-hidden="true" />
-    </button>
-  );
-  return <Card className="mb-4 overflow-hidden">
-    <div className="p-4 space-y-3">
-      <div><h2 className="text-base font-semibold text-ink">Bed availability</h2><p className="mt-1 text-xs text-slate2">Check both properties before replying to an enquiry.</p></div>
-      <div className="grid grid-cols-2 gap-2"><div className="rounded-xl bg-mist p-3"><p className="text-xs text-slate2">Available now</p><p className="text-xl font-semibold text-leaf">{available.length}</p></div><div className="rounded-xl bg-mist p-3"><p className="text-xs text-slate2">{moveInDate ? 'Expected by move-in' : 'On vacate notice'}</p><p className="text-xl font-semibold text-amber">{expected.length}</p></div></div>
-      <label className="block text-xs font-semibold text-slate2">Enquiry move-in date (optional)<input type="date" min={today} value={moveInDate} onChange={event => setMoveInDate(event.target.value)} className="mt-1 block min-h-11 w-full rounded-xl border border-border bg-white px-3 text-sm text-ink" /></label>
-      {moveInDate && <Btn size="sm" variant="ghost" onClick={() => setMoveInDate('')}>Show all dates</Btn>}
-      <p className="text-xs text-slate2">Expected availability starts the day after planned checkout. Confirm checkout before promising a bed. {awaitingCheckout > 0 && `${awaitingCheckout} notice(s) need checkout confirmation.`}</p>
-    </div>
-    {available.length > 0 && <div className="border-t border-border"><p className="bg-mist px-3 py-2 text-xs font-semibold text-slate2">Available now ({available.length})</p><div className="max-h-72 overflow-y-auto divide-y divide-border">{available.map(bedRow)}</div></div>}
-    <div className="border-t border-border"><p className="bg-mist px-3 py-2 text-xs font-semibold text-slate2">Upcoming vacancies ({expected.length})</p><div className="max-h-96 overflow-y-auto divide-y divide-border">{expected.length ? expected.map(bedRow) : <p className="p-3 text-sm text-slate2">No matching vacate notices.</p>}</div></div>
-  </Card>;
-}
-
 // ─── Room card ────────────────────────────────────────────────────────────────
 
 function RoomCard({ room, isSelected, onClick }) {
@@ -892,10 +862,8 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
       return sum + (property.total_beds || recordedBeds);
     }, 0);
     const occupied = rooms.reduce((s, r) => s + r.beds.filter(b => b.tenant).length, 0);
-    const reserved = rooms.reduce((s, r) => s + r.beds.filter(b => !b.tenant && b.booking).length, 0);
-    const notices = rooms.reduce((sum, room) => sum + room.beds.filter(b => b.tenant && b.occupancy?.notice_end_date).length, 0);
-    const unpaidRooms = rooms.filter(r => r.beds.some(b => b.tenant && (b.rentPayment ? b.rentPayment.status !== 'paid' : b.occupancy?.payment_status === 'Unpaid'))).length;
-    return { totalBeds, occupied, reserved, notices, unpaidRooms, vacant: Math.max(0, totalBeds - occupied - reserved) };
+    const { available, expected } = getAvailability(rooms, dateInIndia());
+    return { totalBeds, occupied, vacant: available.length, notices: expected.length };
   }, [rooms, properties]);
 
   const allBookedBeds = useMemo(() => {
@@ -953,7 +921,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   const summaryStrip = (
     <div className="mb-5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h1 className="text-xl font-semibold tracking-tight text-ink">Rooms</h1><p className="mt-1 text-sm text-slate2">Availability, bookings and room assignments.</p></div>
+        <div><h1 className="text-xl font-semibold tracking-tight text-ink">Rooms</h1></div>
         <Btn variant="primary" onClick={() => setAddingRoom(true)}>
           <Plus className="h-4 w-4" /> Add room
         </Btn>
@@ -961,8 +929,8 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
       <StatStrip stats={[
         { label: 'Total rooms',     value: rooms.length,                          color: 'text-ink' },
         { label: 'Occupancy',       value: `${Math.round((stats.occupied / (stats.totalBeds || 1)) * 100)}%` },
-        { label: 'Vacant beds',     value: stats.vacant,      color: (stats.vacant) > 0 ? 'text-amber' : 'text-success' },
-        { label: 'Vacate notice', value: stats.notices, color: stats.notices ? 'text-amber' : 'text-slate2' },
+        { label: 'Available now', value: stats.vacant, color: 'text-leaf' },
+        { label: 'On vacate notice', value: stats.notices, color: stats.notices ? 'text-amber' : 'text-slate2' },
       ]} />
 
     </div>
@@ -1075,7 +1043,6 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
     <div>
       {refreshError}
       {summaryStrip}
-      {!error && <AvailabilityPanel rooms={rooms} onOpenRoom={setSelectedRoom} />}
       {bookedBedsSection}
       <div className="mb-3 flex flex-wrap gap-2">{[['all','All rooms'],['vacant','Vacant'],['notice','On notice']].map(([id,label]) => <Btn key={id} size="sm" variant={roomFilter === id ? 'primary' : 'secondary'} aria-pressed={roomFilter === id} className="min-h-11" onClick={() => setRoomFilter(id)}>{label}</Btn>)}</div>
 
