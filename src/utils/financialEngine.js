@@ -1,3 +1,5 @@
+import { dateInIndia } from './receiptDate.js';
+
 /**
  * NivaOps Authoritative Financial Engine (P0)
  *
@@ -210,16 +212,12 @@ export function reconcileMonthlyAccounts({
     return sum + Math.max(0, standard - collected);
   }, 0);
 
-  // 2. Booking Advances received in this month
-  // A booking advance is cash received when the booking was made.
-  // For pending reservations (not yet moved in), this is active cash inflow.
-  // Converted bookings have their advance already recognized under the tenant's move-in charges.
-  const pendingBookings = bookings.filter(b => {
-    const date = b.created_at || b.booking_date || '';
-    const isThisMonth = date.slice(0, 7) === yearMonth;
-    return isThisMonth && (!b.status || b.status === 'pending');
-  });
-  const bookingAdvancesCollected = pendingBookings.reduce((sum, b) => sum + Number(b.advance_amount || 0), 0);
+  // Converted bookings are already accounted for at move-in.
+  const bookingAdvancesCollected = bookings.reduce((sum, booking) => {
+    if (booking.status && booking.status !== 'pending') return sum;
+    return sum + bookingPaymentsForMonth(booking, yearMonth)
+      .reduce((total, payment) => total + Number(payment.amount || 0), 0);
+  }, 0);
 
   // 3. New tenants joining this month
   const newTenants = tenants.filter(t => (t.joinDate || '').slice(0, 7) === yearMonth);
@@ -269,4 +267,16 @@ export function reconcileMonthlyAccounts({
     netCashflow,
     netProfit: totalInflow - depositsCollected - bookingAdvancesCollected - operationalExpenses,
   };
+}
+
+// A reservation can receive advances in different months.
+export function bookingPaymentsForMonth(booking, yearMonth) {
+  const entries = booking.advance_history?.length ? booking.advance_history : [
+    { amount: booking.advance_amount, recorded_at: booking.created_at || booking.booking_date },
+  ];
+  return entries.filter(({ recorded_at }) => {
+    if (!recorded_at) return false;
+    const day = recorded_at.length === 10 ? recorded_at : dateInIndia(new Date(recorded_at));
+    return day.slice(0, 7) === yearMonth;
+  });
 }

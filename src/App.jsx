@@ -659,8 +659,11 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   const admissionRequest = useRef(null);
   const [form, setForm] = useState(emptyForm);
   const fullPhone = form.phone;
-  const future = !initialTenant && form.joinDate > dateInIndia();
-  const submitLabel = initialTenant ? 'Save changes' : future ? 'Save booking' : prefill?.bookingId ? 'Check in' : 'Add tenant';
+  const [payment, setPayment] = useState('');
+  const [checkIn, setCheckIn] = useState(false);
+  const bookingMode = !initialTenant && (prefill?.bookingOnly || form.joinDate > dateInIndia()
+    || (prefill?.bookingId && !checkIn) || Number(payment) > 0);
+  const submitLabel = initialTenant ? 'Save changes' : bookingMode ? 'Save booking' : prefill?.bookingId ? 'Check in' : 'Add tenant';
   const [phoneError, setPhoneError] = useState('');
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(initialTenant?.idPhotoUrl ?? null);
@@ -674,6 +677,8 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
 
   useEffect(() => {
     admissionRequest.current = null;
+    setPayment('');
+    setCheckIn(false);
     setDayGuestMode(false);
     setPhotoFile(null);
     setPhotoPreview(initialTenant?.idPhotoUrl ?? null);
@@ -709,7 +714,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
         bedId: prefill.bedId ?? '',
         name: prefill.prefillName ?? '',
         phone: localPhone,
-        joinDate: prefill.joinDate ?? new Date().toISOString().slice(0, 10),
+        joinDate: prefill.joinDate ?? dateInIndia(),
         bookingId: prefill.bookingId ?? null,
         rentDueDay: String(Math.min(Number((prefill.joinDate || dateInIndia()).slice(-2)), 28)),
         ...prefill.terms,
@@ -767,7 +772,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
       setPhoneError('Please enter the tenant\'s real name.');
       return;
     }
-    if ((!future || fullPhone.trim()) && !isValidPhone(fullPhone)) {
+    if ((!bookingMode || fullPhone.trim()) && !isValidPhone(fullPhone)) {
       setPhoneError('Enter a valid Indian mobile number or include the international country code.');
       return;
     }
@@ -785,7 +790,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
       setPhoneError('Join date cannot be in the future');
       return;
     }
-    if (!future && prefill?.bookingId && form.bedId !== prefill.bedId) {
+    if (!bookingMode && prefill?.bookingId && form.bedId !== prefill.bedId) {
       setPhoneError('Check in to the reserved bed first, then use Move to switch beds.');
       return;
     }
@@ -799,7 +804,8 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
       await onSubmit({
         ...form,
         requestId: admissionRequest.current,
-        saveAsBooking: future,
+        saveAsBooking: Boolean(bookingMode),
+        ...(bookingMode && { payment: Number(payment) }),
         originalBed: prefill?.bookingId ? prefill.bedId : null,
         phone: normalizePhone(fullPhone),
         monthlyRent: rent,
@@ -824,9 +830,9 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-green/5 px-4 py-4 sm:px-6">
-        <h2 className="text-lg font-semibold text-ink">{initialTenant ? 'Edit tenant' : future || prefill?.bookingId ? 'Booking details' : 'Add tenant'}</h2>
+        <h2 className="text-lg font-semibold text-ink">{initialTenant ? 'Edit tenant' : prefill?.bookingId ? 'Booking details' : bookingMode ? 'Add booking' : 'Add tenant'}</h2>
         <div className="flex items-center gap-2">
-          {!initialTenant && !prefill?.bookingId && (
+          {!initialTenant && !prefill?.bookingId && !prefill?.bookingOnly && (
             <div className="flex rounded-lg border border-border overflow-hidden text-xs font-semibold">
               <button type="button" aria-pressed={!dayGuestMode} onClick={() => setDayGuestMode(false)} className={`min-h-11 px-3 py-1.5 transition-colors ${!dayGuestMode ? 'bg-green-hover text-white' : 'text-slate2 hover:bg-mist'}`}>Monthly</button>
               <button type="button" aria-pressed={dayGuestMode} onClick={() => setDayGuestMode(true)}  className={`min-h-11 px-3 py-1.5 transition-colors ${dayGuestMode  ? 'bg-green-hover text-white' : 'text-slate2 hover:bg-mist'}`}>Day Guest</button>
@@ -901,7 +907,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
           </label>
           <div>
             <Label>Phone</Label>
-            <input aria-label="Phone number" type="tel" required={!future} autoComplete="tel" inputMode="tel"
+            <input aria-label="Phone number" type="tel" required={!bookingMode} autoComplete="tel" inputMode="tel"
               value={form.phone}
               className={inputCls}
               placeholder="Mobile number or +91 number"
@@ -937,9 +943,11 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
               type="date"
               value={form.joinDate}
               max={initialTenant ? dateInIndia() : undefined}
+              min={bookingMode ? dateInIndia() : undefined}
               onChange={e => {
                 const d = e.target.value;
                 set('joinDate', d);
+                setCheckIn(false);
                 if (!initialTenant && d) set('rentDueDay', String(Math.min(Number(d.slice(8, 10)), 28)));
               }}
               className={inputCls}
@@ -979,7 +987,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
 
         {!initialTenant && (() => {
           const currentMonth = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
-          if (form.joinDate && form.joinDate.slice(0, 7) < currentMonth) {
+          if (!bookingMode && form.joinDate && form.joinDate.slice(0, 7) < currentMonth) {
             return (
               <div className="rounded-xl border border-border bg-mist p-4">
                 <Label>Monthly rent</Label>
@@ -992,7 +1000,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
             monthlyRent: form.monthlyRent,
             admissionFee: form.admissionFee,
             depositAmount: form.depositAmount,
-            bookingAdvance: advanceAlreadyPaid,
+            bookingAdvance: advanceAlreadyPaid + Number(payment),
           });
           return (
             <div className="rounded-xl border border-green/20 bg-green/5 p-4 flex flex-col gap-3">
@@ -1008,11 +1016,31 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                 </p>
               </div>
 
-              {advanceAlreadyPaid > 0 && (
+              {prefill?.advanceHistory?.length > 0 && (
+                <div className="border-t border-border pt-3 text-sm">
+                  <h3 className="font-semibold text-ink">Payment history</h3>
+                  {prefill.advanceHistory.map((entry, i) => (
+                    <div key={i} className="mt-1 flex justify-between text-slate2">
+                      <span>{entry.opening ? 'Opening balance' : 'Recorded'} · {dateInIndia(new Date(entry.recorded_at))}</span>
+                      <span>{fmt(entry.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {bookingMode && (
+                <label className="block">
+                  <Label>{advanceAlreadyPaid ? 'Additional payment (₹)' : 'Booking advance (₹)'}</Label>
+                  <input type="number" inputMode="numeric" min="0" step="1"
+                    max={Math.max(0, fin.totalCharges - advanceAlreadyPaid)} placeholder="0"
+                    value={payment} onChange={e => setPayment(e.target.value)} className={inputCls} />
+                  <span className="mt-1 block text-xs text-slate2">Enter only the new amount received. Leave blank for no payment.</span>
+                </label>
+              )}
+              {(bookingMode || advanceAlreadyPaid > 0) && (
                 <div className="pt-3 border-t border-black/[0.06] flex flex-col gap-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-leaf">Booking Advance Already Paid</span>
-                    <span className="text-sm font-bold text-leaf tabular-nums">−{fmt(fin.bookingAdvance)}</span>
+                    <span className="text-xs font-semibold text-leaf">{Number(payment) ? 'Total advance after saving' : 'Advance paid'}</span>
+                    <span className="text-sm font-bold text-leaf tabular-nums">{fmt(fin.bookingAdvance)}</span>
                   </div>
                   <div className="flex items-center justify-between rounded-lg bg-white p-3 border border-black/[0.06]">
                     <div>
@@ -1023,17 +1051,20 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                       {fmt(fin.balance)}
                     </span>
                   </div>
-                  <p className="text-xs text-slate2 leading-relaxed">
-                    Your tenant charges remain {fmt(fin.totalCharges)}. The {fmt(fin.bookingAdvance)} booking advance has already been paid and is deducted only from the amount due, not from the individual charges.
-                  </p>
+
                 </div>
               )}
             </div>
           );
         })()}
 
-        {/* ID Photo */}
-        {future ? (
+        {prefill?.bookingId && form.joinDate <= dateInIndia() && !Number(payment) && (
+          <label className="flex min-h-11 items-center gap-2 text-sm font-medium text-ink">
+            <input type="checkbox" checked={checkIn} onChange={e => setCheckIn(e.target.checked)} />
+            Check in and start rent on {form.joinDate}
+          </label>
+        )}
+        {bookingMode ? (
           <p role="status" className="rounded-xl bg-mist p-3 text-sm text-ink">
             Bed reserved only. Rent starts when you confirm check-in. Capture ID at check-in.
           </p>
@@ -1412,7 +1443,7 @@ function DashboardExpenses({ properties, active, onOpenExpenses }) {
   </Card>;
 }
 
-function DashboardPage({ tenants, allTenants, properties, active, revision, roomsVersion, hasRooms, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onRoomsFor, onViewTenant, onOpenFinanceTab, onAddTenant, onConvertBooking, onEditNotice }) {
+function DashboardPage({ tenants, allTenants, properties, active, revision, roomsVersion, hasRooms, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onRoomsFor, onViewTenant, onOpenFinanceTab, onAddTenant, onAddBooking, onConvertBooking, onEditNotice }) {
   const [showDetails, setShowDetails] = useState(false);
   const notices = (allTenants ?? tenants).filter(t => t.noticeEndDate).sort((a, b) => a.noticeEndDate.localeCompare(b.noticeEndDate));
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
@@ -1427,6 +1458,7 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, room
 
   const quickActions = [
     { label: 'Add tenant', sub: 'Assign a bed and collect move-in', Icon: UserPlus, onClick: onAddTenant },
+    { label: 'Add booking', sub: 'Reserve a bed and record an advance', Icon: BedDouble, onClick: onAddBooking },
     { label: 'Add expense', sub: 'Food, electricity, staff, repairs', Icon: ReceiptText, onClick: () => onOpenFinanceTab('expenses', 'add') },
     { label: 'Rooms', sub: roomSummary, Icon: BedDouble, onClick: onGoToRooms },
   ];
@@ -1973,7 +2005,7 @@ function ListingSettings({ property }) {
 
 function TenantsPage({
   tenants, properties, selectedPropertyId, editingTenant, saving, roomPrefill, onViewTenant,
-  onAddTenant, onUpdateTenant, onCancelEdit, onDelete, onReturnDeposit, onForfeitDeposit,
+  onAddBooking, onAddTenant, onUpdateTenant, onCancelEdit, onDelete, onReturnDeposit, onForfeitDeposit,
   onAddDayGuest, onUndoVacate, canDelete,
 }) {
   const [query, setQuery] = useState('');
@@ -2077,10 +2109,16 @@ function TenantsPage({
             />
           </div>
           {!showForm && (
-            <Btn variant="primary" className="min-h-11 shrink-0" onClick={() => { setShowPast(false); setShowForm(true); }}>
+            <div className="flex w-full gap-2 sm:w-auto">
+            <Btn variant="secondary" className="min-h-11 flex-1 whitespace-nowrap" onClick={onAddBooking}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add booking
+            </Btn>
+            <Btn variant="primary" className="min-h-11 flex-1 whitespace-nowrap" onClick={() => { setShowPast(false); setShowForm(true); }}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               Add tenant
             </Btn>
+            </div>
           )}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2611,6 +2649,12 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     finally { setSaving(false); }
   }
 
+  function handleNewBooking() {
+    setEditingTenant(null);
+    setRoomPrefill({ bookingOnly: true, propertyId: selectedPropertyId, joinDate: dateInIndia() });
+    navigateTo('tenants');
+  }
+
   function handleConvertBooking(booking) {
     // Pre-fill the add-tenant form. Booking remains pending and bed remains
     // reserved in database until createTenant() successfully completes on submit.
@@ -2621,6 +2665,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       bedId: booking.bed_id,
       prefillName: booking.name,
       prefillPhone: booking.phone,
+      advanceHistory: booking.advance_history,
       advanceAmount: Number(booking.advance_amount || 0),
       joinDate: booking.expected_join_date || dateInIndia(),
       terms: booking.move_in_terms && {
@@ -2935,6 +2980,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   onOpenFinanceTab={openFinanceTab}
                   onEditNotice={tenant => { setVacateShortcut({ dueDate: tenant.noticeEndDate }); setVacatingTenant(tenant); }}
                   onConvertBooking={handleConvertBooking}
+                  onAddBooking={handleNewBooking}
                   onAddTenant={() => {
                     setEditingTenant(null);
                     setRoomPrefill({ propertyId: selectedPropertyId });
@@ -2978,6 +3024,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   saving={saving}
                   roomPrefill={roomPrefill}
                   onViewTenant={setViewingTenantId}
+                  onAddBooking={handleNewBooking}
                   onAddTenant={async t => { await handleAdd(t); setRoomPrefill(null); }}
                   onUpdateTenant={handleUpdate}
                   onCancelEdit={() => { setEditingTenant(null); setRoomPrefill(null); }}
