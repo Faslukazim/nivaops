@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CalendarDays, Check, ArrowRight, Snowflake, Fan } from 'lucide-react'
+import { CalendarDays, MessageCircle, Check, ArrowRight, Snowflake, Fan } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import { dateInIndia } from './utils/receiptDate'
 
@@ -115,6 +115,38 @@ export default function BookingPortal(){
   </main>
 }
 
+function ShareBooking({standard}){
+  const [selection, setSelection] = useState('ac')
+  const plan = standard ? 'standard' : selection
+  const [property, type, rent] = plans[plan]
+  const message = [
+    'Hi! Here are the booking details for *' + property + '*.',
+    type + ' · Four sharing · Food included',
+    'Monthly rent ' + money(rent),
+    '',
+    'For a future move-in, pay ' + money(rent / 2 + 1000) + ' after approval and ' + money(rent / 2) + ' at check-in.',
+    'For same-day admission, pay ' + money(rent + 1000) + ' in full.',
+    'Both totals include a ₹500 security deposit and a ₹500 admission fee.',
+    '',
+    'Choose a move-in date up to 7 days ahead and submit your request here 👇',
+    'https://book.staybhostels.in/?plan=' + plan,
+    '',
+    'Please wait for staff approval before paying. Your bed is confirmed after payment verification.',
+  ].join('\n')
+
+  return <div className="mt-4 flex flex-wrap items-center gap-2">
+    {standard ? <span className="text-sm font-medium">StayB · Non-AC</span> :
+      <select aria-label="Room type to share" value={selection} onChange={e=>setSelection(e.target.value)}
+        className="min-h-11 rounded-xl border bg-white px-3 text-base">
+        {['ac','elite'].map(key=><option key={key} value={key}>StayB Elite · {plans[key][1]}</option>)}
+      </select>}
+    <a href={'https://wa.me/?text=' + encodeURIComponent(message)} target="_blank" rel="noopener noreferrer"
+      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-800">
+      <MessageCircle size={18} aria-hidden="true"/>Share booking on WhatsApp
+    </a>
+  </div>
+}
+
 export function Requests({propertyId,onOpen}){
   const [rows,setRows]=useState([])
   const [message,notify]=useState('')
@@ -136,11 +168,8 @@ export function Requests({propertyId,onOpen}){
     <summary className="cursor-pointer font-semibold">Booking requests · {rows.length}</summary>
     <div className="mt-3 flex flex-wrap gap-3 text-sm text-emerald-800">
       <button onClick={()=>{notify('');reload(version+1)}}>Refresh</button>
-      {(standard?['standard']:['ac','elite']).map(key=><button key={key} onClick={async()=>{
-        const url='https://book.staybhostels.in/?plan='+key
-        try{await navigator.clipboard.writeText(url);notify('Link copied')}catch{notify(url)}
-      }}>Copy {plans[key][1]} link</button>)}
     </div>
+    <ShareBooking standard={standard}/>
     <p role="status">{message}</p>
     {rows.map(r=><details className="mt-3 break-words border-t pt-3" key={r.id}>
       <summary className="cursor-pointer">{r.full_name} · {r.arrival} · {plans[r.plan][1]}</summary>
