@@ -193,7 +193,7 @@ function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid, onView
     statusLine = (
       <p className="text-xs text-slate2">
         {r.amountCollected != null && r.amountCollected !== r.amount
-          ? <>{fmt(r.amountCollected)} collected · <span className="text-coral">{fmt(r.amount - r.amountCollected)} deducted</span>{r.deductionReason ? ` · ${r.deductionReason}` : ''}</>
+          ? <>Paid {dateInIndia(new Date(r.paidAt))} · {fmt(r.amountCollected)} collected · <span className="text-coral">{fmt(r.amount - r.amountCollected)} deducted</span>{r.deductionReason ? ` · ${r.deductionReason}` : ''}</>
           : `Paid ${dateInIndia(new Date(r.paidAt))}`}
       </p>
     );
@@ -213,6 +213,11 @@ function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid, onView
         <span className="shrink-0 text-base font-semibold tabular-nums text-ink">{fmt(r.amount)}</span>
       </div>
       <div className="mt-1 space-y-1">
+        {ym === ymNow() && tenant?.monthlyRent != null && Number(tenant.monthlyRent) !== Number(r.amount) && (
+          <p className="text-xs font-medium text-due-ink">
+            Monthly rent {fmt(tenant.monthlyRent)} · Billed {fmt(r.amount)}
+          </p>
+        )}
         {r.bookingAdvance > 0 && r.isMoveInMonth && <p className="text-xs text-slate2">Booking advance credited: <span className="font-semibold text-leaf">{fmt(r.bookingAdvance)}</span></p>}
         {renewalOnNotice ? <p className="text-xs font-semibold text-amber">Renewal on hold — confirm checkout or cancel notice</p> : statusLine}
         {notice && <p className="text-xs font-semibold text-amber">Vacating {new Date(notice + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })}{notice <= today ? ' · Checkout pending' : ''}</p>}

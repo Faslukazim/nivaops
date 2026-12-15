@@ -616,19 +616,24 @@ function BedSelector({ properties, propertyId, roomId, bedId, onPropertyChange, 
 
 // ─── tenant form ─────────────────────────────────────────────────────────────
 
-// after
 const emptyForm = {
   name: '', phone: '', propertyId: '', roomId: '', bedId: '',
-  monthlyRent: '7000', joinDate: new Date().toISOString().slice(0, 10),
-  rentDueDay: String(new Date().getDate()),
+  monthlyRent: '7000',
   admissionFee: '500', depositAmount: '500', moveInCollection: '8000',
 };
 
-const EMPTY_DAY_GUEST = { name: '', phone: '', daily_rate: '', days: '1', date: new Date().toISOString().slice(0, 10) };
+function newStay() {
+  const joinDate = dateInIndia();
+  return { ...emptyForm, joinDate, rentDueDay: String(Math.min(Number(joinDate.slice(-2)), 28)) };
+}
+
+function newDayGuest() {
+  return { name: '', phone: '', daily_rate: '', days: '1', date: dateInIndia() };
+}
 
 function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onSubmit, onCancel, saving, onAddDayGuest }) {
   const admissionRequest = useRef(null);
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState(newStay);
   const fullPhone = form.phone;
   const [payment, setPayment] = useState('');
   const [checkIn, setCheckIn] = useState(false);
@@ -639,7 +644,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(initialTenant?.idPhotoUrl ?? null);
   const [dayGuestMode, setDayGuestMode] = useState(false);
-  const [guestForm, setGuestForm] = useState(EMPTY_DAY_GUEST);
+  const [guestForm, setGuestForm] = useState(newDayGuest);
   const [guestSaving, setGuestSaving] = useState(false);
   const [guestError, setGuestError] = useState('');
   const [guestPhotoFile, setGuestPhotoFile] = useState(null);
@@ -693,7 +698,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
       setAdvanceAlreadyPaid(Number(prefill.advanceAmount || 0));
     } else {
       setAdvanceAlreadyPaid(0);
-      setForm({ ...emptyForm, propertyId: defaultPropertyId ?? '' });
+      setForm({ ...newStay(), propertyId: defaultPropertyId ?? '' });
     }
   }, [initialTenant, defaultPropertyId, prefill]);
 
@@ -727,7 +732,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
     setGuestSaving(true); setGuestError('');
     try {
       await onAddDayGuest({ ...guestForm, photoFile: guestPhotoFile });
-      setGuestForm(EMPTY_DAY_GUEST);
+      setGuestForm(newDayGuest());
       setGuestPhotoFile(null);
       setGuestPhotoPreview(null);
     } catch (err) { setGuestError(err.message); }
