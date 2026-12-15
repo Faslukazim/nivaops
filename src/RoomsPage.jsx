@@ -364,7 +364,9 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
           <p className="text-xs text-slate2 tabular-nums truncate">
             {fmt(occ.monthly_rent)}/mo · since {occ.start_date}
           </p>
-          {!isPaid && rentPayment && <p className="mt-1 text-xs font-medium text-slate2">{fmt(rentPayment.amount)} due this month</p>}
+          {rentPayment && Number(rentPayment.amount) !== Number(occ.monthly_rent) ? (
+            <p className="mt-1 text-xs font-medium text-due-ink">{fmt(rentPayment.amount)} billed this month</p>
+          ) : !isPaid && rentPayment && <p className="mt-1 text-xs font-medium text-slate2">{fmt(rentPayment.amount)} due this month</p>}
           {received !== null && (
             <p className="mt-1 text-xs tabular-nums text-slate2">
               <span className="font-medium text-green-hover">{fmt(received)} received for {formatRentMonth(rentPayment.month)}</span>
