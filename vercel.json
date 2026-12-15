@@ -7,6 +7,26 @@
   ],
   "routes": [
     {
+      "src": "^/(?:index\\.html)?$",
+      "has": [
+        {
+          "type": "host",
+          "value": "kitchen.staybhostels.in"
+        }
+      ],
+      "dest": "/stayb/kitchen.html"
+    },
+    {
+      "src": "^/(?:index\\.html)?$",
+      "has": [
+        {
+          "type": "host",
+          "value": "my.staybhostels.in"
+        }
+      ],
+      "dest": "/stayb/my.html"
+    },
+    {
       "src": "^/$",
       "has": [
         {

@@ -1,0 +1,10 @@
+body { margin: 0; background: #0f1712; color: #efeadf; display: flex; flex-direction: column; min-height: 100vh; min-height: 100svh; font: 1rem "Inter Tight", system-ui, sans-serif; }
+header, footer { padding: 1.5rem 6vw; }
+main { flex: 1; display: grid; place-items: center; text-align: center; }
+section { padding: 2rem 1rem; }
+p { font-size: .8rem; letter-spacing: .18em; text-transform: uppercase; }
+h1 { font: 400 clamp(4rem, 12vw, 9rem)/1 "Instrument Serif", Georgia, serif; margin: 1rem 0 2rem; }
+strong { display: inline-block; background: #e8cd3e; color: #0f1712; padding: .7rem 1.4rem; border-radius: 2rem; }
+footer { font-size: .85rem; text-align: center; opacity: .75; }
+.kitchen main, .kitchen footer { background: #f6f3ec; color: #17221a; opacity: 1; }
+.kitchen h1 { font: 600 clamp(2.25rem, 8vw, 5rem)/1.1 "Inter Tight", system-ui, sans-serif; letter-spacing: -.045em; }
