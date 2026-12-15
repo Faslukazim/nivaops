@@ -102,9 +102,14 @@ function MoveBedForm({ tenant, fromRoomId, rooms, onConfirm, onCancel, saving })
   const [destRoomId, setDestRoomId] = useState('');
   const [destBedId, setDestBedId] = useState('');
 
-  const eligibleRooms = rooms.filter(r => r.id !== fromRoomId && r.beds.some(b => !b.tenant && !b.booking));
-  const destRoom = rooms.find(r => r.id === destRoomId);
-  const availableBeds = destRoom?.beds?.filter(b => !b.tenant && !b.booking) ?? [];
+  const source = rooms.find(room => room.id === fromRoomId);
+  const [propertyId, setPropertyId] = useState(source.property.id);
+  const properties = [...new Map(rooms.map(room => [room.property.id, room.property])).values()];
+  const free = bed => bed.status === 'available' && !bed.tenant && !bed.booking;
+  const eligibleRooms = rooms.filter(room => room.property.id === propertyId && room.id !== fromRoomId && room.beds.some(free));
+  const destRoom = eligibleRooms.find(room => room.id === destRoomId);
+  const availableBeds = destRoom?.beds.filter(free) ?? [];
+  const destination = availableBeds.find(bed => bed.id === destBedId);
 
   const selectCls = 'w-full appearance-none rounded-lg border border-border bg-white px-3 py-2 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-ink/20 focus:border-ink disabled:bg-mist disabled:text-slate2';
 
@@ -114,22 +119,29 @@ function MoveBedForm({ tenant, fromRoomId, rooms, onConfirm, onCancel, saving })
         Move {tenant.name} to a new bed
       </p>
 
+      <label className="mb-3 block">
+        <Label>Destination property</Label>
+        <select className="mt-1 w-full px-3 text-sm" value={propertyId} disabled={saving}
+          onChange={event => { setPropertyId(event.target.value); setDestRoomId(''); setDestBedId(''); }}>
+          {properties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </label>
       {eligibleRooms.length === 0 ? (
-        <p className="text-sm text-slate2 mb-3">No available beds in other rooms.</p>
+        <p className="text-sm text-slate2 mb-3">No free beds in other rooms here.{properties.length > 1 && " Choose another property."}</p>
       ) : (
         <div className="grid grid-cols-1 gap-2 mb-3 sm:grid-cols-2">
           <label className="block">
             <Label>Room</Label>
             <div className="relative mt-1">
               <select
-                value={destRoomId}
+                disabled={saving} value={destRoomId}
                 onChange={e => { setDestRoomId(e.target.value); setDestBedId(''); }}
                 className={selectCls}
               >
                 <option value="">Select room</option>
                 {eligibleRooms.map(r => {
-                  const free = r.beds.filter(b => !b.tenant && !b.booking).length;
-                  return <option key={r.id} value={r.id}>Room {r.room_number} ({free} free)</option>;
+                  const count = r.beds.filter(free).length;
+                  return <option key={r.id} value={r.id}>Room {r.room_number} ({count} free)</option>;
                 })}
               </select>
               <ChevronDown className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate2" />
@@ -141,7 +153,7 @@ function MoveBedForm({ tenant, fromRoomId, rooms, onConfirm, onCancel, saving })
               <select
                 value={destBedId}
                 onChange={e => setDestBedId(e.target.value)}
-                disabled={!destRoomId}
+                disabled={!destRoom || saving}
                 className={selectCls}
               >
                 <option value="">Select bed</option>
@@ -155,13 +167,19 @@ function MoveBedForm({ tenant, fromRoomId, rooms, onConfirm, onCancel, saving })
         </div>
       )}
 
+      {destination && (
+        <div role="status" className="mb-3 rounded-xl bg-white p-3 text-sm shadow-card">
+          <p className="font-semibold text-ink">{destRoom.property.name} · Room {destRoom.room_number} · Bed {destination.bed_number}</p>
+          <p className="mt-1 text-xs text-slate2">Rent, deposit and payment history stay unchanged. The old bed will be released.</p>
+        </div>
+      )}
       <div className="flex items-center gap-2">
-        <Btn variant="secondary" size="sm" onClick={onCancel}>Cancel</Btn>
+        <Btn variant="secondary" size="sm" disabled={saving} onClick={onCancel}>Cancel</Btn>
         <Btn
           variant="primary"
           size="sm"
-          disabled={!destRoomId || !destBedId || saving}
-          onClick={() => onConfirm(destRoomId, destBedId, destRoom?.room_number)}
+          disabled={!destination || saving}
+          onClick={() => onConfirm(destRoom, destination)}
         >
           {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           Confirm move
@@ -411,11 +429,10 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
           rooms={rooms}
           saving={moveSaving}
           onCancel={() => setMoving(false)}
-          onConfirm={async (destRoomId, destBedId, destRoomNumber) => {
+          onConfirm={async (targetRoom, targetBed) => {
             setMoveSaving(true);
             try {
-              await onMove(tenant.id, destRoomId, destBedId, destRoomNumber, bed.bed_number);
-              setMoving(false);
+              if (await onMove(bed, targetRoom, targetBed)) setMoving(false);
             } finally {
               setMoveSaving(false);
             }
@@ -583,18 +600,22 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
     try { await cancelVacateNotice(tenantId); await onRoomUpdate(); toast.success('Vacate notice cancelled'); } catch (e) { toast.error(e.message); }
   }
 
-  async function handleMove(tenantId, destRoomId, destBedId, destRoomNumber, fromBedNumber) {
-    const bed = room.beds.find(b => b.tenant?.id === tenantId);
-    const name = bed?.tenant?.name ?? 'Tenant';
+  async function handleMove(bed, targetRoom, targetBed) {
     try {
-      await moveTenant(tenantId, { roomId: destRoomId, bedId: destBedId });
-      logActivity(selectedPropertyId, organizationId, 'tenant_moved', `${name} moved from Room ${room.room_number} Bed ${fromBedNumber} → Room ${destRoomNumber}`);
-      toast.success(`${name} moved to Room ${destRoomNumber}`);
-      onRoomUpdate();
-    } catch (e) {
-      toast.error(e.message);
-      throw e;
+      await moveTenant(bed.tenant.id, {
+        stayId: bed.occupancy.id, fromBedId: bed.id, propertyId: targetRoom.property.id,
+        roomId: targetRoom.id, bedId: targetBed.id,
+      });
+    } catch (error) {
+      toast.error(error.message);
+      return false;
     }
+    const destination = targetRoom.property.name + ' · Room ' + targetRoom.room_number + ' · Bed ' + targetBed.bed_number;
+    const message = bed.tenant.name + ' moved from ' + room.property.name + ' · Room ' + room.room_number + ' · Bed ' + bed.bed_number + ' → ' + destination;
+    logActivity(selectedPropertyId, organizationId, 'tenant_moved', message);
+    toast.success(bed.tenant.name + ' moved to ' + destination);
+    await onRoomUpdate('transfer');
+    return true;
   }
 
   return (
@@ -868,9 +889,9 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
     if (active && window.innerWidth < 640) setRequestedRoom(null);
   }, [active]);
 
-  async function refreshAfterRoomChange() {
+  async function refreshAfterRoomChange(reason) {
     await load();
-    onOccupancyChange?.();
+    onOccupancyChange?.(reason);
   }
 
   const stats = useMemo(() => {
@@ -1063,7 +1084,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
           <RoomDetail
             key={selectedRoom.id}
             room={selectedRoom}
-            rooms={rooms.filter(room => room.property.id === selectedRoom.property.id)}
+            rooms={rooms}
             selectedPropertyId={selectedRoom.property.id}
             organizationId={selectedRoom.property.organization_id}
             upiId={selectedRoom.property.upi_id}
@@ -1126,7 +1147,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
             <RoomDetail
               key={selectedRoom.id}
               room={selectedRoom}
-              rooms={rooms.filter(room => room.property.id === selectedRoom.property.id)}
+              rooms={rooms}
               selectedPropertyId={selectedRoom.property.id}
               organizationId={selectedRoom.property.organization_id}
               upiId={selectedRoom.property.upi_id}

@@ -92,11 +92,13 @@ export async function fetchPaymentRecords(propertyId, yearMonth, { includeFormer
     return localRecordsFromTenants(tenants);
   }
 
+  // Active rent follows the stay. Accounting reports retain the original receipt property.
+  const followStay = !includeFormer && yearMonth === dateInIndia().slice(0, 7);
   const query = supabase
     .from('payment_records')
-    .select('*, tenant:tenants(name, phone, status), occupancy:occupancies(monthly_rent, rent_due_day, status, admission_fee, deposit_amount, start_date, booking_advance, room:rooms(room_number), bed:beds(bed_number))')
+    .select('*, tenant:tenants(name, phone, status), occupancy:occupancies' + (followStay ? '!inner' : '') + '(property_id, monthly_rent, rent_due_day, status, admission_fee, deposit_amount, start_date, booking_advance, room:rooms(room_number), bed:beds(bed_number))')
     .eq('month', yearMonth);
-  if (propertyId) query.eq('property_id', propertyId);
+  if (propertyId) query.eq(followStay ? 'occupancy.property_id' : 'property_id', propertyId);
 
   const { data, error } = await query;
   if (error) throw error;
@@ -223,9 +225,9 @@ export async function fetchCurrentMonthPaymentRecord(propertyId, tenantId) {
 
   let { data, error } = await supabase
     .from('payment_records')
-    .select('id, amount, payment_link, status')
-    .eq('property_id', propertyId)
-      .eq('tenant_id', tenantId)
+    .select('id, amount, payment_link, status, occupancy:occupancies!inner(property_id)')
+    .eq('occupancy.property_id', propertyId)
+    .eq('tenant_id', tenantId)
     .eq('month', yearMonth)
     .maybeSingle();
   if (error) throw error;
@@ -234,8 +236,8 @@ export async function fetchCurrentMonthPaymentRecord(propertyId, tenantId) {
     await ensurePaymentRecords(propertyId, yearMonth);
     ({ data, error } = await supabase
       .from('payment_records')
-      .select('id, amount, payment_link, status')
-      .eq('property_id', propertyId)
+      .select('id, amount, payment_link, status, occupancy:occupancies!inner(property_id)')
+      .eq('occupancy.property_id', propertyId)
       .eq('tenant_id', tenantId)
       .eq('month', yearMonth)
       .maybeSingle());

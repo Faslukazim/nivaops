@@ -2984,7 +2984,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                     selectedPropertyId={selectedPropertyId}
                     properties={businessProperties}
                     active={page === 'rooms'}
-                    onOccupancyChange={() => { Promise.all([loadBusinessTenants().then(setTenants), loadBusinessMoveOuts().then(setMovedOutThisMonth), loadBusinessBookings().then(setPendingBookings)]).catch(e => toast.error(e.message)); }}
+                    onOccupancyChange={reason => { if (reason === 'transfer') setRoomsVersion(v => v + 1); Promise.all([loadBusinessTenants().then(setTenants), loadBusinessMoveOuts().then(setMovedOutThisMonth), loadBusinessBookings().then(setPendingBookings)]).catch(e => toast.error(e.message)); }}
                     roomsVersion={roomsVersion}
                     onAssignBed={prefill => { setRoomPrefill(prefill); navigateTo('tenants'); }}
                     onViewTenant={setViewingTenantId}

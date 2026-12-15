@@ -266,8 +266,13 @@ export async function forfeitDeposit(id) {
   if (error) throw error;
 }
 
-export async function moveTenant(tenantId, { roomId, bedId }) {
-  return updateTenant(tenantId, { roomId, bedId });
+export async function moveTenant(tenantId, { stayId, fromBedId, propertyId, roomId, bedId }) {
+  if (!hasSupabaseConfig) throw new Error('Connect to your workspace to move a tenant.');
+  const { error } = await supabase.rpc('transfer_tenant_bed', {
+    p_stay: stayId, p_tenant: tenantId, p_from_bed: fromBedId,
+    p_property: propertyId, p_room: roomId, p_bed: bedId,
+  });
+  if (error) throw error;
 }
 
 export async function fetchVacatedTenants(propertyId) {
