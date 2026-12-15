@@ -1,7 +1,7 @@
 import {useState} from 'react'
 import {supabase} from './lib/supabase'
 
-const btn='rounded-xl bg-emerald-800 text-white px-4 py-3 font-semibold disabled:opacity-50'
+const btn='rounded-xl bg-[#065e36] text-white px-4 py-3 font-semibold disabled:opacity-50'
 export default function MealAdmin({propertyId}){
   const [data,set]=useState(null)
   const [pending,edit]=useState({})
@@ -38,9 +38,9 @@ export default function MealAdmin({propertyId}){
     {data && <fieldset disabled={busy} className="min-w-0 space-y-3 text-sm">
       <p>Both properties · {rows.filter(r=>r.food).length} with meals · {rows.filter(r=>r.food===null).length} to review</p>
       <details>
-        <summary className="cursor-pointer py-2 font-semibold text-emerald-800">Manage meal plans</summary>
+        <summary className="cursor-pointer py-2 font-semibold text-[#065e36]">Manage meal plans</summary>
         <input type="search" aria-label="Find resident" placeholder="Name, property or room" className="w-full rounded-xl border p-3" value={search} onChange={e=>find(e.target.value)}/>
-        <button className="my-2 text-emerald-800" onClick={()=>edit({...pending,...Object.fromEntries(visible.filter(r=>r.food===null&&pending[r.id]===undefined).map(r=>[r.id,true]))})}>Include all matching unreviewed residents</button>
+        <button className="my-2 text-[#065e36]" onClick={()=>edit({...pending,...Object.fromEntries(visible.filter(r=>r.food===null&&pending[r.id]===undefined).map(r=>[r.id,true]))})}>Include all matching unreviewed residents</button>
         <div className="mb-3 max-h-72 overflow-y-auto">
           {visible.map(r=><label className="flex items-center justify-between gap-2 border-t py-2" key={r.id}><span>{r.name}<small className="block">{r.building} · {r.room}</small></span>
             <select className="rounded-lg border p-2" value={String(pending[r.id]??r.food)} onChange={e=>edit({...pending,[r.id]:e.target.value==='true'})}>

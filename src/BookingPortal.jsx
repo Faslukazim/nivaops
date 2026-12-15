@@ -10,7 +10,7 @@ const plans = {
 }
 const money = n => '₹' + n.toLocaleString('en-IN')
 const card = 'rounded-[22px] border border-black/10 bg-[#f6f3ec] p-5 sm:p-7 space-y-4'
-const button = 'rounded-xl bg-emerald-700 px-4 py-3 font-semibold text-white disabled:opacity-50'
+const button = 'rounded-xl bg-[#087743] px-4 py-3 font-semibold text-white disabled:opacity-50'
 const input = 'mt-1 w-full rounded-xl border border-black/20 bg-white p-3 text-base'
 const fields = ['Full name','Mobile','Email','Permanent address','Emergency contact','Emergency phone','Relationship','Work or study','Company or institute','Job title or course','Office phone']
 const link = new URLSearchParams(location.search)
@@ -120,15 +120,29 @@ function ShareBooking({standard}){
         {['ac','elite'].map(key=><option key={key} value={key}>StayB Elite · {plans[key][1]}</option>)}
       </select>}
     <a href={'https://wa.me/?text=' + encodeURIComponent(message)} target="_blank" rel="noopener noreferrer"
-      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-800">
+      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#087743] px-4 py-3 text-sm font-semibold text-white hover:bg-[#065e36]">
       <MessageCircle size={18} aria-hidden="true"/>Share booking on WhatsApp
     </a>
   </div>
 }
 
-export function Requests({propertyId,onOpen}){
+export function Requests({propertyId,onOpen,canDelete}){
   const [rows,setRows]=useState([])
   const [message,notify]=useState('')
+  const [deleting,setDeleting]=useState(null)
+  async function removeRequest(r){
+    if(deleting || !window.confirm('Delete the request from '+r.full_name+' for '+r.arrival+'? This cannot be undone.'))return
+    setDeleting(r.id)
+    notify('')
+    try {
+      const {data,error}=await supabase.rpc('delete_stayb_request',{request_id:r.id})
+      if(error)throw error
+      setRows(current=>current.filter(row=>row.id!==r.id))
+      notify(data?'Request deleted.':'This request is no longer open.')
+      reload(v=>v+1)
+    } catch {notify('Could not delete request. Refresh and try again.')}
+    finally {setDeleting(null)}
+  }
   const [version,reload]=useState(0)
   const standard=propertyId==='ab8a2c26-c6fd-436d-8c10-6fa3a826743c'
   const enabled=standard||propertyId==='d9aae7c5-b59a-4281-9a7b-ccf8e3f9afd4'
@@ -146,7 +160,7 @@ export function Requests({propertyId,onOpen}){
   return <details className="rounded-2xl border bg-white p-4">
     <summary className="cursor-pointer font-semibold">Booking requests · {rows.length}</summary>
     <p className="mt-2 text-sm text-slate2">Both properties · After the visit, reserve a bed or admit the resident.</p>
-    <div className="mt-3 flex flex-wrap gap-3 text-sm text-emerald-800">
+    <div className="mt-3 flex flex-wrap gap-3 text-sm text-[#065e36]">
       <button onClick={()=>{notify('');reload(version+1)}}>Refresh</button>
     </div>
     <ShareBooking standard={standard}/>
@@ -156,8 +170,11 @@ export function Requests({propertyId,onOpen}){
       <p>{r.phone}</p>
       {fields.slice(2).map(f=>r.details[f] && <p key={f}>{f} · {String(r.details[f])}</p>)}
       <div className="mt-3 flex flex-wrap gap-3">
-        <button type="button" className={button} onClick={()=>onOpen(r,'booking')}>Create booking</button>
-        <button type="button" className="rounded-xl border border-emerald-700 px-4 py-3 font-semibold text-emerald-800" onClick={()=>onOpen(r,'tenant')}>Add tenant</button>
+        <button type="button" className={button} disabled={deleting===r.id} onClick={()=>onOpen(r,'booking')}>Create booking</button>
+        <button type="button" className="rounded-xl border border-[#087743] px-4 py-3 font-semibold text-[#065e36]" disabled={deleting===r.id} onClick={()=>onOpen(r,'tenant')}>Add tenant</button>
+        {canDelete && <button type="button" className="rounded-xl border border-red-200 px-4 py-3 font-semibold text-coral disabled:opacity-50" disabled={!!deleting} onClick={()=>removeRequest(r)}>
+          {deleting===r.id?'Deleting…':'Delete request'}
+        </button>}
       </div>
     </details>)}
   </details>

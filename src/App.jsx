@@ -2005,6 +2005,18 @@ function TenantsPage({
   const [statusFilter, setStatusFilter] = useState('all');
   const [showPast, setShowPast] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const tenantFormRef = useRef(null);
+  useEffect(() => {
+    if (!showForm) return;
+    const frame = requestAnimationFrame(() => {
+      const panel = tenantFormRef.current;
+      if (!panel?.getClientRects().length) return;
+      panel.focus({ preventScroll: true });
+      panel.scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [showForm, roomPrefill, editingTenant]);
+
   const [vacated, setVacated] = useState([]);
   const [loadingVacated, setLoadingVacated] = useState(false);
   const [vacatedError, setVacatedError] = useState('');
@@ -2074,7 +2086,7 @@ function TenantsPage({
   return (
     <div className="grid min-w-0 grid-cols-1 gap-5">
       {showForm && (
-        <div className="min-w-0">
+        <div ref={tenantFormRef} tabIndex={-1} className="min-w-0 scroll-mt-24 outline-none">
           <TenantForm
             initialTenant={editingTenant}
             properties={properties}
@@ -2090,7 +2102,7 @@ function TenantsPage({
       <div className="flex min-w-0 flex-col gap-3">
         <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink px-0.5 pt-1">Tenants</h1>
         {!showForm && <MealAdmin key={selectedPropertyId} propertyId={selectedPropertyId}/>}
-        {!showForm && <Requests key={selectedPropertyId} propertyId={selectedPropertyId} onOpen={onAddBooking}/>}
+        {!showForm && <Requests canDelete={canDelete} key={selectedPropertyId} propertyId={selectedPropertyId} onOpen={onAddBooking}/>}
         <section aria-label="Tenant directory" className="today-deck space-y-4 rounded-[22px] p-4 sm:p-5">
           <div aria-live="polite" className="flex flex-wrap items-baseline gap-x-2 text-slate2">
             {showPast && (loadingVacated || vacatedError) ? (
