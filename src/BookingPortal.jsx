@@ -115,7 +115,7 @@ export function Requests({propertyId,onOpen}){
     <div className="mt-3 flex flex-wrap gap-3 text-sm text-emerald-800">
       <button onClick={()=>{notify('');reload(version+1)}}>Refresh</button>
       {(standard?['standard']:['ac','elite']).map(key=><button key={key} onClick={async()=>{
-        const url=location.origin+'/book?plan='+key
+        const url='https://book.staybhostels.in/?plan='+key
         try{await navigator.clipboard.writeText(url);notify('Link copied')}catch{notify(url)}
       }}>Copy {plans[key][1]} link</button>)}
     </div>
