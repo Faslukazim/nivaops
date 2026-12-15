@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CalendarDays, MessageCircle, Check, ArrowRight, Snowflake, Fan } from 'lucide-react'
+import { MessageCircle, Check, ArrowRight, Snowflake, Fan } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import { dateInIndia } from './utils/receiptDate'
 
@@ -19,29 +19,20 @@ const dates = Array.from({length:8},(_,i)=>dateInIndia(new Date(Date.parse(today
 const pretty = d => new Date(d+'T00:00Z').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'})
 
 export default function BookingPortal(){
-  const [spots,setSpots]=useState(null)
-  const [kind,select]=useState(link.get('plan') || '')
+  const preferred = link.get('plan')
+  const [kind,select]=useState(['ac','standard','elite'].includes(preferred) ? preferred : '')
   const [day,pick]=useState(dates.includes(link.get('arrival')) ? link.get('arrival') : today)
   const [step,go]=useState(0)
   const [data,setData]=useState({})
   const [busy,setBusy]=useState(false)
   const [error,fail]=useState('')
-  useEffect(()=>{
-    if(!supabase){fail('Booking service unavailable.');return}
-    supabase.rpc('stayb_openings').then(({data,error})=>{
-      if(error) return fail('Could not check openings. Refresh to retry.')
-      setSpots(Object.fromEntries(data.map(row=>[row.plan,row.spots])))
-    })
-  },[])
-  const available=Number(spots?.[kind])>0
-  const rent=available ? plans[kind][2] : 0
-  const advance=day===today ? rent : rent/2
+  const nonAC = preferred==='elite' ? 'elite' : 'standard'
   function move(i){go(i);window.scrollTo(0,0)}
   async function submit(e){
     e.preventDefault()
-    if(!available || busy) return
-    if(step<2){move(step+1);return}
-    if(dateInIndia()!==today) return fail('The date changed. Reload to check the new amount.')
+    if(!kind || busy) return
+    if(!data['Full name']?.trim() || data['Full name'].trim().length<2) return fail('Enter your full name.')
+    if(dateInIndia()!==today) return fail('The date changed. Reload to choose your date.')
     setBusy(true)
     try{
       const {'Full name':resident,Mobile:mobile,...info}=data
@@ -49,7 +40,7 @@ export default function BookingPortal(){
       if(error) throw error
       setData({})
       move(3)
-    }catch{fail('Unable to submit. Refresh to check availability or contact StayB.')}
+    }catch{fail('Could not send your request. If you have already applied for this date, please contact StayB.')}
     finally{setBusy(false)}
   }
   return <main className="min-h-screen bg-[#efeadf] font-['Inter_Tight',Arial,sans-serif] text-[#17221a]">
@@ -63,7 +54,7 @@ export default function BookingPortal(){
           <div>
             <p className="mb-3 flex items-center gap-2 text-[11px] uppercase tracking-[0.16em]"><span className="h-2 w-2 rounded-full bg-[#e8cd3e]"/>Kakkanad · Kochi</p>
             <h1 className="font-['Instrument_Serif',Georgia,serif] text-[clamp(2.75rem,6vw,5.5rem)] font-normal leading-none tracking-tight">
-              {['Choose your','Admission','Review your','Request'][step]} <em className="text-[#e8cd3e]">{['stay','details','request','received'][step]}.</em>
+              {step===3?'Request':'Plan your'} <em className="text-[#e8cd3e]">{step===3?'received':'stay'}.</em>
             </h1>
           </div>
           <img className="h-28 w-24 rounded-t-full object-cover sm:h-40 sm:w-64 sm:rounded-xl" src="/stayb/room.webp" alt="A room at StayB"/>
@@ -71,44 +62,36 @@ export default function BookingPortal(){
       </div>
     </header>
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-10 sm:py-9">
-      {step<3 && <ol className="mb-6 flex gap-4 text-sm sm:gap-8">{['Stay','Details','Review'].map((label,i)=>
-        <li key={label} aria-current={step===i?'step':undefined} className="flex items-center gap-2 aria-[current=step]:font-semibold">
-          <span className={i<=step?'rounded-full bg-[#17221a] px-2.5 py-1 text-xs text-white':'rounded-full border border-black/30 px-2.5 py-1 text-xs'}>{i<step?'✓':i+1}</span>{label}
-        </li>)}</ol>}
-      {step===3 ? <section className={card}><Check className="text-[#17221a]"/>StayB will contact you about your request for {pretty(day)}. Your bed is only confirmed after staff allocation and payment verification.</section> :
-      <form onSubmit={submit} className="grid items-start gap-5 md:grid-cols-[1.5fr_1fr]">
-        <section className={card}>
-          {step===0 && <>
-            <h2 className="flex gap-2 font-bold"><CalendarDays size={20}/>Move-in date</h2>
-            <div className="grid grid-cols-4 gap-2">{dates.map((d,i)=><button type="button" key={d} aria-pressed={day===d} onClick={()=>pick(d)} className="rounded-xl border py-3 text-xs aria-pressed:border-emerald-600 aria-pressed:bg-[#e8cd3e]/30">
-              {i?pretty(d).slice(0,3):'Today'}<strong className="block">{pretty(d).slice(3).replace(',','')}</strong></button>)}</div>
-            <h2 className="font-bold">One bed · Four sharing · Food included</h2>
-            {Object.entries(plans).map(([key,[name,type,price]])=><button key={key} type="button" disabled={!spots?.[key]} aria-pressed={key===kind && available} onClick={()=>select(key)} className="flex w-full items-center gap-2 rounded-2xl border p-3 text-left disabled:opacity-60 aria-pressed:border-[#17221a] aria-pressed:bg-[#e8cd3e]/30">
-              {key==='ac'?<Snowflake/>:<Fan/>}<span className="flex-1 font-semibold">{name} · {type}<small className="block font-normal">{spots ? spots[key] ? spots[key]+' available' : 'Full' : 'Checking…'}</small></span>
-              <strong>{money(price)}<small className="block text-right">/ month</small></strong></button>)}
-            <p>Each resident applies and pays separately. Staff assign rooms and beds.</p>
-          </>}
-          {step===1 && <><p>StayB staff use these details to process your admission. Provide photo and ID directly to staff.</p>
-            {fields.map((f,i)=><label key={f} className="block text-sm font-semibold">{f}{i>=8?' (optional)':''}
-              <input required={i<8} maxLength={i===3?300:100} pattern={i===1?'[6-9][0-9]{9}':i===5?'[0-9]{10}':undefined} placeholder={i===1?'10-digit Indian number':''} minLength={i===0?2:1} type={i===2?'email':[1,5,10].includes(i)?'tel':'text'} value={data[f]||''} onChange={e=>setData({...data,[f]:e.target.value})} className={input}/></label>)}</>}
-          {step===2 && <>
-            {fields.filter(f=>data[f]).map(f=><div key={f} className="break-words"><small>{f}</small><p>{data[f]}</p></div>)}
-            <p>Monthly rent follows your admission date. Give 14 days’ notice to receive the ₹500 deposit back. Management reviews booking refunds individually.</p>
-            <label className="block"><input type="checkbox" required/> I agree to these terms and consent to StayB processing my admission details.</label>
-          </>}
-        </section>
-        <aside className="space-y-4 rounded-[22px] bg-[#141e17] p-6 text-[#f2eee5] md:sticky md:top-5">
-          <p className="border-b border-white/20 pb-4 text-xs uppercase tracking-[0.18em] text-[#e8cd3e]">Your stay</p>
-          {!available && <p>Select a room type to see your booking amount.</p>}
-          {available && <><strong className="block">{plans[kind].slice(0,2).join(' · ')} · {pretty(day)}</strong>
-            <p>{day===today?'Full rent':'Half rent'} {money(advance)}<br/>Deposit ₹500 · Admission ₹500</p>
-            <div>Pay after approval<strong className="block text-4xl">{money(advance+1000)}</strong></div>
-            <p>{money(rent-advance)} remaining at check-in</p></>}
-          <p className="text-sm">A request does not hold a bed or collect payment. Submit once per mobile number and date.</p>
-          {error && <p role="alert">{error}</p>}
-          <button className="flex w-full justify-center gap-2 rounded-full bg-[#e8cd3e] px-4 py-4 font-semibold text-[#0f1712] hover:bg-[#f0dc73] disabled:opacity-50" disabled={busy||!available}>{['Continue','Review','Send request'][step]}<ArrowRight/></button>
-          {step>0 && <button type="button" disabled={busy} onClick={()=>move(step-1)}>Back</button>}
-        </aside>
+      {step===3 ? <section className={card}>
+        <Check aria-hidden="true"/>
+        <p>Thanks! We’ll contact you about your {plans[kind][1]} request for {pretty(day)} and arrange a visit. No bed has been reserved.</p>
+      </section> :
+      <form onSubmit={submit} className="mx-auto max-w-2xl space-y-5 rounded-[22px] border border-black/10 bg-[#f6f3ec] p-5 sm:p-8">
+        <fieldset>
+          <legend className="mb-3 font-semibold">Which room would you like to see?</legend>
+          <div className="grid grid-cols-2 gap-3">
+            {['ac',nonAC].map(key=><button key={key} type="button" aria-pressed={kind===key} onClick={()=>select(key)}
+              className="space-y-2 rounded-2xl border border-black/20 p-4 text-left aria-pressed:border-[#17221a] aria-pressed:bg-[#e8cd3e]/30">
+              {key==='ac'?<Snowflake/>:<Fan/>}
+              <strong className="block">{plans[key][1]}</strong>
+              <span className="block text-sm">{money(plans[key][2])} / month</span>
+            </button>)}
+          </div>
+          <p className="mt-2 text-sm">Four sharing · Food included</p>
+        </fieldset>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {['Full name','Mobile'].map((f,i)=><label key={f} className="min-w-0 text-sm font-semibold">{f}
+            <input required maxLength={i?10:100} autoComplete={i?'tel-national':'name'} pattern={i?'[6-9][0-9]{9}':undefined} placeholder={i?'10-digit Indian number':'Your name'} minLength={i?10:2} type={i?'tel':'text'} value={data[f]||''} onChange={e=>setData({...data,[f]:e.target.value})} className={input}/>
+          </label>)}
+        </div>
+        <label className="block text-sm font-semibold">Preferred move-in date
+          <select value={day} onChange={e=>pick(e.target.value)} className={input}>
+            {dates.map(d=><option key={d} value={d}>{d===today?'Today · ':''}{pretty(d)}</option>)}
+          </select>
+        </label>
+        <p className="text-sm">StayB will contact you to check availability and arrange a visit. You can book or move in after your visit. No payment is needed now.</p>
+        {error && <p role="alert">{error}</p>}
+        <button className="flex w-full justify-center gap-2 rounded-full bg-[#e8cd3e] px-4 py-4 font-semibold text-[#0f1712] disabled:opacity-50" disabled={busy||!kind}>{busy?'Sending…':'Send request'}<ArrowRight/></button>
       </form>}
     </div>
     <footer className="pb-7 text-center text-xs text-[#17221a]/70">StayB Hostels · Powered by NivaOps</footer>
@@ -124,14 +107,10 @@ function ShareBooking({standard}){
     type + ' · Four sharing · Food included',
     'Monthly rent ' + money(rent),
     '',
-    'For a future move-in, pay ' + money(rent / 2 + 1000) + ' after approval and ' + money(rent / 2) + ' at check-in.',
-    'For same-day admission, pay ' + money(rent + 1000) + ' in full.',
-    'Both totals include a ₹500 security deposit and a ₹500 admission fee.',
-    '',
-    'Choose a move-in date up to 7 days ahead and submit your request here 👇',
+    'Share your preferred move-in date and contact details so we can arrange a visit 👇',
     'https://book.staybhostels.in/?plan=' + plan,
     '',
-    'Please wait for staff approval before paying. Your bed is confirmed after payment verification.',
+    'After your visit, you can reserve a bed or move in, subject to availability.',
   ].join('\n')
 
   return <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -156,7 +135,7 @@ export function Requests({propertyId,onOpen}){
   useEffect(()=>{
     if(!enabled||!supabase)return
     let active=true
-    supabase.from('stayb_requests').select('*').eq('property_id',propertyId).eq('closed',false).order('created_at',{ascending:false}).then(({data,error})=>{
+    supabase.from('stayb_requests').select('*').in('property_id',['ab8a2c26-c6fd-436d-8c10-6fa3a826743c','d9aae7c5-b59a-4281-9a7b-ccf8e3f9afd4']).eq('closed',false).order('created_at',{ascending:false}).then(({data,error})=>{
       if(!active)return
       if(error)notify('Unable to load requests.')
       else setRows(data)
@@ -166,6 +145,7 @@ export function Requests({propertyId,onOpen}){
   if(!enabled)return null
   return <details className="rounded-2xl border bg-white p-4">
     <summary className="cursor-pointer font-semibold">Booking requests · {rows.length}</summary>
+    <p className="mt-2 text-sm text-slate2">Both properties · After the visit, reserve a bed or admit the resident.</p>
     <div className="mt-3 flex flex-wrap gap-3 text-sm text-emerald-800">
       <button onClick={()=>{notify('');reload(version+1)}}>Refresh</button>
     </div>
@@ -175,12 +155,10 @@ export function Requests({propertyId,onOpen}){
       <summary className="cursor-pointer">{r.full_name} · {r.arrival} · {plans[r.plan][1]}</summary>
       <p>{r.phone}</p>
       {fields.slice(2).map(f=>r.details[f] && <p key={f}>{f} · {String(r.details[f])}</p>)}
-      <div className="mt-3 flex gap-4"><button className={button} onClick={()=>onOpen(r)}>Allocate bed</button>
-      <button onClick={async()=>{
-        const {error}=await supabase.from('stayb_requests').update({closed:true}).eq('id',r.id)
-        if(error)notify('Unable to archive request.')
-        else reload(version+1)
-      }}>Archive</button></div>
+      <div className="mt-3 flex flex-wrap gap-3">
+        <button type="button" className={button} onClick={()=>onOpen(r,'booking')}>Create booking</button>
+        <button type="button" className="rounded-xl border border-emerald-700 px-4 py-3 font-semibold text-emerald-800" onClick={()=>onOpen(r,'tenant')}>Add tenant</button>
+      </div>
     </details>)}
   </details>
 }

@@ -18,7 +18,7 @@ import { seedSampleWorkspace, clearSampleWorkspace } from './services/seedServic
 import { dateInIndia } from './utils/receiptDate';
 import { Requests } from './BookingPortal'
 import { fetchBookings, saveFutureBooking } from './services/bookingService';
-import { supabase, hasSupabaseConfig } from './lib/supabase';
+import { hasSupabaseConfig } from './lib/supabase';
 import { STATUS, computeRecordStatus, computeTenantStatus } from './utils/paymentStatus';
 import { isAcRoom, AC_MONTHLY_RENT } from './utils/roomPricing';
 import { calculateMoveInFinancials, isBusinessExpense } from './utils/financialEngine';
@@ -823,7 +823,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
           </div>
         </div>
         <IconBtn variant="ghost" onClick={onCancel} aria-label="Close form" className="order-2 bg-white shadow-card"><X size={18} /></IconBtn>
-        {!initialTenant && !prefill?.bookingId && !prefill?.bookingOnly && (
+        {!initialTenant && !prefill?.bookingId && !prefill?.bookingOnly && !prefill?.sourceRequest && (
           <div role="group" aria-label="Stay type" className="order-3 grid w-full grid-cols-2 rounded-[14px] bg-ink/[0.05] p-0.5 sm:order-1 sm:ml-auto sm:w-auto">
             {['Monthly', 'Day guest'].map((label, index) => (
               <button key={label} type="button" aria-pressed={dayGuestMode === Boolean(index)} onClick={() => setDayGuestMode(Boolean(index))}
@@ -934,7 +934,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                     required
                     type="date"
                     value={form.joinDate}
-                    max={initialTenant ? dateInIndia() : undefined}
+                    max={initialTenant || (prefill?.sourceRequest && !prefill.bookingOnly) ? dateInIndia() : undefined}
                     min={bookingMode ? dateInIndia() : undefined}
                     onChange={e => {
                       const d = e.target.value;
@@ -2561,10 +2561,6 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       const { _photoFile, bookingId, advanceAmount, bookingAdvance, saveAsBooking, originalBed, ...rest } = tenant;
       if (saveAsBooking) {
         const saved = await saveFutureBooking(tenant, originalBed);
-        if (roomPrefill?.sourceRequest) {
-          const { error: archiveError } = await supabase.from('stayb_requests').update({closed:true}).eq('id',roomPrefill.sourceRequest);
-          if (archiveError) toast.error('Booking saved. Archive the request manually.');
-        }
         setPendingBookings(rows => [saved, ...rows.filter(b => b.id !== saved.id)]);
         setRoomsVersion(v => v + 1);
         setAddedTenant(null);
@@ -2589,6 +2585,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
           toast.error('Tenant added, but the ID photo could not be saved.');
         }
       }
+      if (roomPrefill?.sourceRequest) setRoomPrefill(null);
       setTenants(cur => [c, ...cur.filter(row => row.id !== c.id)]);
       setViewingTenantId(c.id);
       setAddedTenant({ ...c, propertyName: property?.name });
@@ -2648,12 +2645,12 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     finally { setSaving(false); }
   }
 
-  function handleNewBooking(request) {
+  function handleNewBooking(request, action = 'booking') {
     if (request?.plan) {
       setEditingTenant(null);
       setRoomPrefill({
-        bookingOnly: true, propertyId: request.property_id, sourceRequest: request.id,
-        prefillName: request.full_name, prefillPhone: request.phone, joinDate: request.arrival,
+        bookingOnly: action === 'booking', propertyId: request.property_id, sourceRequest: request.id,
+        prefillName: request.full_name, prefillPhone: request.phone, joinDate: action === 'tenant' || request.arrival < dateInIndia() ? dateInIndia() : request.arrival,
         plan: request.plan,
         terms: { monthlyRent: request.plan === 'ac' ? '9000' : '7500', admissionFee: '500', depositAmount: '500' },
       });
