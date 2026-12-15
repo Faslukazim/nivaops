@@ -45,7 +45,8 @@ function SplashScreen() {
   );
 }
 
-if ('serviceWorker' in navigator) {
+const bookingHost = location.hostname === 'book.staybhostels.in';
+if (!bookingHost && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {});
   });
@@ -53,6 +54,6 @@ if ('serviceWorker' in navigator) {
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    {['/book','/book/'].includes(location.pathname) ? <BookingPortal/> : <SplashScreen />}
+    {bookingHost || ['/book','/book/'].includes(location.pathname) ? <BookingPortal/> : <SplashScreen />}
   </React.StrictMode>,
 );
