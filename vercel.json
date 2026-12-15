@@ -6,7 +6,8 @@
     }
   ],
   "rewrites": [
-    { "source": "/book", "destination": "/index.html" },
+    { "source": "/", "has": [{ "type": "host", "value": "book.staybhostels.in" }], "destination": "/booking.html" },
+    { "source": "/book", "destination": "/booking.html" },
     { "source": "/pg/:path*", "destination": "/index.html" }
   ]
 }

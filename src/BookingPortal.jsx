@@ -9,9 +9,9 @@ const plans = {
   ac: ['StayB Elite', 'AC', 9000],
 }
 const money = n => '₹' + n.toLocaleString('en-IN')
-const card = 'rounded-[22px] border border-slate-200 bg-white p-5 sm:p-7 space-y-4'
+const card = 'rounded-[22px] border border-black/10 bg-[#f6f3ec] p-5 sm:p-7 space-y-4'
 const button = 'rounded-xl bg-emerald-700 px-4 py-3 font-semibold text-white disabled:opacity-50'
-const input = 'mt-1 w-full rounded-xl border border-slate-300 bg-white p-3 text-base'
+const input = 'mt-1 w-full rounded-xl border border-black/20 bg-white p-3 text-base'
 const fields = ['Full name','Mobile','Email','Permanent address','Emergency contact','Emergency phone','Relationship','Work or study','Company or institute','Job title or course','Office phone']
 const link = new URLSearchParams(location.search)
 const today = dateInIndia()
@@ -52,19 +52,38 @@ export default function BookingPortal(){
     }catch{fail('Unable to submit. Refresh to check availability or contact StayB.')}
     finally{setBusy(false)}
   }
-  return <main className="min-h-screen bg-[#f6f8f7] px-4 py-7 text-slate-900">
-    <div className="mx-auto max-w-4xl space-y-6">
-      <div className="text-2xl font-black tracking-tighter">Stay<span className="rounded-lg bg-yellow-300 px-1">B</span></div>
-      <h1 className="font-display text-3xl font-bold">{['Choose your stay','Admission details','Review your request','Request received'][step]}</h1>
-      {step===3 ? <section className={card}><Check className="text-emerald-700"/>StayB will contact you about your request for {pretty(day)}. Your bed is only confirmed after staff allocation and payment verification.</section> :
+  return <main className="min-h-screen bg-[#efeadf] font-['Inter_Tight',Arial,sans-serif] text-[#17221a]">
+    <header className="bg-[#0f1712] text-[#f2eee5]">
+      <div className="mx-auto max-w-6xl px-5 sm:px-10">
+        <div className="flex items-center justify-between border-b border-white/15 py-5">
+          <a href="https://staybhostels.in"><img src="/stayb/logo.png" width="110" height="40" alt="StayB"/></a>
+          <a href="https://staybhostels.in" className="text-sm hover:underline">Visit website ↗</a>
+        </div>
+        <div className="flex items-center justify-between gap-4 py-6 sm:py-9">
+          <div>
+            <p className="mb-3 flex items-center gap-2 text-[11px] uppercase tracking-[0.16em]"><span className="h-2 w-2 rounded-full bg-[#e8cd3e]"/>Kakkanad · Kochi</p>
+            <h1 className="font-['Instrument_Serif',Georgia,serif] text-[clamp(2.75rem,6vw,5.5rem)] font-normal leading-none tracking-tight">
+              {['Choose your','Admission','Review your','Request'][step]} <em className="text-[#e8cd3e]">{['stay','details','request','received'][step]}.</em>
+            </h1>
+          </div>
+          <img className="h-28 w-24 rounded-t-full object-cover sm:h-40 sm:w-64 sm:rounded-xl" src="/stayb/room.webp" alt="A room at StayB"/>
+        </div>
+      </div>
+    </header>
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-10 sm:py-9">
+      {step<3 && <ol className="mb-6 flex gap-4 text-sm sm:gap-8">{['Stay','Details','Review'].map((label,i)=>
+        <li key={label} aria-current={step===i?'step':undefined} className="flex items-center gap-2 aria-[current=step]:font-semibold">
+          <span className={i<=step?'rounded-full bg-[#17221a] px-2.5 py-1 text-xs text-white':'rounded-full border border-black/30 px-2.5 py-1 text-xs'}>{i<step?'✓':i+1}</span>{label}
+        </li>)}</ol>}
+      {step===3 ? <section className={card}><Check className="text-[#17221a]"/>StayB will contact you about your request for {pretty(day)}. Your bed is only confirmed after staff allocation and payment verification.</section> :
       <form onSubmit={submit} className="grid items-start gap-5 md:grid-cols-[1.5fr_1fr]">
         <section className={card}>
           {step===0 && <>
             <h2 className="flex gap-2 font-bold"><CalendarDays size={20}/>Move-in date</h2>
-            <div className="grid grid-cols-4 gap-2">{dates.map((d,i)=><button type="button" key={d} aria-pressed={day===d} onClick={()=>pick(d)} className="rounded-xl border py-3 text-xs aria-pressed:border-emerald-600 aria-pressed:bg-emerald-50">
+            <div className="grid grid-cols-4 gap-2">{dates.map((d,i)=><button type="button" key={d} aria-pressed={day===d} onClick={()=>pick(d)} className="rounded-xl border py-3 text-xs aria-pressed:border-emerald-600 aria-pressed:bg-[#e8cd3e]/30">
               {i?pretty(d).slice(0,3):'Today'}<strong className="block">{pretty(d).slice(3).replace(',','')}</strong></button>)}</div>
             <h2 className="font-bold">One bed · Four sharing · Food included</h2>
-            {Object.entries(plans).map(([key,[name,type,price]])=><button key={key} type="button" disabled={!spots?.[key]} aria-pressed={key===kind && available} onClick={()=>select(key)} className="flex w-full items-center gap-2 rounded-2xl border p-3 text-left disabled:opacity-60 aria-pressed:border-emerald-700 aria-pressed:bg-emerald-50">
+            {Object.entries(plans).map(([key,[name,type,price]])=><button key={key} type="button" disabled={!spots?.[key]} aria-pressed={key===kind && available} onClick={()=>select(key)} className="flex w-full items-center gap-2 rounded-2xl border p-3 text-left disabled:opacity-60 aria-pressed:border-[#17221a] aria-pressed:bg-[#e8cd3e]/30">
               {key==='ac'?<Snowflake/>:<Fan/>}<span className="flex-1 font-semibold">{name} · {type}<small className="block font-normal">{spots ? spots[key] ? spots[key]+' available' : 'Full' : 'Checking…'}</small></span>
               <strong>{money(price)}<small className="block text-right">/ month</small></strong></button>)}
             <p>Each resident applies and pays separately. Staff assign rooms and beds.</p>
@@ -78,18 +97,21 @@ export default function BookingPortal(){
             <label className="block"><input type="checkbox" required/> I agree to these terms and consent to StayB processing my admission details.</label>
           </>}
         </section>
-        <aside className={card+' today-deck'}>
-          {available && <><strong>{plans[kind].slice(0,2).join(' · ')} · {pretty(day)}</strong>
+        <aside className="space-y-4 rounded-[22px] bg-[#141e17] p-6 text-[#f2eee5] md:sticky md:top-5">
+          <p className="border-b border-white/20 pb-4 text-xs uppercase tracking-[0.18em] text-[#e8cd3e]">Your stay</p>
+          {!available && <p>Select a room type to see your booking amount.</p>}
+          {available && <><strong className="block">{plans[kind].slice(0,2).join(' · ')} · {pretty(day)}</strong>
             <p>{day===today?'Full rent':'Half rent'} {money(advance)}<br/>Deposit ₹500 · Admission ₹500</p>
             <div>Pay after approval<strong className="block text-4xl">{money(advance+1000)}</strong></div>
             <p>{money(rent-advance)} remaining at check-in</p></>}
           <p className="text-sm">A request does not hold a bed or collect payment. Submit once per mobile number and date.</p>
           {error && <p role="alert">{error}</p>}
-          <button className={button+' flex w-full justify-center gap-2'} disabled={busy||!available}>{['Continue','Review','Send request'][step]}<ArrowRight/></button>
+          <button className="flex w-full justify-center gap-2 rounded-full bg-[#e8cd3e] px-4 py-4 font-semibold text-[#0f1712] hover:bg-[#f0dc73] disabled:opacity-50" disabled={busy||!available}>{['Continue','Review','Send request'][step]}<ArrowRight/></button>
           {step>0 && <button type="button" disabled={busy} onClick={()=>move(step-1)}>Back</button>}
         </aside>
       </form>}
     </div>
+    <footer className="pb-7 text-center text-xs text-[#17221a]/70">StayB Hostels · Powered by NivaOps</footer>
   </main>
 }
 
