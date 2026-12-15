@@ -1,3 +1,4 @@
+import MealAdmin from './MealAdmin'
 import MenuAction from './components/MenuAction';
 import { FormHeading, FormSection } from './components/FormHeading';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
@@ -2088,6 +2089,7 @@ function TenantsPage({
       )}
       <div className="flex min-w-0 flex-col gap-3">
         <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink px-0.5 pt-1">Tenants</h1>
+        {!showForm && <MealAdmin key={selectedPropertyId} propertyId={selectedPropertyId}/>}
         {!showForm && <Requests key={selectedPropertyId} propertyId={selectedPropertyId} onOpen={onAddBooking}/>}
         <section aria-label="Tenant directory" className="today-deck space-y-4 rounded-[22px] p-4 sm:p-5">
           <div aria-live="polite" className="flex flex-wrap items-baseline gap-x-2 text-slate2">

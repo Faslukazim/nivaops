@@ -14,7 +14,7 @@
           "value": "kitchen.staybhostels.in"
         }
       ],
-      "dest": "/stayb/kitchen.html"
+      "dest": "/kitchen.html"
     },
     {
       "src": "^/(?:index\\.html)?$",
@@ -24,7 +24,7 @@
           "value": "my.staybhostels.in"
         }
       ],
-      "dest": "/stayb/my.html"
+      "dest": "/my.html"
     },
     {
       "src": "^/$",
