@@ -5,9 +5,27 @@
       "schedule": "30 3 * * *"
     }
   ],
-  "rewrites": [
-    { "source": "/", "has": [{ "type": "host", "value": "book.staybhostels.in" }], "destination": "/booking.html" },
-    { "source": "/book", "destination": "/booking.html" },
-    { "source": "/pg/:path*", "destination": "/index.html" }
+  "routes": [
+    {
+      "src": "^/$",
+      "has": [
+        {
+          "type": "host",
+          "value": "book.staybhostels.in"
+        }
+      ],
+      "dest": "/booking.html"
+    },
+    {
+      "src": "^/book/?$",
+      "dest": "/booking.html"
+    },
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "^/pg(?:/.*)?$",
+      "dest": "/index.html"
+    }
   ]
 }
