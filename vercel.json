@@ -6,6 +6,7 @@
     }
   ],
   "rewrites": [
+    { "source": "/book", "destination": "/index.html" },
     { "source": "/pg/:path*", "destination": "/index.html" }
   ]
 }

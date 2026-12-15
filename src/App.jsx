@@ -16,8 +16,9 @@ import { fetchProperties, fetchRoomsWithBeds, updatePropertyUpiId, updatePropert
 import { fetchExpenses, fetchCommonExpenses } from './services/financeService';
 import { seedSampleWorkspace, clearSampleWorkspace } from './services/seedService';
 import { dateInIndia } from './utils/receiptDate';
+import { Requests } from './BookingPortal'
 import { fetchBookings, saveFutureBooking } from './services/bookingService';
-import { hasSupabaseConfig } from './lib/supabase';
+import { supabase, hasSupabaseConfig } from './lib/supabase';
 import { STATUS, computeRecordStatus, computeTenantStatus } from './utils/paymentStatus';
 import { isAcRoom, AC_MONTHLY_RENT } from './utils/roomPricing';
 import { calculateMoveInFinancials, isBusinessExpense } from './utils/financialEngine';
@@ -770,12 +771,16 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
       setPhoneError('Check in to the reserved bed first, then use Move to switch beds.');
       return;
     }
+    if (prefill?.plan && (prefill.plan === 'ac') !== isAcRoom(form.roomId)) {
+      setPhoneError('Select a room matching the requested AC preference.');
+      return;
+    }
     const dueDay = Math.min(Number(form.rentDueDay || form.joinDate?.slice(8, 10) || 1), 28);
     const fee = Number(form.admissionFee || 0);
     const dep = Number(form.depositAmount || 0);
     const totalCharges = rent + fee + dep;
     setPhoneError('');
-    admissionRequest.current ??= crypto.randomUUID();
+    admissionRequest.current ??= prefill?.sourceRequest || crypto.randomUUID();
     try {
       await onSubmit({
         ...form,
@@ -2083,6 +2088,7 @@ function TenantsPage({
       )}
       <div className="flex min-w-0 flex-col gap-3">
         <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink px-0.5 pt-1">Tenants</h1>
+        {!showForm && <Requests key={selectedPropertyId} propertyId={selectedPropertyId} onOpen={onAddBooking}/>}
         <section aria-label="Tenant directory" className="today-deck space-y-4 rounded-[22px] p-4 sm:p-5">
           <div aria-live="polite" className="flex flex-wrap items-baseline gap-x-2 text-slate2">
             {showPast && (loadingVacated || vacatedError) ? (
@@ -2555,6 +2561,10 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       const { _photoFile, bookingId, advanceAmount, bookingAdvance, saveAsBooking, originalBed, ...rest } = tenant;
       if (saveAsBooking) {
         const saved = await saveFutureBooking(tenant, originalBed);
+        if (roomPrefill?.sourceRequest) {
+          const { error: archiveError } = await supabase.from('stayb_requests').update({closed:true}).eq('id',roomPrefill.sourceRequest);
+          if (archiveError) toast.error('Booking saved. Archive the request manually.');
+        }
         setPendingBookings(rows => [saved, ...rows.filter(b => b.id !== saved.id)]);
         setRoomsVersion(v => v + 1);
         setAddedTenant(null);
@@ -2638,7 +2648,18 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     finally { setSaving(false); }
   }
 
-  function handleNewBooking() {
+  function handleNewBooking(request) {
+    if (request?.plan) {
+      setEditingTenant(null);
+      setRoomPrefill({
+        bookingOnly: true, propertyId: request.property_id, sourceRequest: request.id,
+        prefillName: request.full_name, prefillPhone: request.phone, joinDate: request.arrival,
+        plan: request.plan,
+        terms: { monthlyRent: request.plan === 'ac' ? '9000' : '7500', admissionFee: '500', depositAmount: '500' },
+      });
+      navigateTo('tenants');
+      return;
+    }
     setEditingTenant(null);
     setRoomPrefill({ bookingOnly: true, propertyId: selectedPropertyId, joinDate: dateInIndia() });
     navigateTo('tenants');

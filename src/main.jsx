@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import ReactDOM from 'react-dom/client';
+import BookingPortal from './BookingPortal'
 import Root from './Root.jsx';
 import { ToastProvider } from './lib/toast.jsx';
 import './styles.css';
@@ -52,6 +53,6 @@ if ('serviceWorker' in navigator) {
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <SplashScreen />
+    {['/book','/book/'].includes(location.pathname) ? <BookingPortal/> : <SplashScreen />}
   </React.StrictMode>,
 );
