@@ -1,3 +1,4 @@
+import {askReason} from './financialControls';
 import { canGenerateRent, validateCollection } from '../utils/rentPolicy';
 import { hasSupabaseConfig, supabase } from '../lib/supabase';
 import { dateInIndia, receiptTimestamp } from '../utils/receiptDate';
@@ -198,13 +199,11 @@ export async function markTenantRecordPaid(tenantId, yearMonth, amountCollected,
   if (error) throw error;
 }
 
-export async function markRecordUnpaid(recordId) {
-  if (!hasSupabaseConfig) return;
-  const { error } = await supabase
-    .from('payment_records')
-    .update({ status: 'unpaid', paid_at: null, amount_collected: null, deduction_reason: null, receipt_method:null, receipt_reference:null })
-    .eq('id', recordId);
-  if (error) throw error;
+export async function markRecordUnpaid(record) {
+  const {error}=await supabase.rpc('reverse_rent_receipt',{
+    bill:record.id,expected_at:record.paidAt||record.paid_at,explanation:askReason('Reverse rent payment')
+  });
+  if(error)throw error;
 }
 
 /**
@@ -233,7 +232,7 @@ export async function fetchCurrentMonthPaymentRecord(propertyId, tenantId) {
 
   let { data, error } = await supabase
     .from('payment_records')
-    .select('id, amount, payment_link, status, occupancy:occupancies!inner(property_id)')
+    .select('id, amount, paid_at, payment_link, status, occupancy:occupancies!inner(property_id)')
     .eq('occupancy.property_id', propertyId)
     .eq('tenant_id', tenantId)
     .eq('month', yearMonth)
@@ -244,7 +243,7 @@ export async function fetchCurrentMonthPaymentRecord(propertyId, tenantId) {
     await ensurePaymentRecords(propertyId, yearMonth);
     ({ data, error } = await supabase
       .from('payment_records')
-      .select('id, amount, payment_link, status, occupancy:occupancies!inner(property_id)')
+      .select('id, amount, paid_at, payment_link, status, occupancy:occupancies!inner(property_id)')
       .eq('occupancy.property_id', propertyId)
       .eq('tenant_id', tenantId)
       .eq('month', yearMonth)
@@ -272,7 +271,7 @@ export async function syncOccupancyPaymentStatus(tenantId, status) {
 export async function correctUnpaidRecordDue(record, value) {
   const amount=Math.round(Number(value)*100)/100;
   if(!Number.isFinite(amount)||amount<=0)throw new Error('Invalid rent charge');
-  const {data,error}=await supabase.from('payment_records').update({amount}).eq('id',record.id).eq('status',record.status).neq('status','paid').eq('amount',record.amount).select('id').single();
+  const {data,error}=await supabase.from('payment_records').update({amount,correction_reason:askReason('Correct rent bill')}).eq('id',record.id).eq('status',record.status).neq('status','paid').eq('amount',record.amount).select('id').single();
   if(error||!data)throw error||new Error('Rent charge changed');
   return amount;
 }

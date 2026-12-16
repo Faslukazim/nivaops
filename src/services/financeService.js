@@ -117,20 +117,11 @@ export async function updateExpense(id, propertyId, expense) {
     return item;
   }
   const { data, error } = await supabase.from('expenses').update({
-    property_id: propertyId, category: patch.category, amount: patch.amount,
+    correction_reason:expense.reason, property_id: propertyId, category: patch.category, amount: patch.amount,
     description: patch.description || null, expense_date: patch.expenseDate, is_shared: patch.shared,
   }).eq('id', id).eq('is_scheduled_payment', false).select().single();
   if (error) throw error;
   return toUiExpense(data);
-}
-
-export async function deleteExpense(id) {
-  if (!hasSupabaseConfig) {
-    writeLocal(EXP_KEY, readLocal(EXP_KEY).filter(e => e.id !== id));
-    return;
-  }
-  const { error } = await supabase.from('expenses').delete().eq('id', id);
-  if (error) throw error;
 }
 
 // ─── Sync reads for Dashboard ─────────────────────────────────────────────────

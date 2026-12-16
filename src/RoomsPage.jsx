@@ -13,7 +13,7 @@ import { ArrowLeft, MoreHorizontal, BedDouble, Bookmark, Check, ChevronDown, Che
 import { fetchRoomsWithOccupants, createRoom, deleteRoom, deleteBed, updateRoomNumber } from './services/propertyService';
 import { vacateTenant, giveVacateNotice, cancelVacateNotice, moveTenant, updateTenant } from './services/tenantService';
 import { createBooking, cancelBooking } from './services/bookingService';
-import { fetchCurrentMonthPaymentRecord, markRecordPaid, markRecordUnpaid, syncOccupancyPaymentStatus, correctUnpaidRecordDue } from './services/paymentService';
+import { fetchCurrentMonthPaymentRecord, markRecordPaid, markRecordUnpaid, correctUnpaidRecordDue } from './services/paymentService';
 import { logActivity } from './services/activityService';
 import { calculateMoveInFinancials } from './utils/financialEngine';
 import { getAvailability } from './utils/availability';
@@ -422,11 +422,11 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
           {occ.notice_end_date ? 'Edit vacate notice' : 'Schedule vacate'}
         </MenuAction>
         <div className="mt-2 border-t border-border pt-2">
-          {isPaid && <MenuAction icon={Undo2} danger onClick={() => chooseAction(() => setConfirmUndo(true))}>Undo payment</MenuAction>}
+          {isPaid && <MenuAction icon={Undo2} danger onClick={() => chooseAction(() => setConfirmUndo(true))}>Reverse payment</MenuAction>}
           <MenuAction icon={DoorOpen} danger onClick={() => chooseAction(() => { setScheduleOnly(false); setVacating(true); })}>Vacate</MenuAction>
         </div>
       </ActionSheet>
-      {confirmUndo && <div className="mt-2"><ConfirmInline message="Undo this payment?" confirmLabel="Undo payment" onCancel={() => setConfirmUndo(false)} onConfirm={async () => { await onMarkUnpaid(tenant.id); setConfirmUndo(false); }} /></div>}
+      {confirmUndo && <div className="mt-2"><ConfirmInline message="Reverse this payment?" confirmLabel="Reverse payment" onCancel={() => setConfirmUndo(false)} onConfirm={async () => { await onMarkUnpaid(tenant.id); setConfirmUndo(false); }} /></div>}
 
       {moving && (
         <MoveBedForm
@@ -566,8 +566,8 @@ function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId,
     try {
       const record = await fetchCurrentMonthPaymentRecord(selectedPropertyId, tenantId);
       if (!record || record.status !== 'paid') throw new Error('Payment record changed. Refresh rooms.');
-      await markRecordUnpaid(record.id);
-      await syncOccupancyPaymentStatus(tenantId, 'Unpaid');
+      await markRecordUnpaid(record);
+
       logActivity(selectedPropertyId, organizationId, 'payment_unpaid', `${bed?.tenant?.name ?? 'Tenant'} marked unpaid — Room ${room.room_number}`);
       toast.info(`${bed?.tenant?.name ?? 'Tenant'} marked unpaid`);
       onRoomUpdate();
