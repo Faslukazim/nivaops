@@ -1,3 +1,4 @@
+import StayMessage from './components/StayMessage';
 import MenuAction from './components/MenuAction';
 import { ArrowRightLeft, CalendarDays, DoorOpen, Undo2, UserRound } from 'lucide-react';
 import { FormHeading } from './components/FormHeading';
@@ -474,7 +475,18 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
 
 // ─── Room detail panel ────────────────────────────────────────────────────────
 
-function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, onAssign, onAssignBed, onRoomUpdate, onViewTenant, onDeleteRoom, onConvertBooking, onBookingsChange }) {
+function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId, upiId, onAssign, onAssignBed, onRoomUpdate, onViewTenant, onDeleteRoom, onConvertBooking, onBookingsChange }) {
+  const focusedRow = useRef(null);
+  useEffect(() => {
+    const row = focusedRow.current;
+    if (!row || !bedFocus) return;
+    const frame = requestAnimationFrame(() => {
+      row.focus({ preventScroll: true });
+      row.scrollIntoView({ block: 'center', behavior: 'instant' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [bedFocus]);
+
   const toast = useToast();
   const occupied = room.beds.filter(b => b.tenant).length;
   const reserved = room.beds.filter(b => !b.tenant && b.booking).length;
@@ -689,9 +701,11 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
 
       <div className="divide-y divide-border">
         {room.beds.map(bed => (
+          <div key={bed.id} ref={bedFocus?.id === bed.id ? focusedRow : null}
+            tabIndex={-1} aria-label={`Bed ${bed.bed_number}`}
+            className="focus:bg-booked/10 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-booked">
           <BedRow
             organizationId={organizationId}
-            key={bed.id}
             bed={bed}
             roomNumber={room.room_number}
             roomId={room.id}
@@ -709,6 +723,7 @@ function RoomDetail({ room, rooms, selectedPropertyId, organizationId, upiId, on
             onConvertBooking={onConvertBooking}
             onAssign={!bed.tenant && !bed.booking && onAssignBed ? bedId => onAssignBed({ propertyId: selectedPropertyId, roomId: room.id, bedId }) : undefined}
           />
+          </div>
         ))}
       </div>
 
@@ -821,6 +836,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   const toast = useToast();
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [bedFocus, setBedFocus] = useState(null);
   const [requestedRoom, setRequestedRoom] = useState(null);
   const [error, setError] = useState('');
   const [addingRoom, setAddingRoom] = useState(false);
@@ -849,7 +865,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
         <h2 className="px-3 pb-1 pt-3 text-[13px] font-semibold text-slate2">{property.name}</h2>
         {matches.map(room => (
           <RoomCard key={room.id} room={room} isSelected={selectedRoom?.id === room.id}
-            onClick={() => setRequestedRoom(room)} />
+            onClick={() => { setBedFocus(null); setRequestedRoom(room); }} />
         ))}
       </section>
     );
@@ -886,7 +902,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   }, [load, roomsVersion]);
 
   useEffect(() => {
-    if (active && window.innerWidth < 640) setRequestedRoom(null);
+    if (active && window.innerWidth < 640) { setBedFocus(null); setRequestedRoom(null); }
   }, [active]);
 
   async function refreshAfterRoomChange(reason) {
@@ -993,87 +1009,67 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
       </section>
     </div>
   );
-  const bookedBedsSection = allBookedBeds.length > 0 ? (
-    <div className="mb-3 rounded-[18px] bg-white shadow-card p-3.5 sm:p-4">
-      <div className="flex items-center justify-between gap-2 mb-2.5">
-        <div className="flex items-center gap-2">
-          <Bookmark className="h-4 w-4 text-booked" />
-          <span className="text-[15px] font-semibold text-ink">
-            Booked beds ({allBookedBeds.length})
-          </span>
-        </div>
-        <span className="text-[11px] font-medium text-slate2">
-          Reserved beds awaiting check-in
-        </span>
-      </div>
-      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-        {allBookedBeds.map(({ room, bed, booking }) => (
-          <div
-            key={booking.id}
-            className="flex flex-col justify-between rounded-xl border border-black/[0.06] bg-white p-3 shadow-xs"
-          >
-            <div>
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <span className="inline-block rounded-md bg-booked/10 px-2 py-1 text-xs font-medium text-ink">
-                    {room.property.name} · Room {room.room_number} · Bed {bed.bed_number}
-                  </span>
-                  <button type="button" className="mt-1 block min-h-9 text-sm font-semibold text-tint"
-                    onClick={() => onConvertBooking({ ...booking, property_id: room.property.id, room_id: room.id, bed_id: bed.id })}>{booking.name}</button>
-                </div>
-                {booking.phone && (
-                  <span className="text-xs text-slate2 tabular-nums">{booking.phone}</span>
-                )}
-              </div>
-              <p className="mt-1 text-xs text-slate2">
-                {booking.advance_amount > 0 ? `Advance ${fmt(booking.advance_amount)}` : 'No advance'}
-                {booking.expected_join_date ? ` · Joining ${formatJoinDate(booking.expected_join_date)}` : ''}
-              </p>
-            </div>
-
-            <div className="mt-2.5 flex items-center gap-2 pt-2 border-t border-black/[0.04]">
-              <button
-                type="button"
-                onClick={() => onConvertBooking({
-                  property_id: room.property.id,
-                  ...booking,
-                  room_id: room.id,
-                  bed_id: bed.id,
-                  roomNumber: room.room_number,
-                  bedNumber: bed.bed_number,
-                })}
-                className="flex-1 flex min-h-11 items-center justify-center gap-1 rounded-lg bg-green text-white py-1.5 text-xs font-semibold hover:bg-green-hover transition-colors shadow-2xs"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Open booking
+  const bookedBedsSection = allBookedBeds.length > 0 && (
+    <section className="mb-4 rounded-[18px] bg-white px-4 py-1 shadow-card">
+      <h2 className="flex items-center gap-2 py-2 text-sm font-semibold text-ink">
+        <Bookmark size={16} className="text-booked" /> Booked beds ({allBookedBeds.length})
+      </h2>
+      {allBookedBeds.map(({ room, bed, booking }) => {
+        const place = `${room.property.name} · Room ${room.room_number} · Bed ${bed.bed_number}`;
+        const date = booking.expected_join_date;
+        const advance = Number(booking.advance_amount || 0);
+        const open = (convert = false) => onConvertBooking({
+          ...booking, property_id: room.property.id, room_id: room.id, bed_id: bed.id, convert,
+        });
+        const message = [
+          `Hi ${booking.name}, your booking is confirmed!`, place,
+          date && `Joining on ${formatJoinDate(date)}`,
+          advance > 0 && `Advance received ₹${advance.toLocaleString('en-IN')}`,
+          'Please reply with your arrival time. See you soon!',
+        ].filter(Boolean).join('\n');
+        return (
+          <div key={booking.id} className="border-t border-border py-1">
+            <div className="flex items-center gap-3">
+              <button type="button" onClick={() => open()} className="min-w-0 flex-1 py-2 text-left">
+                <span className="flex items-baseline justify-between gap-2 text-sm font-semibold text-ink">
+                  <span className="truncate">{booking.name}</span>
+                  <span className="shrink-0 text-xs font-medium text-slate2">{fmt(advance)}{date && ` · ${formatJoinDate(date)}`}</span>
+                </span>
+                <span className="block text-xs text-slate2">{place}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => {
+              <button type="button" className="min-h-11 min-w-11 text-sm font-semibold text-tint"
+                aria-label={`View ${booking.name} in ${place}`} onClick={() => {
                   if (!visibleRooms.some(item => item.id === room.id)) {
                     setRoomFilter('all');
                     setRoomQuery('');
                   }
                   setRequestedRoom(room);
-                }}
-                className="min-h-11 px-2.5 py-1.5 rounded-lg border border-border text-xs font-medium text-slate2 hover:text-ink hover:bg-mist transition-colors"
-              >
-                View
-              </button>
+                  setBedFocus({ id: bed.id });
+                }}>View</button>
             </div>
+            <details>
+              <summary className="cursor-pointer pb-2 text-xs font-semibold text-tint">Booking actions</summary>
+              <div className="flex flex-wrap items-center gap-x-4 text-sm">
+                <button type="button" className="min-h-11 font-semibold" onClick={() => open()}>Edit booking</button>
+                <StayMessage phone={booking.phone} text={message}>WhatsApp confirmation</StayMessage>
+                <button type="button" disabled={date > dateInIndia()} onClick={() => open(true)}
+                  className="min-h-11 font-semibold text-tint disabled:text-slate2">
+                  Convert to tenant{date > dateInIndia() && ` from ${formatJoinDate(date)}`}
+                </button>
+              </div>
+            </details>
           </div>
-        ))}
-      </div>
-    </div>
-  ) : null;
-
+        );
+      })}
+    </section>
+  );
 
   if (selectedRoom && isMobile) {
     return (
       <div className="flex flex-col" style={{ minHeight: 'calc(100dvh - 160px)' }}>
         <button
           type="button"
-          onClick={() => setRequestedRoom(null)}
+          onClick={() => { setBedFocus(null); setRequestedRoom(null); }}
           className="mb-3 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-slate2 hover:text-ink transition-colors self-start px-3 rounded-xl bg-white border border-border"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -1081,7 +1077,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
         </button>
         {refreshError}
         <Card className="flex-1 rounded-xl overflow-hidden">
-          <RoomDetail
+          <RoomDetail bedFocus={bedFocus}
             key={selectedRoom.id}
             room={selectedRoom}
             rooms={rooms}
@@ -1097,6 +1093,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
             onBookingsChange={onBookingsChange}
           />
         </Card>
+        {bedFocus && <div aria-hidden="true" className="h-[42dvh] shrink-0" />}
       </div>
     );
   }
@@ -1144,7 +1141,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
 
         <Card className="min-w-0 overflow-hidden flex flex-col">
           {selectedRoom ? (
-            <RoomDetail
+            <RoomDetail bedFocus={bedFocus}
               key={selectedRoom.id}
               room={selectedRoom}
               rooms={rooms}

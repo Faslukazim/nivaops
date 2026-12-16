@@ -1,3 +1,4 @@
+import StayMessage from './components/StayMessage';
 import { dateInIndia } from './utils/receiptDate';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -110,6 +111,11 @@ export default function TenantProfile({ tenant, properties, onClose, onOpenRent,
               </a>
             </div>
           )}
+
+          {phone && <StayMessage phone={tenant.phone}
+            text={`Hi ${tenant.name}, welcome to ${property?.name || 'your new home'}! You’re checked in to Room ${tenant.roomNumber}, Bed ${tenant.bedNumber}. If meals are included, we’ll share your private meal link separately. For help with your stay or rent, reply here.`}>
+            WhatsApp welcome
+          </StayMessage>}
 
           <details className="group overflow-hidden rounded-[18px] border border-border">
             <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 p-3 text-sm font-semibold text-ink hover:bg-mist group-open:bg-mist [&::-webkit-details-marker]:hidden">

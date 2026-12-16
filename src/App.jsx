@@ -641,7 +641,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   const [checkIn, setCheckIn] = useState(false);
   const bookingMode = !initialTenant && (prefill?.bookingOnly || form.joinDate > dateInIndia()
     || (prefill?.bookingId && !checkIn) || Number(payment) > 0);
-  const submitLabel = initialTenant ? 'Save changes' : bookingMode ? 'Save booking' : prefill?.bookingId ? 'Check in' : 'Add tenant';
+  const submitLabel = initialTenant ? 'Save changes' : bookingMode ? 'Save booking' : prefill?.bookingId ? 'Confirm check-in' : 'Add tenant';
   const [phoneError, setPhoneError] = useState('');
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(initialTenant?.idPhotoUrl ?? null);
@@ -656,7 +656,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   useEffect(() => {
     admissionRequest.current = null;
     setPayment('');
-    setCheckIn(false);
+    setCheckIn(Boolean(prefill?.convert && prefill.joinDate <= dateInIndia()));
     setDayGuestMode(false);
     setPhotoFile(null);
     setPhotoPreview(initialTenant?.idPhotoUrl ?? null);
@@ -819,7 +819,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
           <div className="min-w-0">
             <p className="truncate text-[13px] font-medium text-slate2">{properties.find(p => p.id === form.propertyId)?.name || 'Tenants'}</p>
             <h2 className="font-display text-[26px] font-bold leading-tight tracking-tight text-ink">
-              {initialTenant ? 'Edit tenant' : dayGuestMode ? 'Add day guest' : prefill?.bookingId ? 'Booking details' : bookingMode ? 'Add booking' : 'Add tenant'}
+              {initialTenant ? 'Edit tenant' : dayGuestMode ? 'Add day guest' : prefill?.bookingId ? (checkIn ? 'Convert to tenant' : 'Booking details') : bookingMode ? 'Add booking' : 'Add tenant'}
             </h2>
           </div>
         </div>
@@ -1050,12 +1050,15 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
               );
             })()}
 
-            {prefill?.bookingId && form.joinDate <= dateInIndia() && !Number(payment) && (
-              <label className="flex min-h-11 items-center gap-2 text-sm font-medium text-ink">
-                <input type="checkbox" checked={checkIn} onChange={e => setCheckIn(e.target.checked)} />
-                Check in and start rent on {form.joinDate}
-              </label>
+            {prefill?.bookingId && (
+              <button type="button" className="min-h-11 w-full rounded-xl border border-border text-sm font-semibold text-tint disabled:text-slate2"
+                disabled={!form.joinDate || form.joinDate > dateInIndia() || Number(payment) > 0}
+                onClick={() => setCheckIn(value => !value)}>
+                {checkIn ? 'Back to booking' : 'Convert to tenant'}
+                {form.joinDate > dateInIndia() ? ` from ${form.joinDate}` : Number(payment) > 0 ? ' · Save payment first' : ''}
+              </button>
             )}
+            {checkIn && <p role="status" className="text-sm">Confirm check-in to start rent on {form.joinDate}.</p>}
             {bookingMode ? (
               <p role="status" className="rounded-xl bg-mist p-3 text-sm text-ink">
                 Bed reserved only. Rent starts when you confirm check-in. Capture ID at check-in.
@@ -2681,6 +2684,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     // reserved in database until createTenant() successfully completes on submit.
     setRoomPrefill({
       bookingId: booking.id,
+      convert: booking.convert,
       propertyId: booking.property_id ?? selectedPropertyId,
       roomId: booking.room_id,
       bedId: booking.bed_id,
