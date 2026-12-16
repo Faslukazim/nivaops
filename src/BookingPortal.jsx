@@ -1,4 +1,4 @@
-import StayMessage from './components/StayMessage';
+import { ReplyToRequest } from './BookingWhatsApp'
 import { useEffect, useState } from 'react'
 import { MessageCircle, Check, ArrowRight, Snowflake, Fan } from 'lucide-react'
 import { supabase } from './lib/supabase'
@@ -169,7 +169,7 @@ export function Requests({propertyId,onOpen,canDelete}){
     {rows.map(r=><details className="mt-3 break-words border-t pt-3" key={r.id}>
       <summary className="cursor-pointer">{r.full_name} · {r.arrival} · {plans[r.plan][1]}</summary>
       <p>{r.phone}</p>
-      <StayMessage phone={r.phone} text={`Hi ${r.full_name}, thanks for your booking request at ${plans[r.plan][0]} for ${pretty(r.arrival)}! We’ll be in touch to arrange a visit and confirm availability. Your bed hasn’t been reserved yet.`}>WhatsApp acknowledgement</StayMessage>
+      <ReplyToRequest request={r} type={plans[r.plan][1]}/>
       {fields.slice(2).map(f=>r.details[f] && <p key={f}>{f} · {String(r.details[f])}</p>)}
       <div className="mt-3 flex flex-wrap gap-3">
         <button type="button" className={button} disabled={deleting===r.id} onClick={()=>onOpen(r,'booking')}>Create booking</button>
