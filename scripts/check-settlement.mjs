@@ -1,0 +1,50 @@
+// Run with PGlite installed, or point PGLITE_MODULE at its ESM entry.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const {PGlite}=await import(process.env.PGLITE_MODULE || '@electric-sql/pglite');
+const db=new PGlite();
+const sql=readFileSync(new URL('../supabase/migrations/20261216000700_receipt_settlement.sql',import.meta.url),'utf8');
+const first=async q=>(await db.query(q)).rows[0];
+try {
+await db.exec(`
+create role authenticated; create role anon;
+create schema auth;
+create function auth.uid() returns uuid language sql as 'select null::uuid';
+create function public.is_property_member(uuid) returns boolean language sql as 'select true';
+create table bookings(id uuid,advance_amount numeric,advance_history jsonb,status text);
+create table stayb_payment_passes(id uuid);
+create table occupancies(id uuid primary key default gen_random_uuid(),property_id uuid default gen_random_uuid(),tenant_id uuid default gen_random_uuid(),
+status text default 'active',payment_status text default 'Unpaid',payment_date date,monthly_rent numeric default 7500,
+start_date date default (now() at time zone 'Asia/Kolkata')::date,admission_fee numeric default 500,
+deposit_amount numeric default 500,deposit_pre_accounted boolean default false,booking_advance numeric,rent_due_day int);
+create table payment_records(id uuid primary key default gen_random_uuid(), occupancy_id uuid, property_id uuid,tenant_id uuid,
+month text,amount numeric,status text,due_day int,paid_at timestamptz,amount_collected numeric,deduction_reason text,
+payment_link text,payment_link_id text,unique(occupancy_id,month));
+`);
+await db.exec(sql);
+await db.exec(`
+create trigger admit after insert on occupancies for each row execute function create_payment_record_on_occupancy();
+create trigger booking before insert or update on bookings for each row execute function track_booking_advance();
+insert into occupancies(booking_advance) values (4000),(0),(8500);
+insert into bookings(advance_amount,advance_receipt) values(4000,'{"method":"Cash"}');
+`);
+assert.equal((await first("select advance_history->0->>'method' method from bookings")).method,'Cash');
+assert.equal((await first('select count(*) n from payment_records where amount=8500')).n,1);
+assert.equal((await first("select count(*) n from payment_records where amount=0 and status='paid'")).n,1);
+const {id}=await first("select id from payment_records where amount=4500");
+const pay=(due,amount,partial,reason='null')=>first(`select collect_rent_payment('${id}',${due},${amount},now(),'UPI','123',${partial},${reason}) result`);
+await assert.rejects(pay(4500,3000,false),/deduction/);
+await assert.rejects(pay(4500,5000,false),/amount/);
+assert.equal((await pay(4500,3000,true)).result.amount,1500);
+await assert.rejects(pay(4500,3000,true),/changed/);
+assert.equal((await pay(1500,500,true)).result.amount,1000);
+await pay(1000,800,false,"'Food not taken'");
+await assert.rejects(pay(1000,1000,false),/changed/);
+const row=await first(`select p.*,o.payment_status from payment_records p join occupancies o on o.id=p.occupancy_id where p.id='${id}'`);
+assert.equal(row.payment_status,'Paid');
+assert.equal(row.installments.length,2);
+assert.equal(+row.partial_total + +row.amount_collected,4300);
+assert.equal(+row.amount - +row.amount_collected,200);
+assert.equal(row.receipt_method,'UPI');
+console.log('Admission, booking method, installment, stale write and deduction checks passed');
+} catch(e) {console.error(e.message,e.where);process.exitCode=1;} finally {await db.close();}

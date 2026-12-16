@@ -1,3 +1,4 @@
+import { ReceiptFields } from './components/ui';
 import { MessageDialog, stayBOrg } from './BookingWhatsApp'
 import MealAdmin from './MealAdmin'
 import MenuAction from './components/MenuAction';
@@ -639,6 +640,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   const [form, setForm] = useState(newStay);
   const fullPhone = form.phone;
   const [payment, setPayment] = useState('');
+  const [receipt, setReceipt] = useState({method:'UPI',reference:''});
   const [checkIn, setCheckIn] = useState(false);
   const bookingMode = !initialTenant && (prefill?.bookingOnly || form.joinDate > dateInIndia()
     || (prefill?.bookingId && !checkIn) || Number(payment) > 0);
@@ -657,6 +659,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   useEffect(() => {
     admissionRequest.current = null;
     setPayment('');
+    setReceipt({method:'UPI',reference:''});
     setCheckIn(Boolean(prefill?.convert && prefill.joinDate <= dateInIndia()));
     setDayGuestMode(false);
     setPhotoFile(null);
@@ -788,7 +791,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
         ...form,
         requestId: admissionRequest.current,
         saveAsBooking: Boolean(bookingMode),
-        ...(bookingMode && { payment: Number(payment) }),
+        ...(bookingMode && { payment: Number(payment), receipt }),
         originalBed: prefill?.bookingId ? prefill.bedId : null,
         phone: normalizePhone(fullPhone),
         monthlyRent: rent,
@@ -1014,7 +1017,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                       <h3 className="font-semibold text-ink">Payment history</h3>
                       {prefill.advanceHistory.map((entry, i) => (
                         <div key={i} className="mt-1 flex justify-between text-slate2">
-                          <span>{entry.opening ? 'Opening balance' : 'Recorded'} · {dateInIndia(new Date(entry.recorded_at))}</span>
+                          <span>{entry.opening ? 'Opening balance' : entry.method || 'Recorded'} {entry.reference || ''} · {dateInIndia(new Date(entry.recorded_at))}</span>
                           <span>{fmt(entry.amount)}</span>
                         </div>
                       ))}
@@ -1025,11 +1028,20 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                       <Label>{advanceAlreadyPaid ? 'Additional payment (₹)' : 'Booking advance (₹)'}</Label>
                       <input type="number" inputMode="numeric" min="0" step="1"
                         max={Math.max(0, fin.totalCharges - advanceAlreadyPaid)} placeholder="0"
-                        value={payment} onChange={e => setPayment(e.target.value)} className={inputCls} />
-                      <span className="mt-1 block text-xs text-slate2">Enter only the new amount received. Leave blank for no payment.</span>
+                        value={payment} onChange={e => {setPayment(e.target.value);setReceipt({...receipt,accepted:false});}} className={inputCls} />
+                      <span className="mt-1 block text-xs text-slate2">{!advanceAlreadyPaid && <>Suggested {fmt(form.joinDate === dateInIndia() ? fin.totalCharges : Math.ceil(fin.breakdown.rent / 2) + fin.breakdown.admissionFee + fin.breakdown.depositAmount)}. </>}Enter only the new payment received. Leave blank for no payment.</span>
                     </label>
                   )}
-                  {(bookingMode || advanceAlreadyPaid > 0) && (
+                  {bookingMode && Number(payment)>0 && <>
+                    <ReceiptFields value={receipt} onChange={setReceipt} />
+                    {form.joinDate > dateInIndia() && fin.bookingAdvance < Math.ceil(fin.breakdown.rent/2) + fin.breakdown.admissionFee + fin.breakdown.depositAmount &&
+                      <label className="flex items-start gap-2 text-sm text-ink">
+                        <input type="checkbox" className="mt-1" checked={!!receipt.accepted}
+                          onChange={e=>setReceipt({...receipt,accepted:e.target.checked})} />
+                        Accept this advance and collect the rest at check-in
+                      </label>}
+                  </>}
+                  {(bookingMode || advanceAlreadyPaid > 0 || !initialTenant) && (
                     <div className="pt-3 border-t border-black/[0.06] flex flex-col gap-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-semibold text-leaf">{Number(payment) ? 'Total advance after saving' : 'Advance paid'}</span>
@@ -1112,7 +1124,8 @@ function TenantRowName({ tenant }) {
 function VacatedTenantRow({ tenant, onReturnDeposit, onForfeitDeposit, onDelete, onUndo, canDelete }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
-  const depositLabel = tenant.depositStatus === 'returned' ? 'Returned'
+  const [refundReceipt,setRefundReceipt]=useState(null);
+  const depositLabel = tenant.depositStatus==='adjusted' ? 'Adjusted against rent' : tenant.depositStatus === 'returned' ? 'Returned'
     : tenant.depositStatus === 'forfeited' ? 'Not refundable' : 'Pending';
 
   async function run(action) {
@@ -1142,7 +1155,12 @@ function VacatedTenantRow({ tenant, onReturnDeposit, onForfeitDeposit, onDelete,
             <p className="font-medium text-ink">Deposit {fmt(tenant.depositAmount, 2)} <span className="text-slate2">· {depositLabel}</span></p>
             {depositLabel === 'Pending' && (
               <div className="flex flex-wrap gap-2">
-                <Btn size="sm" variant="secondary" disabled={busy} onClick={() => run(onReturnDeposit)}>Mark refunded</Btn>
+                <Btn size="sm" variant="secondary" disabled={busy} onClick={() => setRefundReceipt({method:'UPI',reference:''})}>Record refund</Btn>
+                {refundReceipt && <div className="w-full space-y-2">
+                  <ReceiptFields value={refundReceipt} onChange={setRefundReceipt}/>
+                  <Btn disabled={busy} onClick={()=>run(t=>onReturnDeposit({...t,refundReceipt}))}>Confirm {fmt(tenant.depositAmount)} paid today</Btn>
+                  <Btn variant="secondary" onClick={()=>setRefundReceipt(null)}>Cancel</Btn>
+                </div>}
                 <Btn size="sm" variant="danger" disabled={busy} onClick={() => run(onForfeitDeposit)}>Not refundable</Btn>
               </div>
             )}
@@ -1259,8 +1277,8 @@ function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
   if (!data || data.error) return <Card className="p-4"><p role={data?.error ? 'alert' : 'status'} className="text-sm text-slate2">{data?.error ? 'Could not load business accounts.' : 'Loading business accounts…'}</p>{data?.error && <Btn onClick={() => setRetry(v => v+1)}>Retry</Btn>}</Card>;
   const sum = (rows, field) => rows.reduce((total, row) => total + Number(row[field] || 0), 0);
   const collected = data.receipts.reduce((total, row) => total + Number(row.amountCollected ?? row.amount ?? 0), 0);
-  const billed = sum(data.billed, 'amount');
-  const expectedRent = data.billed.reduce((total, r) => total + (r.status === 'paid' ? Number(r.amountCollected ?? r.amount ?? 0) : Number(r.amount || 0)), 0);
+  const billed = sum(data.billed, 'amount') + sum(data.billed, 'partialTotal');
+  const expectedRent = sum(data.billed, 'partialTotal') + data.billed.reduce((total, r) => total + (r.status === 'paid' ? Number(r.amountCollected ?? r.amount ?? 0) : Number(r.amount || 0)), 0);
   const unpaid = data.billed.filter(r => r.status !== 'paid');
   const pending = unpaid.reduce((total, r) => total + Math.max(0, Number(r.amount || 0) - Number(r.amountCollected || 0)), 0);
   const deductions = data.receipts.reduce((total, r) => total + Math.max(0, Number(r.amount || 0) - Number(r.amountCollected ?? r.amount ?? 0)), 0);
@@ -2047,7 +2065,7 @@ function TenantsPage({
 
   async function settleDeposit(tenant, status, action) {
     if (await action(tenant)) {
-      setVacated(rows => rows.map(row => row.id === tenant.id ? { ...row, depositStatus: status } : row));
+      setVacated(rows => rows.map(row => row.occupancyId === tenant.occupancyId ? { ...row, depositStatus: status } : row));
     }
   }
 
@@ -2710,7 +2728,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     navigateTo('tenants');
   }
 
-  async function handleVacate(tenant, { endDate, depositAction, scheduleOnly = false } = {}) {
+  async function handleVacate(tenant, { endDate, depositAction, scheduleOnly = false, ...settlement } = {}) {
     setError('');
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
     const isAdvanceNotice = scheduleOnly;
@@ -2720,15 +2738,15 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     }
     try {
       if (isAdvanceNotice) {
-        await giveVacateNotice(tenant.id, { endDate, depositAction });
-        setTenants(cur => cur.map(t => t.id === tenant.id ? { ...t, noticeEndDate: endDate, noticeDepositAction: depositAction } : t));
+        await giveVacateNotice(tenant.id, { endDate, depositAction, ...settlement });
+        setTenants(cur => cur.map(t => t.id === tenant.id ? { ...t, noticeEndDate: endDate, extensionFrom:settlement.renewal, extensionNoFood:settlement.noFood, noticeDepositAction: depositAction } : t));
         setRoomsVersion(v => v + 1);
         const orgId = properties.find(p=>p.id===tenant.propertyId)?.organization_id;
         logActivity(tenant.propertyId, orgId, 'tenant_vacate_notice', `${tenant.name} gave notice to vacate Room ${tenant.roomNumber} Bed ${tenant.bedNumber} on ${endDate}`);
         toast.success(`Notice recorded — ${tenant.name} vacates on ${endDate}`);
         return true;
       }
-      await vacateTenant(tenant.id, { endDate, depositAction });
+      await vacateTenant(tenant.id, { endDate, depositAction, ...settlement });
       setTenants(cur => cur.filter(t => t.id !== tenant.id));
       if (editingTenant?.id === tenant.id) setEditingTenant(null);
       setRoomsVersion(v => v + 1);
@@ -2744,7 +2762,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   async function handleCancelVacateNotice(tenant) {
     try {
       await cancelVacateNotice(tenant.id);
-      setTenants(cur => cur.map(t => t.id === tenant.id ? { ...t, noticeEndDate: null, noticeDepositAction: null } : t));
+      setTenants(cur => cur.map(t => t.id === tenant.id ? { ...t, noticeEndDate: null, extensionFrom:null, extensionNoFood:false, noticeDepositAction: null } : t));
       setRoomsVersion(v => v + 1);
       toast.success(`Vacate notice cancelled for ${tenant.name}`);
     } catch (e) { toast.error(e.message); }
@@ -2780,11 +2798,11 @@ export default function App({ session, organizationName, organizationId: orgIdPr
 
   async function handleReturnDeposit(tenant) {
     try {
-      await returnDeposit(tenant.id);
+      await returnDeposit(tenant);
       setTenants(cur => cur.map(t => t.id === tenant.id ? { ...t, depositStatus: 'returned' } : t));
       const orgId = properties.find(p=>p.id===tenant.propertyId)?.organization_id;
       logActivity(tenant.propertyId, orgId, 'deposit_returned', `${tenant.name} deposit returned`);
-      toast.success(`Deposit marked refunded. Record the actual payment manually in Expenses if not already entered.`);
+      toast.success(`Refund recorded in Expenses.`);
       return true;
     } catch (e) {
       toast.error(e.message);
@@ -2794,7 +2812,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
 
   async function handleForfeitDeposit(tenant) {
     try {
-      await forfeitDeposit(tenant.id);
+      await forfeitDeposit(tenant.occupancyId);
       setTenants(cur => cur.map(t => t.id === tenant.id ? { ...t, depositStatus: 'forfeited' } : t));
       const orgId = properties.find(p=>p.id===tenant.propertyId)?.organization_id;
       logActivity(tenant.propertyId, orgId, 'deposit_forfeited', `${tenant.name} deposit marked not refundable`);

@@ -1,3 +1,6 @@
+import { ReceiptFields } from './components/ui';
+import {pendingRefunds,reverseRefund} from './services/financeService';
+import { OPENING_MONTH } from './utils/rentPolicy';
 import MenuAction from './components/MenuAction';
 import { CalendarDays, ChartColumn, Copy, DoorOpen, Undo2, UserRound } from 'lucide-react';
 import { FormHeading } from './components/FormHeading';
@@ -22,7 +25,7 @@ import {
   StatusBadge, WhatsAppLink, EmptyState, CollectModal, MoneyInput, normalizePhone,
 } from './components/ui';
 import {
-  ensurePaymentRecords, fetchPaymentRecords, fetchRentReceipts,
+  ensurePaymentRecords, fetchPaymentRecords,
   markRecordPaid, markRecordUnpaid, syncOccupancyPaymentStatus, correctUnpaidRecordDue,
 } from './services/paymentService';
 import {
@@ -35,14 +38,11 @@ import {
 import {
   INCOME_CATEGORIES, fetchIncomeRecords, addIncomeRecord, deleteIncomeRecord, uploadIdPhoto,
 } from './services/incomeService';
-import { reconcileMonthlyAccounts, isBusinessExpense } from './utils/financialEngine';
+import { periodTotals } from './utils/periodTotals';
 
 // ─── Shared helpers ───────────────────────────────────────────────────────────
 
-function ymNow() {
-  const n = new Date();
-  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`;
-}
+function ymNow() { return dateInIndia().slice(0, 7); }
 function ymPrev(ym) {
   const [y, m] = ym.split('-').map(Number);
   const d = new Date(y, m - 2);
@@ -61,7 +61,7 @@ function MonthNav({ ym, onChange, disabled = false }) {
   const cur = ymNow();
   return (
     <div className="flex items-center justify-between px-3 py-2 bg-white rounded-[18px] shadow-card">
-      <IconBtn aria-label="Previous month" disabled={disabled} onClick={() => onChange(ymPrev(ym))} className="rounded-full hover:bg-black/[0.04]"><ChevronLeft className="h-4 w-4 text-ink" /></IconBtn>
+      <IconBtn aria-label="Previous month" disabled={disabled || ym <= OPENING_MONTH} onClick={() => onChange(ymPrev(ym))} className="rounded-full hover:bg-black/[0.04]"><ChevronLeft className="h-4 w-4 text-ink" /></IconBtn>
       <span className="font-display text-lg font-semibold text-ink tabular-nums tracking-tight">{ymLabel(ym)}</span>
       <IconBtn
         onClick={() => onChange(ymNext(ym))}
@@ -78,16 +78,17 @@ function MonthNav({ ym, onChange, disabled = false }) {
 // ─── Sub-nav ──────────────────────────────────────────────────────────────────
 
 const SUB_TABS = [
-  { id: 'rent', label: 'Rent' },
+  { id: 'rent', label: 'Collections' },
   { id: 'expenses', label: 'Expenses' },
+  { id: 'cash', label: 'Cash flow' },
+  { id: 'pl', label: 'P&L' },
   { id: 'upcoming', label: 'Upcoming' },
   { id: 'income', label: 'Income' },
-  { id: 'pl', label: 'P&L' },
 ];
 
 function SubNav({ active, onChange }) {
   const moreMenu = useRef(null);
-  const report = SUB_TABS.slice(3).find(tab => tab.id === active);
+  const report = SUB_TABS.slice(4).find(tab => tab.id === active);
   useEffect(() => {
     function dismiss(event) {
       const menu = moreMenu.current;
@@ -108,10 +109,10 @@ function SubNav({ active, onChange }) {
 
   return (
     <nav aria-label="Finance" className="flex min-w-0 items-stretch gap-0.5 rounded-[14px] bg-ink/[0.05] p-0.5 [&>details>summary]:justify-center sm:[&>details]:flex-1">
-      {SUB_TABS.slice(0, 3).map(tab => (
+      {SUB_TABS.slice(0, 4).map(tab => (
         <button key={tab.id} type="button" aria-current={active === tab.id ? 'page' : undefined}
           onClick={() => select(tab.id)}
-          className={`min-h-11 min-w-0 flex-1 rounded-xl px-1 sm:px-4 text-xs sm:text-sm font-semibold ${active === tab.id ? 'bg-white text-ink shadow-card' : 'text-slate2 hover:text-ink'}`}>
+          className={`min-h-11 min-w-0 flex-auto rounded-xl px-0.5 sm:px-3 text-[11px] sm:text-sm font-semibold ${active === tab.id ? 'bg-white text-ink shadow-card' : 'text-slate2 hover:text-ink'}`}>
           {tab.label}
         </button>
       ))}
@@ -126,7 +127,7 @@ function SubNav({ active, onChange }) {
           <ChevronDown className="h-4 w-4" aria-hidden="true" />
         </summary>
         <div className="absolute right-0 top-full z-20 mt-2 w-52 rounded-[18px] border border-border bg-white p-2 shadow-lift">
-          {SUB_TABS.slice(3).map(tab => (
+          {SUB_TABS.slice(4).map(tab => (
             <MenuAction key={tab.id} icon={tab.id === 'income' ? TrendingUp : ChartColumn}
               aria-current={active === tab.id ? 'page' : undefined} onClick={() => select(tab.id)}>
               {tab.label}
@@ -193,7 +194,7 @@ function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid, onView
     statusLine = (
       <p className="text-xs text-slate2">
         {r.amountCollected != null && r.amountCollected !== r.amount
-          ? <>Paid {dateInIndia(new Date(r.paidAt))} · {fmt(r.amountCollected)} collected · <span className="text-coral">{fmt(r.amount - r.amountCollected)} deducted</span>{r.deductionReason ? ` · ${r.deductionReason}` : ''}</>
+          ? <>Paid {dateInIndia(new Date(r.paidAt))} · {fmt(r.amountCollected + (r.partialTotal || 0))} collected · <span className="text-coral">{fmt(r.amount - r.amountCollected)} deducted</span>{r.deductionReason ? ` · ${r.deductionReason}` : ''}</>
           : `Paid ${dateInIndia(new Date(r.paidAt))}`}
       </p>
     );
@@ -210,10 +211,12 @@ function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid, onView
             className="break-words text-left text-sm font-semibold text-ink hover:underline">{r.name}</button>
           <p className="mt-0.5 text-xs text-slate2">{r.propertyName && `${r.propertyName} · `}Room {r.roomNumber} · Bed {r.bedNumber}</p>
         </div>
-        <span className="shrink-0 text-base font-semibold tabular-nums text-ink">{fmt(r.amount)}</span>
+        <span className="shrink-0 text-base font-semibold tabular-nums text-ink">{fmt(r.status === 'paid' ? r.amount + (r.partialTotal || 0) : r.amount)}</span>
       </div>
       <div className="mt-1 space-y-1">
-        {ym === ymNow() && tenant?.monthlyRent != null && Number(tenant.monthlyRent) !== Number(r.amount) && (
+        {r.partialTotal > 0 && <p className="text-xs font-semibold text-leaf">Earlier payments {fmt(r.partialTotal)} · Original bill {fmt(r.partialTotal + r.amount)}</p>}
+        {r.status === 'paid' && r.method && <p className="text-xs text-slate2">{r.method} {r.reference}</p>}
+        {!r.partialTotal && ym === ymNow() && tenant?.monthlyRent != null && Number(tenant.monthlyRent) !== Number(r.amount) && (
           <p className="text-xs font-medium text-due-ink">
             Monthly rent {fmt(tenant.monthlyRent)} · Billed {fmt(r.amount)}
           </p>
@@ -343,15 +346,21 @@ function RentTab({ organizationId, rentProperties, tenants, onViewTenant, onPaym
     }
   }
 
-  async function confirmPaid(amountCollected, deductionReason, receiptDate) {
+  async function confirmPaid(amountCollected, deductionReason, receiptDate, receipt) {
     const record = collecting;
-    const paidAt = await markRecordPaid(record.id, amountCollected, deductionReason, receiptDate);
+    const { paidAt, amount, partialTotal } = await markRecordPaid(record.id, record.amount, amountCollected, deductionReason, receiptDate, receipt);
+    if (receipt.partial) {
+      setRecords(rows => rows.map(row => row.id === record.id ? {...row, amount, partialTotal} : row));
+      setCollecting(null);
+      toast.success('Partial payment saved. ' + fmt(amount) + ' still due.');
+      return;
+    }
     setRecords(rows => rows.map(row => row.id === record.id
-      ? { ...row, status: 'paid', paidAt, amountCollected, deductionReason }
+      ? { ...row, status: 'paid', paidAt, amountCollected, deductionReason, method:receipt.method, reference:receipt.reference }
       : row));
     setCollecting(null);
     toast.success('Rent payment recorded');
-    void syncCurrentTenant(record, 'Paid');
+    if (ym === ymNow()) onPaymentChange?.(record.propertyId, record.tenantId, {paymentStatus:'Paid',paymentDate:dateInIndia()});
   }
 
   async function handleUnpaid(record) {
@@ -463,6 +472,17 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
   const allocationProperties = properties.filter(p => p.organization_id === organizationId && !p.is_demo);
   const eligibleProperties = allocationProperties.length ? allocationProperties : properties.filter(p => financeIds.includes(p.id));
   const [showForm, setShowForm] = useState(Boolean(addRequest));
+  const [pending,setPending]=useState([]);
+  const isRefund=form.category==='deposit_refund' && !editingExpense;
+  const refundReceipt=form.receipt || {method:'UPI',reference:''};
+  useEffect(()=>{
+    let active=true;
+    setPending([]);
+    if(showForm && isRefund && form.allocation && form.allocation!=='common')
+      pendingRefunds(form.allocation).then(rows=>{if(active)setPending(rows);})
+        .catch(e=>{if(active)toast.error(e.message);});
+    return ()=>{active=false;};
+  },[form.allocation,isRefund,showForm]);
   const postingExpense = useRef(false);
   const [error, setError] = useState('');
   const [deletingId, setDeletingId] = useState(null);
@@ -509,6 +529,7 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
   }
 
   function openEdit(expense) {
+    if(expense.refundStay) return toast.error('Reverse the linked refund from Paid expenses instead.');
     setEditingExpense(expense);
     setForm({ amount: String(expense.amount), category: expense.category, description: expense.description || '', expenseDate: expense.expenseDate, allocation: expense.shared ? 'common' : expense.propertyId });
     setShowForm(true);
@@ -528,7 +549,8 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
       const shared = form.allocation === 'common';
       const propertyId = shared ? (editingExpense?.propertyId && eligibleProperties.some(p => p.id === editingExpense.propertyId) ? editingExpense.propertyId : eligibleProperties[0]?.id || selectedPropertyId) : form.allocation;
       if (!eligibleProperties.some(p => p.id === propertyId)) throw new Error('Choose a valid property.');
-      const payload = { ...form, amount, shared };
+      if(isRefund && (!form.refundStay || shared)) throw new Error('Choose a pending refund.');
+      const payload = { ...form, amount, shared, refundStay:isRefund?form.refundStay:null,receipt:isRefund?refundReceipt:null };
       const item = editingExpense ? await updateExpense(editingExpense.id, propertyId, payload) : await addExpense(propertyId, payload);
       const expenseMonth = item.expenseDate.slice(0, 7);
       if (expenseMonth !== ym) setYm(expenseMonth);
@@ -547,7 +569,11 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
   async function handleDelete(id) {
     setDeletingId(id);
     try {
-      await deleteExpense(id);
+      if(expenses.find(e=>e.id===id)?.refundStay){
+        const reason=window.prompt('Reverse this expense and restore the pending deposit? Enter the reason.');
+        if(!reason?.trim())return;
+        await reverseRefund(id,reason.trim());
+      } else await deleteExpense(id);
       setExpenses(prev => prev.filter(e => e.id !== id));
       toast.success('Expense removed');
     } catch (err) { toast.error(err.message); }
@@ -572,21 +598,34 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
           <FormHeading kind="rent">{editingExpense ? 'Edit expense' : 'Add expense'}</FormHeading>
           <form onSubmit={handleAdd} className="entry-form flex flex-col gap-4 p-4 sm:p-5">
             <fieldset disabled={saving} className="grid min-w-0 gap-3 sm:grid-cols-2">
-              <label className="block min-w-0 text-sm font-medium text-ink sm:col-span-2">Expense belongs to<select required value={form.allocation || ''} onChange={event => set('allocation', event.target.value)} className={inputCls}><option value="" disabled>Choose property</option>{eligibleProperties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}<option value="common">Common · Both properties</option></select>{form.allocation === 'common' && <p className="mt-1 text-xs font-normal text-slate2">Counted once in combined accounts, excluded from individual property expenses.</p>}</label>
+              <label className="block min-w-0 text-sm font-medium text-ink sm:col-span-2">Expense belongs to<select required value={form.allocation || ''} onChange={event=>setForm({...form,allocation:event.target.value,refundStay:null,amount:isRefund?'':form.amount})} className={inputCls}><option value="" disabled>Choose property</option>{eligibleProperties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}<option value="common">Common · Both properties</option></select>{form.allocation === 'common' && <p className="mt-1 text-xs font-normal text-slate2">Shared across properties in Cash Flow and P&L.</p>}</label>
               <label className="block min-w-0 text-sm font-medium text-ink">
                 Amount (₹)
-                <input type="number" min="0.01" step="0.01" inputMode="decimal" value={form.amount}
+                <input type="number" min="0.01" step="0.01" inputMode="decimal" readOnly={isRefund} value={form.amount}
                   onChange={event => set('amount', event.target.value)} placeholder="0.00" required className={inputCls} />
               </label>
               <label className="block min-w-0 text-sm font-medium text-ink">
                 Category
-                <select value={form.category} onChange={event => set('category', event.target.value)} required className={inputCls}>
+                <select value={form.category} onChange={event=>setForm({...form,category:event.target.value,refundStay:null,amount:isRefund||event.target.value==='deposit_refund'?'':form.amount})} required className={inputCls}>
                   <option value="">Choose a category</option>
-                  {EXPENSE_CATEGORIES.map(category => (
+                  {EXPENSE_CATEGORIES.filter(c=>!editingExpense||c.id!=='deposit_refund'||editingExpense.category===c.id).map(category => (
                     <option key={category.id} value={category.id}>{category.label}</option>
                   ))}
                 </select>
               </label>
+              {isRefund && <div className="sm:col-span-2 space-y-3 rounded-xl bg-mist p-3">
+                <label>Pending deposit
+                  <select required className={inputCls} value={form.refundStay||''} onChange={e=>{
+                    const stay=pending.find(p=>p.id===e.target.value);
+                    setForm({...form,refundStay:stay?.id,amount:stay?.deposit_amount||''});
+                  }}>
+                    <option value="">{form.allocation==='common'?'Choose one property':pending.length?'Select a former tenant':'No pending refunds'}</option>
+                    {pending.map(p=><option key={p.id} value={p.id}>{p.tenant?.name} · {p.room?.room_number}/{p.bed?.bed_number} · {p.end_date} · {fmt(p.deposit_amount)}</option>)}
+                  </select>
+                </label>
+                <ReceiptFields value={refundReceipt} onChange={receipt=>set('receipt',receipt)}/>
+                <p className="text-xs text-slate2">Save only after paying. This settles the selected deposit.</p>
+              </div>}
               <label className="block min-w-0 text-sm font-medium text-ink">
                 Date paid
                 <input type="date" value={form.expenseDate} max={expenseBusinessDate()}
@@ -696,14 +735,14 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
               <div key={exp.id} className="flex items-center gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-ink">{catLabel(exp.category)}</p>
-                  <p className="text-xs text-slate2">{exp.shared ? "Common · " : `${properties.find(p => p.id === exp.propertyId)?.name || "Property"} · `}{exp.expenseDate}{exp.description ? ` · ${exp.description}` : ''}</p>
+                  <p className="text-xs text-slate2">{exp.shared ? "Common · " : `${properties.find(p => p.id === exp.propertyId)?.name || "Property"} · `}{exp.expenseDate} {exp.method} {exp.reference}{exp.description ? ` · ${exp.description}` : ''}</p>
                 </div>
                 <span className="text-sm font-bold tabular-nums text-coral shrink-0">{fmt(exp.amount, 2)}</span>
-                {canDelete && !exp.scheduled && <IconBtn aria-label={`Edit ${catLabel(exp.category)} expense`} onClick={() => openEdit(exp)} disabled={saving}><Pencil className="h-4 w-4" /></IconBtn>}
+                {canDelete && !exp.scheduled && !exp.refundStay && <IconBtn aria-label={`Edit ${catLabel(exp.category)} expense`} onClick={() => openEdit(exp)} disabled={saving}><Pencil className="h-4 w-4" /></IconBtn>}
                 {canDelete && !exp.scheduled && (
                   <IconBtn
                     variant="ghost"
-                    aria-label={`Remove ${catLabel(exp.category)} expense`}
+                    aria-label={exp.refundStay?'Reverse deposit refund':'Remove '+catLabel(exp.category)+' expense'}
                     onClick={() => handleDelete(exp.id)}
                     disabled={deletingId === exp.id}
                     className="text-slate2 hover:text-coral"
@@ -988,168 +1027,101 @@ function IncomeTab({ financeIds, selectedPropertyId, organizationId, tenants }) 
   );
 }
 
-function PLTab({ active, financeIds, includeShared, properties, organizationId }) {
-  const [ym, setYm] = useState(ymNow);
-  const [records, setRecords] = useState([]);
-  const [expenses, setExpenses] = useState([]);
-  const [incomeRecs, setIncomeRecs] = useState([]);
-  const [loadedKey, setLoadedKey] = useState('');
-  const [error, setError] = useState('');
-  const [retry, setRetry] = useState(0);
-  const [rentBilled, setRentBilled] = useState(0);
-  const requestKey = JSON.stringify([financeIds, ym, includeShared, retry]);
-
-  useEffect(() => {
-    if (!financeIds.length) return;
-    let active = true;
-    setError('');
-    Promise.all([
-      id => fetchRentReceipts(id, ym),
-      id => fetchPaymentRecords(id, ym, { includeFormer: true }),
-      id => fetchExpenses(id, ym),
-      id => fetchIncomeRecords(id, ym),
-    ].map((read, index) => Promise.all([...financeIds.map(read), ...(index === 2 && includeShared ? [fetchCommonExpenses(organizationId, ym)] : [])]).then(results => results.flat())))
-      .then(([recs, billed, exps, incs]) => {
-        if (!active) return;
-        setRecords(recs);
-        setRentBilled(billed.reduce((sum, record) => sum + record.amount, 0));
-        setExpenses([...new Map(exps.filter(e => includeShared || !e.shared).map(e=>[e.id,e])).values()]);
-        setIncomeRecs(incs);
-      })
-      .catch(() => { if (active) setError('Could not load the figures for this month and scope.'); })
-      .finally(() => { if (active) setLoadedKey(requestKey); });
-    return () => { active = false; };
-  }, [financeIds, ym, includeShared, requestKey]);
-
-  const recon = useMemo(() => {
-    return reconcileMonthlyAccounts({
-      paymentRecords: records,
-      expenses,
-      incomeRecords: incomeRecs,
-      yearMonth: ym,
-    });
-  }, [records, expenses, incomeRecs, ym]);
-
-  const paidRecords = records.filter(r => r.status === 'paid');
-  const rentCollected = recon.inflow.rentCollected;
-  const rentDeductions = recon.inflow.rentDeductions;
-  const otherIncome = recon.inflow.otherIncome;
-
-  const totalIncome = rentCollected + otherIncome;
-  const totalExpenses = recon.outflow.operationalExpenses;
-  const netProfit = totalIncome - totalExpenses;
-
-
-
-
-  const [revealedMonth, setRevealedMonth] = useState(null);
-  useEffect(() => {
-    if (!active) setRevealedMonth(null);
-  }, [active]);
-  const profitVisible = active && revealedMonth === ym;
-
-  const profitColor = netProfit >= 0 ? 'text-leaf' : 'text-coral';
-  const profitLabel = netProfit >= 0 ? 'Net Profit' : 'Net Loss';
-  const hasData = totalIncome > 0 || totalExpenses > 0 || rentBilled > 0;
-
-  return (
-    <div className="flex flex-col gap-4">
-      <MonthNav ym={ym} onChange={month => { setRevealedMonth(null); setYm(month); }} />
-
-      {loadedKey !== requestKey && financeIds.length ? (
-        <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-slate2" /></div>
-      ) : error ? (
-        <Card className="p-4">
-          <p role="alert">{error}</p>
-          <Btn className="mt-3" onClick={() => setRetry(value => value + 1)}>Retry</Btn>
-        </Card>
-      ) : !hasData ? (
-        <Card>
-          <EmptyState icon={TrendingUp} title="No data for this month" body="Collect rent and add expenses to see your P&L statement." />
-        </Card>
-      ) : (
-        <>
-          {/* Net result — big call-out */}
-          <div className={`rounded-xl border-2 px-5 py-4 text-center ${!profitVisible ? 'border-border bg-white' : netProfit >= 0 ? 'border-leaf/30 bg-leaf/5' : 'border-coral/30 bg-coral/5'}`}>
-            <Label>{profitVisible ? profitLabel : "Net Profit"}{ym === ymNow() ? " so far" : ""}</Label>
-            <p className="mt-1 text-xs text-slate2">Recorded income minus business expenses, including EMI</p>
-            <button
-              type="button"
-              aria-label={profitVisible ? 'Hide net result' : 'Show net result'}
-              onClick={() => setRevealedMonth(profitVisible ? null : ym)}
-              className={`mt-1 min-h-11 rounded-md px-2 text-4xl font-bold tabular-nums focus-visible:outline focus-visible:outline-2 ${profitVisible ? profitColor : 'text-ink'}`}
-            >
-              {profitVisible ? fmt(Math.abs(netProfit)) : '₹*****'}
-            </button>
-            <p className="mt-1 text-xs text-slate2">{ymLabel(ym)}</p>
-          </div>
-
-          <Card className="today-deck flex flex-wrap items-center justify-between gap-3 p-5 !rounded-[22px] !border-0">
-            <div>
-              <p className="font-semibold">Rent billed for {ymLabel(ym)}</p>
-              <p className="text-xs text-slate2">Total from rent records for this billing month</p>
-            </div>
-            <span className="font-display text-[30px] font-semibold leading-tight tracking-tight tabular-nums break-words">{fmt(rentBilled)}</span>
-          </Card>
-
-          {/* Income section */}
-          <Card className="overflow-hidden !rounded-[18px] !border-0">
-            <div className="px-4 py-2.5 border-b border-border flex items-center justify-between">
-              <Label>Recorded income</Label>
-              <span className="text-sm font-bold text-leaf tabular-nums">{fmt(totalIncome)}</span>
-            </div>
-            <div className="divide-y divide-border">
-              <div className="flex items-center justify-between px-4 py-3">
-                <div>
-                  <p className="text-sm text-ink">Rent received by payment date</p>
-                  <p className="text-xs text-slate2">{paidRecords.length} rent payment{paidRecords.length === 1 ? "" : "s"}</p>
-                </div>
-                <span className="text-sm font-semibold tabular-nums text-ink">{fmt(rentCollected)}</span>
-              </div>
-              {rentDeductions > 0 && (
-                <div className="flex items-center justify-between px-4 py-3">
-                  <div>
-                    <p className="text-sm text-coral">Deductions</p>
-                    <p className="text-xs text-slate2">adjustments from rent</p>
-                  </div>
-                  <span className="text-sm font-semibold tabular-nums text-coral">−{fmt(rentDeductions)}</span>
-                </div>
-              )}
-              {otherIncome > 0 && (
-                <div className="flex items-center justify-between px-4 py-3">
-                  <div>
-                    <p className="text-sm text-ink">Extra Charges & Day Guests</p>
-                    <p className="text-xs text-slate2">{incomeRecs.length} record{incomeRecs.length !== 1 ? 's' : ''}</p>
-                  </div>
-                  <span className="text-sm font-semibold tabular-nums text-ink">{fmt(otherIncome)}</span>
-                </div>
-              )}
-            </div>
-          </Card>
-
-          <MonthlyReview ym={ym} records={records} expenses={expenses} incomeRecs={incomeRecs} financeIds={financeIds} organizationId={organizationId} includeShared={includeShared}/>
-          {/* Expenses section */}
-          <Card className="overflow-hidden !rounded-[18px] !border-0">
-            <div className="px-4 py-2.5 border-b border-border flex items-center justify-between">
-              <Label>Operating expenses</Label>
-              <span className="text-sm font-bold text-coral tabular-nums">{fmt(totalExpenses)}</span>
-            </div>
-            {totalExpenses === 0 ? (
-              <div className="px-4 py-4 text-sm text-slate2">
-                No expenses recorded for this month. Go to the Expenses tab to add them.
-              </div>
-            ) : (
-              <ExpenseBreakdown expenses={expenses.filter(isBusinessExpense)} properties={properties} />
-            )}
-          </Card>
-        </>
-      )}
-    </div>
-  );
+function PeriodReport({ active, financeIds, includeShared, properties, organizationId, cashFlow }) {
+  const [ym,setYm]=useState(ymNow);
+  const [report,setReport]=useState(null);
+  const [error,setError]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [revision,reload]=useState(0);
+  const [revealed,reveal]=useState(false);
+  const [reason,setReason]=useState('');
+  const key=JSON.stringify([organizationId,ym,revision]);
+  useEffect(()=>{
+    let current=true;
+    setReport(null); setError(''); reveal(false); setReason('');
+    if(active) supabase.rpc('finance_period',{company:organizationId,period:ym})
+      .then(({data,error})=>{
+        if(!current)return;
+        if(error)setError(error.message);
+        else setReport({key,data});
+      }).catch(e=>{if(current)setError(e.message);});
+    return ()=>{current=false;};
+  },[key,organizationId,ym,active]);
+  const data=report?.key===key?report.data:null;
+  const totals=data && periodTotals(data,financeIds,includeShared);
+  async function changePeriod(event){
+    event.preventDefault();
+    if(busy || !reason.trim())return;
+    setBusy(true);setError('');
+    try {
+      const {error}=await supabase.rpc('finance_period',{company:organizationId,period:ym,
+        operation:data.closed?'reopen':'close',expected:data.version,note:reason.trim()});
+      if(error)throw error;
+      reload(n=>n+1);
+    } catch(e){setError(e.message);}
+    finally{setBusy(false);}
+  }
+  const nav=<MonthNav ym={ym} onChange={setYm} disabled={busy}/>;
+  const failure=error && <Card className="p-4"><p role="alert">{error}</p><Btn onClick={()=>reload(n=>n+1)}>Refresh report</Btn></Card>;
+  if(!totals)return <>{nav}{failure || <p role="status" className="p-5 text-center text-slate2">Checking transactions…</p>}</>;
+  const {field,credit,cost,running,profit,net}=totals;
+  const lines=cashFlow ? [
+    ['Bill receipts',credit('receipts')],['Booking advances received',credit('advances')],
+    ['Separately confirmed admission fees',credit('fees')],['Separately confirmed deposits',credit('deposits')],
+    ['Other income',credit('other')],['Cash in',totals.inflow,true],
+    ['Operating expenses',running],['Refunds',cost('deposit_refund')],['Loan repayments',cost('loan_emi')],
+    ['Assets and owner withdrawals',cost('asset_purchase')+cost('owner_withdrawal')],['Cash out',totals.outflow,true]
+  ] : [
+    ['Billed charges',field('gross')],['Approved deductions',-field('deductions')],
+    ['Admission, advance and deposit adjustments',field('adjustments')],
+    ['Forfeited deposits',field('forfeited')],['Other income',credit('other')],
+    ['Earned income',totals.earned,true],['Operating costs',running,true]
+  ];
+  const result=cashFlow?net:profit;
+  const unknown=data.properties.some(p=>p.unknown);
+  return <div className="flex flex-col gap-3">
+    {nav}{failure}
+    <Card className="today-deck p-5">
+      <div className="flex justify-between gap-2"><Label>{cashFlow?'Net cash flow':'Operating profit / loss'}</Label>
+        <span className="text-xs font-semibold">{data.closed?'Closed':ym===ymNow()?'Month to date':'Open'}</span></div>
+      <button type="button" aria-label={revealed?'Hide result':'Reveal result'} onClick={()=>reveal(v=>!v)}
+        className={'my-2 font-display text-3xl font-bold tabular-nums '+(revealed&&result<0?'text-coral':'text-ink')}>
+        {revealed?fmt(result,2):'₹ •••••'}</button>
+      <p className="text-xs text-slate2">{cashFlow?'Recorded receipts less payments, including advances, refunds and EMI.':'Includes unpaid bills for the whole month. Excludes refundable deposits and loan repayments. Interest is not split out.'}</p>
+      <p className="mt-2 text-sm">{fmt(field('outstanding'),2)} outstanding · {field('pending')} pending deposits</p>
+    </Card>
+    <Card className="divide-y divide-border px-4">
+      {lines.map(([label,value,strong])=><div key={label} className={'flex items-center justify-between gap-4 py-3 text-sm '+(strong?'font-bold':'text-slate2')}>
+        <span>{label}</span><span className="shrink-0 tabular-nums">{fmt(value,2)}</span></div>)}
+    </Card>
+    <Card className="space-y-2 p-4 text-sm">
+      <div className="flex justify-between gap-3 font-semibold"><span>Shared expenses included</span><span>{fmt(totals.shared,2)}</span></div>
+      <p className="text-xs text-slate2">Kitchen costs use food-eligible days. Other shared costs use occupied bed-days. Checkout day is excluded.</p>
+      {data.properties.map(p=><p key={p.id}>{p.name} · {p.beds} bed-days · {p.meals} food days</p>)}
+      {unknown && <p className="text-xs text-due-ink">Estimated allocation. Unclassified meal plans count as eligible. Transfers use the stay’s recorded property.</p>}
+      {totals.unallocated>0 && <p role="alert">{fmt(totals.unallocated)} has no eligible days and appears only in combined totals.</p>}
+      {field('missing')>0 && <p role="alert">{field('missing')} active stays have no bill for this month.</p>}
+    </Card>
+    {cashFlow && !data.closed && includeShared && <>
+      <p className="px-2 text-xs text-slate2">Confirmed move-in fees and deposits use the joining date when the receipt date is unknown.</p>
+      <MonthlyReview ym={ym} records={[]} incomeRecs={totals.cash.map(row=>({date:row.day,amount:row.value}))} expenses={totals.expenses} financeIds={financeIds} organizationId={organizationId} includeShared/>
+    </>}
+    <Card className="overflow-hidden"><SectionHeader title={cashFlow?'Payments by category':'Operating costs'}/>
+      <ExpenseBreakdown expenses={cashFlow?totals.expenses:totals.operating} properties={properties}/>
+    </Card>
+    {includeShared && <Card className="space-y-3 p-4">
+      <h3 className="font-semibold">Monthly closing · {ymLabel(ym)}</h3>
+      {ym===ymNow()?<p className="text-sm text-slate2">Review outstanding balances and deposits. Closing becomes available next month.</p>:
+       data.manager && <form className="space-y-3" onSubmit={changePeriod}>
+        <p className="text-sm">{data.closed?'Reopening allows corrections across all properties.':'Close all properties together. Outstanding rent can still be collected in a later open month.'}</p>
+        <label className="block text-sm">Reason for {data.closed?'reopening':'closing'}
+          <input required value={reason} onChange={e=>setReason(e.target.value)} className="mt-1 w-full rounded-xl border border-border p-3" /></label>
+        <Btn type="submit" disabled={busy||!reason.trim()}>{busy?'Saving…':data.closed?'Reopen month':'Close month'}</Btn>
+      </form>}
+      {data.history?.map(h=><p key={h.date} className="break-words text-xs text-slate2">{dateInIndia(new Date(h.date))} · {h.closed?'Closed':'Reopened'} · {h.note}{!h.closed && ' · '+h.changes+' recorded changes'}</p>)}
+    </Card>}
+  </div>;
 }
-
-// ─── Root ─────────────────────────────────────────────────────────────────────
-
 export default function FinancePage({ active, properties, selectedPropertyId, propertyName, organizationId, tenants, onViewTenant, onPaymentChange, onScheduleVacate, onConfirmVacate, onCancelVacateNotice, openTabRequest, onTabChange, canDelete = true, canManageBills = false }) {
   const [scope, setScope] = useState('all');
   const [entryProperty, setEntryProperty] = useState('');
@@ -1182,7 +1154,7 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
     <div className="flex min-w-0 flex-col gap-3">
       <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink px-0.5 pt-1">Finance</h1>
       <SubNav active={tab} onChange={changeTab} />
-      {['rent', 'expenses', 'income', 'pl', 'upcoming'].includes(tab) && buildings.length > 1 && (
+      {['rent', 'expenses', 'income', 'pl', 'cash', 'upcoming'].includes(tab) && buildings.length > 1 && (
         <div className="flex flex-wrap gap-3 text-sm">
           <label className="flex w-full flex-col gap-1 text-xs font-medium text-slate2 sm:max-w-xs">Finance scope <select className="min-h-11 w-full min-w-0 rounded-xl border border-border bg-white px-3 py-2 text-ink" value={scope} onChange={e => setScope(e.target.value)}>
             <option value="all">All properties</option>
@@ -1205,7 +1177,7 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
       {tab === 'expenses'  && <ExpensesTab key={entryId} organizationId={organizationId} properties={properties} financeIds={financeIds} selectedPropertyId={entryId} propertyName={scope === "all" && buildings.length > 1 ? "All StayB" : buildings.find(p => p.id === entryId)?.name ?? propertyName} addRequest={addRequest} canDelete={canDelete} includeShared={scope === 'all'} />}
       {tab === 'income' && <IncomeTab key={entryId} financeIds={financeIds} selectedPropertyId={entryId} organizationId={organizationId} tenants={tenants} />}
       {tab === 'upcoming' && <UpcomingPayments key={organizationId} organizationId={organizationId} buildings={buildings} propertyFilter={scope === 'all' ? null : entryId} canManage={canManageBills} />}
-      {tab === 'pl' && <PLTab organizationId={organizationId} properties={properties} active={active} key={financeIds.join(",")} financeIds={financeIds} includeShared={scope === 'all'} />}
+      {(tab === 'pl' || tab === 'cash') && <PeriodReport cashFlow={tab==='cash'} organizationId={organizationId} properties={properties} active={active} key={tab+financeIds.join(",")} financeIds={financeIds} includeShared={scope === 'all'} />}
     </div>
   );
 }

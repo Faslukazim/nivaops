@@ -140,9 +140,15 @@ export default function TenantProfile({ tenant, properties, onClose, onOpenRent,
                       )}
                     </span>
                     <span className="flex flex-wrap items-center gap-2 font-medium tabular-nums">
-                      {fmt(payment.amount_collected ?? payment.amount, 2)}
+                      {fmt(payment.status === 'paid' ? Number(payment.amount_collected ?? payment.amount) + Number(payment.partial_total || 0) : payment.amount, 2)}
                       <StatusBadge status={payment.status === 'paid' ? 'paid' : 'unpaid'} />
                     </span>
+                    {payment.installments?.map(entry => <span key={entry.id} className="w-full break-words text-xs text-slate2">
+                      {dateInIndia(new Date(entry.at))} · {fmt(entry.amount,2)} received · {entry.method} {entry.reference}
+                    </span>)}
+                    {payment.status === 'paid' && payment.receipt_method && <span className="w-full break-words text-xs text-slate2">
+                      Final receipt · {fmt(payment.amount_collected,2)} · {payment.receipt_method} {payment.receipt_reference}
+                    </span>}
                   </li>
                 ))}
               </ul>

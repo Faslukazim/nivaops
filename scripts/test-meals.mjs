@@ -17,6 +17,9 @@ insert into properties values('${prop}','${org}','StayB');
 insert into rooms values('${stay}','1');
 insert into occupancies values('${stay}','${stay}','${prop}','${stay}',current_date-1,null,null,'active');`)
 await db.exec(fs.readFileSync('supabase/migrations/20261216000200_shared_meals.sql','utf8'))
+await db.exec('alter table occupancies add column extension_from date, add column extension_no_food boolean default false')
+const migration=fs.readFileSync('supabase/migrations/20261216000800_checkout_and_refunds.sql','utf8')
+await db.exec(migration.slice(migration.indexOf('CREATE OR REPLACE FUNCTION public.stayb_meals')))
 const call=async s=>(await db.query('select '+s+' as v')).rows[0].v
 await assert.rejects(call("stayb_meal_admin('list')"),/Manager/)
 await db.exec(`insert into memberships values('${stay}','${org}','owner')`)
@@ -32,6 +35,12 @@ await meals(a,false,2,{meal:1,choice:'pack'})
 await meals(a,false,2,{meal:2,choice:'skip'})
 const counts=(await meals(k,true,2)).meals
 assert.equal(counts[0].counts.eat,1)
+await db.exec("update occupancies set extension_from=(now() at time zone 'Asia/Kolkata')::date+2, notice_end_date=current_date+5, extension_no_food=true")
+assert.equal((await meals(k,true,2)).meals[0].counts.eat,0)
+assert.equal((await meals(k,true,2)).meals[1].counts.pack,0)
+assert.equal((await meals(k,true,1)).meals[0].counts.eat,1)
+await assert.rejects(meals(a,false,2))
+await db.exec('update occupancies set extension_from=null, notice_end_date=null,extension_no_food=false')
 assert.equal(counts[1].counts.pack,1)
 assert.equal(counts[1].counts.eat,0)
 assert.equal(counts[2].counts.skip,1)

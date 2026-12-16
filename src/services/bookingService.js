@@ -25,7 +25,7 @@ export async function fetchBookingsForMonth(propertyId, yearMonth) {
   return (data || []).filter(b => bookingPaymentsForMonth(b, yearMonth).length > 0);
 }
 
-export async function createBooking(propertyId, _organizationId, { roomId, bedId, name, phone, advanceAmount, expectedJoinDate }) {
+export async function createBooking(propertyId, _organizationId, { roomId, bedId, name, phone, advanceAmount, expectedJoinDate, receipt }) {
   if (!hasSupabaseConfig) return null;
 
   // Always resolve org from the property to avoid null org_id RLS failures
@@ -46,6 +46,7 @@ export async function createBooking(propertyId, _organizationId, { roomId, bedId
       name,
       phone: phone || '',
       advance_amount: advanceAmount || 0,
+      advance_receipt: advanceAmount > 0 ? receipt : null,
       expected_join_date: expectedJoinDate || null,
       status: 'pending',
     })
@@ -80,7 +81,10 @@ export async function cancelBooking(bookingId, bedId) {
 }
 
 export async function saveFutureBooking(form, originalBed) {
-  const { data, error } = await supabase.rpc('save_booking_with_advance', {
+  const { data, error } = await supabase.rpc('save_booking_receipt', {
+    p_accept: Boolean(form.receipt?.accepted),
+    p_method: form.receipt?.method || 'UPI',
+    p_reference: form.receipt?.reference || null,
     p_expected: form.advanceAmount,
     p_payment: form.payment,
     p_id: form.bookingId || form.requestId,

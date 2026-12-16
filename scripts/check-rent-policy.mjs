@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {canGenerateRent,validateCollection} from '../src/utils/rentPolicy.js';
+assert.equal(canGenerateRent('2026-11','2026-11-30'),false);
+assert.equal(canGenerateRent('2026-12','2026-12-01'),true);
+assert.equal(canGenerateRent('2026-12','2027-01-01'),false);
+assert.equal(canGenerateRent('2027-01','2026-12-31'),false);
+validateCollection(9000,9000,null);
+validateCollection(9000,7000,'Food not taken');
+assert.throws(()=>validateCollection(9000,7000,null));
+assert.throws(()=>validateCollection(9000,9001,null));
+assert.throws(()=>validateCollection(9000,0,'Food not taken'));
+console.log('9 rent checks passed');

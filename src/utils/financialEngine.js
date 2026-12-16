@@ -104,7 +104,7 @@ export function calculateMoveInFinancials({
     isOverpaid: overpayment > 0,
     overpaymentAmount: overpayment,
     // Deposit state
-    depositHeld: depositStatus === 'returned' || depositStatus === 'forfeited' ? 0 : deposit,
+    depositHeld: depositStatus === 'returned' || depositStatus === 'forfeited' || depositStatus === 'adjusted' ? 0 : deposit,
     depositStatus: deposit > 0 ? (depositStatus === 'none' ? 'held' : depositStatus) : 'none',
     // Helper formatted display strings
     explanation: advance > 0
@@ -187,7 +187,7 @@ export function calculateBookingFinancials({
  */
 // Management reporting: count full loan/EMI payments as business running costs.
 export function isBusinessExpense(expense) {
-  return !['asset_purchase', 'owner_withdrawal'].includes(expense.category);
+  return !['asset_purchase', 'owner_withdrawal', 'deposit_refund'].includes(expense.category);
 }
 
 export function reconcileMonthlyAccounts({

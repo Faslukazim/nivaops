@@ -1,3 +1,5 @@
+import { addExpense } from './financeService';
+import { dateInIndia } from '../utils/receiptDate';
 import { hasSupabaseConfig, supabase } from '../lib/supabase';
 import { calculateMoveInFinancials } from '../utils/financialEngine';
 
@@ -89,6 +91,7 @@ function toUiTenant(occupancy) {
     bookingAdvance: fin.bookingAdvance,
     bookingId: occupancy.booking_id ?? null,
     id_photo_url: occupancy.tenant.id_photo_url ?? null,
+    extensionFrom:occupancy.extension_from, extensionNoFood:occupancy.extension_no_food,
     noticeEndDate: occupancy.notice_end_date ?? null,
     noticeDepositAction: occupancy.notice_deposit_action ?? null,
   };
@@ -116,12 +119,12 @@ async function setBedStatus(bedId, status) {
 }
 
 // Advance notice does not end occupancy; checkout must be explicitly confirmed.
-export async function giveVacateNotice(id, { endDate, depositAction = 'later' } = {}) {
+export async function giveVacateNotice(id, { endDate, renewal=null, noFood=false, depositAction = 'later' } = {}) {
   if (!hasSupabaseConfig) return id;
   const occupancy = await fetchOccupancyByTenantId(id);
   const { error } = await supabase
     .from('occupancies')
-    .update({ notice_end_date: endDate, notice_deposit_action: depositAction })
+    .update({ notice_end_date: endDate, notice_deposit_action: depositAction, extension_from:renewal, extension_no_food:noFood })
     .eq('id', occupancy.id).eq('status', 'active').select('id').single();
   if (error) throw error;
   return id;
@@ -132,7 +135,7 @@ export async function cancelVacateNotice(id) {
   const occupancy = await fetchOccupancyByTenantId(id);
   const { error } = await supabase
     .from('occupancies')
-    .update({ notice_end_date: null, notice_deposit_action: null })
+    .update({ notice_end_date: null, notice_deposit_action: null, extension_from:null, extension_no_food:false })
     .eq('id', occupancy.id);
   if (error) throw error;
   return id;
@@ -235,35 +238,16 @@ export async function updateTenant(id, patch) {
   return toUiTenant(await fetchOccupancyByTenantId(id));
 }
 
-export async function returnDeposit(id) {
-  if (!hasSupabaseConfig) return updateTenant(id, { depositStatus: 'returned' });
-  const { data: occ, error: fetchErr } = await supabase
-    .from('occupancies')
-    .select('id, property_id, deposit_amount, tenant:tenants(name)')
-    .eq('tenant_id', id)
-    .eq('deposit_status', 'held')
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (fetchErr) throw fetchErr;
-  if (!occ) throw new Error('No held deposit found for this tenant.');
-
-  const { error } = await supabase
-    .from('occupancies')
-    .update({ deposit_status: 'returned', deposit_settled_at: new Date().toISOString() })
-    .eq('id', occ.id);
-  if (error) throw error;
-
-  // Status only. Actual refund payments are recorded manually in Expenses.
+export function returnDeposit(tenant) {
+  return addExpense(tenant.propertyId,{category:'deposit_refund', amount:tenant.depositAmount,
+    expenseDate:dateInIndia(),refundStay:tenant.occupancyId,receipt:tenant.refundReceipt});
 }
 
-export async function forfeitDeposit(id) {
-  if (!hasSupabaseConfig) return updateTenant(id, { depositStatus: 'forfeited' });
-  const { error } = await supabase
-    .from('occupancies')
-    .update({ deposit_status: 'forfeited', deposit_settled_at: new Date().toISOString() })
-    .eq('tenant_id', id);
-  if (error) throw error;
+export async function forfeitDeposit(stay) {
+  const {error}=await supabase.from('occupancies')
+    .update({deposit_status:'forfeited',deposit_settled_at:new Date().toISOString(),notice_deposit_action:'forfeited'})
+    .eq('id',stay).eq('status','ended').eq('deposit_status','held').select('id').single();
+  if(error)throw error;
 }
 
 export async function moveTenant(tenantId, { stayId, fromBedId, propertyId, roomId, bedId }) {
@@ -361,20 +345,16 @@ export async function fetchMovedOutThisMonth(propertyId) {
   return data.map(o => ({ ...toUiTenant(o), endDate: o.end_date ?? null, status: 'vacated' }));
 }
 
-// Checkout releases the bed without settling the refundable deposit or posting expenses.
-export async function vacateTenant(id, { endDate } = {}) {
-  if (!hasSupabaseConfig) {
-    writeLocalTenants(readLocalTenants().filter(t => t.id !== id));
-    return id;
-  }
-  const occupancy = await fetchOccupancyByTenantId(id);
-  const patch = { status: 'ended', end_date: endDate || new Date().toISOString().slice(0, 10), notice_end_date: null, notice_deposit_action: null };
-
-  const { error: occErr } = await supabase.from('occupancies').update(patch).eq('id', occupancy.id);
-  if (occErr) throw occErr;
-  const { error: tenErr } = await supabase.from('tenants').update({ status: 'archived' }).eq('id', id);
-  if (tenErr) throw tenErr;
-  await setBedStatus(occupancy.bed_id, 'available');
+export async function vacateTenant(id, options) {
+  if (!hasSupabaseConfig) throw new Error('Connect before settling a stay.');
+  const {stay,endDate,depositAction,renewal,noFood,confirmed,rentReceipt,refundReceipt,expectedRent,expectedDeposit}=options;
+  const {error}=await supabase.rpc('checkout_stay',{
+    stay,resident:id,departure:endDate,decision:depositAction,renewal,no_food:noFood,
+    confirmed,method:rentReceipt.method,ref:rentReceipt.reference||null,
+    refund_method:refundReceipt.method,refund_ref:refundReceipt.reference||null,
+    expected_rent:expectedRent,expected_deposit:expectedDeposit
+  });
+  if(error)throw error;
   return id;
 }
 
@@ -386,7 +366,7 @@ export async function undoVacate(id) {
   if (!hasSupabaseConfig) return id;
   const { data: occupancy, error: occFetchErr } = await supabase
     .from('occupancies')
-    .select('id, bed_id')
+    .select('id, bed_id, checkout_summary, deposit_status')
     .eq('tenant_id', id)
     .eq('status', 'ended')
     .order('end_date', { ascending: false })
@@ -395,9 +375,10 @@ export async function undoVacate(id) {
   if (occFetchErr) throw occFetchErr;
   if (!occupancy) throw new Error('No vacated occupancy found for this tenant.');
 
+  if (occupancy.checkout_summary && (occupancy.checkout_summary.previous_bills || occupancy.checkout_summary.days || ['returned','adjusted','forfeited'].includes(occupancy.deposit_status))) throw new Error('Review the financial settlement before reopening this stay.');
   const { data: bed, error: bedFetchErr } = await supabase.from('beds').select('status').eq('id', occupancy.bed_id).single();
   if (bedFetchErr) throw bedFetchErr;
-  if (bed.status === 'occupied') throw new Error('That bed is occupied by another tenant now — move them first.');
+  if (bed.status !== 'available') throw new Error('That bed is occupied by another tenant now — move them first.');
 
   const { error: occErr } = await supabase
     .from('occupancies')

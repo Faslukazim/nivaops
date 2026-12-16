@@ -1,3 +1,4 @@
+import { extensionQuote, latestRenewal } from '../utils/extension';
 // ─── NivaOps shared primitives ───────────────────────────────────────────────
 // Single source of truth for all reusable UI elements.
 // Import from here, never redefine inline.
@@ -163,6 +164,15 @@ export function IconBtn({ children, className = '', variant = 'ghost', title, ..
 export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly = false, initialDate }) {
   const today = dateInIndia();
   const [endDate, setEndDate] = useState(() => scheduleOnly ? (initialDate && initialDate >= today ? initialDate : today) : today);
+  const [extended,setExtended]=useState(Boolean(tenant.extensionFrom));
+  const [renewal,setRenewal]=useState(tenant.extensionFrom || latestRenewal(endDate,tenant.rentDueDay));
+  const [noFood,setNoFood]=useState(Boolean(tenant.extensionNoFood));
+  const [decision,setDecision]=useState('later');
+  const [confirmed,setConfirmed]=useState(false);
+  const [rentReceipt,setRentReceipt]=useState({method:'UPI',reference:''});
+  const [refundReceipt,setRefundReceipt]=useState({method:'UPI',reference:''});
+  const credit=decision==='adjusted'?Number(tenant.depositAmount):0;
+  const quote=extensionQuote(tenant.monthlyRent,renewal,endDate,noFood,credit);
   const hasDeposit = tenant.depositAmount > 0;
   const depositAlreadySettled = hasDeposit && (tenant.depositStatus === 'returned' || tenant.depositStatus === 'forfeited');
   const depositHeld = hasDeposit && tenant.depositStatus === 'held';
@@ -196,7 +206,7 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly 
               value={endDate}
               min={scheduleOnly ? today : tenant.joinDate || undefined}
               max={scheduleOnly ? undefined : today}
-              onChange={e => setEndDate(e.target.value)}
+              onChange={e => {setEndDate(e.target.value);setConfirmed(false);setRenewal(latestRenewal(e.target.value,tenant.rentDueDay));}}
               className={`mt-1.5 ${inputCls}`}
             />
             {(scheduleOnly || endDate > today) && <p className="mt-1 text-xs text-amber">Bed stays occupied until you confirm checkout. Existing payments and deposits are unchanged.</p>}
@@ -211,7 +221,40 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly 
               </span>
             </div>
           )}
-          {depositHeld && !scheduleOnly && <div className="rounded-xl border border-border bg-mist p-3 text-sm"><p className="font-medium text-ink">Deposit pending · {fmt(tenant.depositAmount)}</p><p className="mt-1 text-xs text-slate2">After you actually refund the tenant, manually add a Deposit Refund expense with the payment date. No expense will be created at checkout.</p></div>}
+          {tenant.noticeEndDate && <p className="text-sm text-slate2">Notice ends {tenant.noticeEndDate}</p>}
+          <div className="today-deck space-y-3 rounded-2xl p-3 text-sm">
+            <label className="flex gap-2 font-semibold"><input type="checkbox" checked={extended}
+              onChange={e=>{setExtended(e.target.checked);setDecision('later');setConfirmed(false);}} />Paid extension after renewal</label>
+            {extended && <>
+              <label className="block">Renewal date
+                <input className={inputCls} type="date" min={tenant.joinDate} max={endDate} value={renewal}
+                  onChange={e=>{setRenewal(e.target.value);setConfirmed(false);}} />
+              </label>
+              <label className="flex gap-2"><input type="checkbox" checked={noFood} onChange={e=>{setNoFood(e.target.checked);setConfirmed(false);}} />Without food · ₹2,000 per 30 days</label>
+              {quote.valid && renewal>tenant.joinDate && renewal===latestRenewal(endDate,tenant.rentDueDay) ? <div className="space-y-1 tabular-nums">
+                <p>{quote.days} days · {fmt(tenant.monthlyRent)} ÷ 30 × {quote.days} = {fmt(quote.gross,2)}</p>
+                {noFood && <p>Food deduction −{fmt(quote.food,2)}</p>}
+                {credit>0 && <p>Deposit credit −{fmt(credit)}</p>}
+                <p className="text-lg font-bold text-leaf">Collect {fmt(quote.due)}</p>
+              </div> : <p role="alert">Use the last renewal after admission and 1–31 extra days. If the deposit exceeds rent, leave it pending.</p>}
+            </>}
+            {depositHeld && !scheduleOnly && <label className="block">Deposit · {fmt(tenant.depositAmount)}
+              <select className={inputCls} value={decision} onChange={e=>{setDecision(e.target.value);setConfirmed(false);}}>
+                <option value="later">Refund pending</option>
+                <option value="returned">Refund paid today · create expense</option>
+                {extended && <option value="adjusted">Apply deposit to extension</option>}
+                <option value="forfeited">Forfeit deposit</option>
+              </select>
+            </label>}
+            {!scheduleOnly && <>
+              {!extended && <p>Unpaid renewals on or after checkout will be closed at ₹0. Earlier dues stay open.</p>}
+              {extended && quote.due>0 && <><p>Rent received today</p><ReceiptFields value={rentReceipt} onChange={setRentReceipt}/></>}
+              {decision==='returned' && <><p>Refund paid today</p><ReceiptFields value={refundReceipt} onChange={setRefundReceipt}/></>}
+              <label className="flex gap-2"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>
+                I confirm the checkout date, deposit choice and any payments shown above.
+              </label>
+            </>}
+          </div>
 
           {/* Summary */}
           <div className="rounded-lg bg-mist px-3 py-2.5 text-xs text-slate2 space-y-0.5">
@@ -227,8 +270,8 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly 
             <Btn
               variant={scheduleOnly ? 'primary' : 'danger'}
               className="flex-1 justify-center"
-              disabled={saving || !endDate || (scheduleOnly && endDate < today) || (!scheduleOnly && (endDate > today || (tenant.joinDate && endDate < tenant.joinDate)))}
-              onClick={() => onConfirm({ endDate, depositAction: 'later' })}
+              disabled={saving || (!scheduleOnly && !confirmed) || (extended && (!quote.valid || renewal<=tenant.joinDate || renewal!==latestRenewal(endDate,tenant.rentDueDay))) || !endDate || (scheduleOnly && endDate < today) || (!scheduleOnly && (endDate > today || (tenant.joinDate && endDate < tenant.joinDate)))}
+              onClick={() => onConfirm({ endDate, depositAction:decision, stay:tenant.occupancyId, renewal:extended?renewal:null, noFood:extended&&noFood, confirmed:extended?quote.due:0, rentReceipt, refundReceipt, expectedRent:tenant.monthlyRent, expectedDeposit:tenant.depositAmount || 0 })}
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserMinus className="h-4 w-4" />}
               {scheduleOnly || endDate > today ? 'Save Notice' : 'Confirm Vacate'}
@@ -598,10 +641,26 @@ export function MoneyInput({ value, onChange, min = 0, max = Infinity, label, cl
 
 const DEDUCTION_REASONS = ['Food not taken', 'Home leave', 'Temporary discount', 'Adjustment', 'Other'];
 
+export function ReceiptFields({ value, onChange }) {
+  return <div className="grid gap-2 sm:grid-cols-2">
+    <label className="text-sm font-medium">Payment method
+      <select className="mt-1 min-h-11 w-full rounded-xl border border-border bg-white px-3" value={value.method}
+        onChange={e => onChange({...value, method:e.target.value})}>
+        {['UPI','Cash','Bank transfer','Other'].map(m => <option key={m}>{m}</option>)}
+      </select>
+    </label>
+    <label className="text-sm font-medium">Reference (optional)
+      <input className="mt-1 min-h-11 w-full rounded-xl border border-border bg-white px-3" maxLength={100}
+        value={value.reference} onChange={e => onChange({...value, reference:e.target.value})} />
+    </label>
+  </div>;
+}
+
 export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDue, chooseReceiptDate = false }) {
   const dialog = useRef(null);
   const saving = useRef(false);
   const titleId = useId();
+  const [receipt, setReceipt] = useState({method:'UPI',reference:''});
   const [amount, setAmount] = useState(String(record.amount));
   const today = dateInIndia();
   const [receiptDate, setReceiptDate] = useState(today);
@@ -613,6 +672,7 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
   const amountPaise = Math.round(Number(amount) * 100);
   const duePaise = Math.round(Number(record.amount) * 100);
   const deductionPaise = duePaise - amountPaise;
+  const partial = deductionPaise > 0 && reason === 'partial';
   const canSave = Number.isSafeInteger(amountPaise) && amountPaise > 0 && deductionPaise >= 0
     && (deductionPaise === 0 || Boolean(reason));
 
@@ -629,7 +689,7 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
     setBusy(true);
     setError('');
     try {
-      await onConfirm(amountPaise / 100, deductionPaise > 0 ? reason : null, chooseReceiptDate ? receiptDate : undefined);
+      await onConfirm(amountPaise / 100, deductionPaise > 0 && !partial ? reason : null, chooseReceiptDate ? receiptDate : undefined, {...receipt, partial});
     } catch (err) {
       setError(err.message || 'Could not record the payment.');
     } finally {
@@ -707,24 +767,29 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
               <div>
                 <p className="mb-1.5 text-sm font-medium">Amount received (₹)</p>
                 <MoneyInput label="Amount received" min={0.01} max={duePaise / 100}
-                  value={amount} onChange={setAmount} />
+                  value={amount} onChange={v => { setAmount(v); setReason(''); }} />
               </div>
+              <ReceiptFields value={receipt} onChange={setReceipt} />
               {chooseReceiptDate && (
                 <label className="block text-sm font-medium">
                   Receipt date
-                  <input type="date" required min="2000-01-01" max={today} value={receiptDate}
+                  <input type="date" required min="2026-12-01" max={today} value={receiptDate}
                     onChange={event => setReceiptDate(event.target.value)}
                     className="mt-1.5 block min-h-11 w-full min-w-0 rounded-xl border border-border bg-white px-3 text-base" />
                 </label>
               )}
               {deductionPaise > 0 && (
                 <label className="block text-sm font-medium">
-                  Reason for {fmt(deductionPaise / 100, 2)} deduction
+                  How should we handle the remaining {fmt(deductionPaise / 100, 2)}?
                   <select value={reason} onChange={event => setReason(event.target.value)} required
                     className="mt-1.5 min-h-11 w-full rounded-xl border border-border bg-white px-3 text-base">
-                    <option value="">Choose a reason</option>
+                    <option value="">Choose an action</option>
+                    <option value="partial">Partial payment · keep balance due</option>
+                    <optgroup label="Approve deduction and close bill">
                     {DEDUCTION_REASONS.map(item => <option key={item}>{item}</option>)}
+                    </optgroup>
                   </select>
+                  {reason && <span className="block mt-2 text-sm text-slate2">{partial ? 'Balance stays due' : 'Bill closes with an approved deduction'} · {fmt(deductionPaise / 100, 2)}</span>}
                 </label>
               )}
               {!canSave && deductionPaise <= 0 && (

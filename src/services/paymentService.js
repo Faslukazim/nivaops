@@ -1,3 +1,4 @@
+import { canGenerateRent, validateCollection } from '../utils/rentPolicy';
 import { hasSupabaseConfig, supabase } from '../lib/supabase';
 import { dateInIndia, receiptTimestamp } from '../utils/receiptDate';
 import { fetchTenants } from './tenantService';
@@ -25,6 +26,7 @@ function localRecordsFromTenants(tenants) {
 
 const pendingEnsures = new Map();
 export function ensurePaymentRecords(propertyId, yearMonth) {
+  if (!canGenerateRent(yearMonth)) return Promise.resolve();
   const key = JSON.stringify([propertyId, yearMonth]);
   if (pendingEnsures.has(key)) return pendingEnsures.get(key);
   const request = ensurePaymentRecordsInternal(propertyId, yearMonth).finally(() => pendingEnsures.delete(key));
@@ -37,8 +39,9 @@ async function ensurePaymentRecordsInternal(propertyId, yearMonth) {
 
   const query = supabase
     .from('occupancies')
-    .select('id, property_id, tenant_id, booking_advance, monthly_rent, rent_due_day, payment_status, payment_date, start_date, admission_fee, deposit_amount')
-    .eq('status', 'active');
+    .select('id, property_id, tenant_id, booking_advance, monthly_rent, rent_due_day, payment_status, payment_date, start_date, admission_fee, deposit_amount, deposit_pre_accounted')
+    .eq('status', 'active')
+    .lte('start_date', dateInIndia());
   if (propertyId) query.eq('property_id', propertyId);
 
   const { data: occupancies, error } = await query;
@@ -50,14 +53,14 @@ async function ensurePaymentRecordsInternal(propertyId, yearMonth) {
     let recAmount = Number(occ.monthly_rent || 0);
     const bookingAdv = Number(occ.booking_advance || 0);
 
-    // In the move-in month with an advance paid, the remaining balance due is calculated authoritatively
-    if (isMoveInMonth && bookingAdv > 0) {
+    // Include move-in charges even when no advance was paid.
+    if (isMoveInMonth) {
       const fin = calculateMoveInFinancials({
         monthlyRent: occ.monthly_rent,
         admissionFee: occ.admission_fee,
-        depositAmount: occ.deposit_amount,
+        depositAmount: occ.deposit_pre_accounted ? 0 : occ.deposit_amount,
         bookingAdvance: bookingAdv,
-        paymentStatus: occ.payment_status,
+        paymentStatus: 'Unpaid',
       });
       recAmount = fin.remainingDueToCollect;
     }
@@ -113,6 +116,9 @@ export async function fetchPaymentRecords(propertyId, yearMonth, { includeFormer
     phone: r.tenant?.phone ?? '',
     roomNumber: r.occupancy?.room?.room_number ?? '—',
     bedNumber: r.occupancy?.bed?.bed_number ?? '—',
+    partialTotal: Number(r.partial_total || 0),
+    installments: r.installments || [],
+    method: r.receipt_method, reference: r.receipt_reference,
     amount: Number(r.amount ?? 0),
     amountCollected: r.amount_collected != null ? Number(r.amount_collected) : null,
     deductionReason: r.deduction_reason ?? null,
@@ -136,11 +142,21 @@ export async function fetchRentReceipts(propertyId, yearMonth) {
     );
   }
   const { data, error } = await supabase.from('payment_records')
-    .select('id,tenant_id,amount,amount_collected,status,paid_at,month,deduction_reason,tenant:tenants(name)')
+    .select('id,tenant_id,amount,amount_collected,status,paid_at,month,deduction_reason,receipt_method,receipt_reference,tenant:tenants(name)')
     .eq('property_id', propertyId).eq('status', 'paid')
     .gte('paid_at', boundary(0)).lt('paid_at', boundary(1));
   if (error) throw error;
-  return data.map(record => ({ ...record, name: record.tenant?.name ?? 'Unknown tenant', paidAt: record.paid_at, deductionReason: record.deduction_reason, amountCollected: record.amount_collected }));
+  const { data: partials, error: partialError } = await supabase.from('payment_records')
+    .select('id,tenant_id,month,installments,tenant:tenants(name)')
+    .eq('property_id',propertyId).gt('partial_total',0);
+  if (partialError) throw partialError;
+  const entries = partials.flatMap(row => row.installments.filter(entry =>
+    dateInIndia(new Date(entry.at)).startsWith(yearMonth)).map(entry => ({
+      id:entry.id, tenant_id:row.tenant_id, name:row.tenant?.name, month:row.month,
+      status:'paid', paidAt:entry.at, amount:Number(entry.amount), amountCollected:Number(entry.amount),
+      method:entry.method, reference:entry.reference,
+    })));
+  return entries.concat(data.map(record => ({ ...record, method:record.receipt_method, reference:record.receipt_reference, name: record.tenant?.name ?? 'Unknown tenant', paidAt: record.paid_at, deductionReason: record.deduction_reason, amountCollected: record.amount_collected })));
 }
 
 export async function updatePaymentRecordAmount(recordId, amount) {
@@ -155,24 +171,16 @@ export async function updatePaymentRecordAmount(recordId, amount) {
   if (error) console.error('updatePaymentRecordAmount failed:', error);
 }
 
-export async function markRecordPaid(recordId, amountCollected, deductionReason, receiptDate) {
+export async function markRecordPaid(recordId, expectedAmount, amountCollected, deductionReason, receiptDate, receipt) {
+  validateCollection(expectedAmount, amountCollected, receipt.partial ? 'partial' : deductionReason);
   const paidAt = receiptTimestamp(receiptDate);
-  if (!hasSupabaseConfig) return paidAt;
-  const { data, error } = await supabase
-    .from('payment_records')
-    .update({
-      status: 'paid',
-      paid_at: paidAt,
-      amount_collected: amountCollected ?? null,
-      deduction_reason: deductionReason || null,
-    })
-    .eq('id', recordId)
-    .neq('status', 'paid')
-    .select('paid_at')
-    .maybeSingle();
+  if (!hasSupabaseConfig) throw new Error('Connect to the database before recording a receipt.');
+  const { data, error } = await supabase.rpc('collect_rent_payment', {
+    bill:recordId, expected:expectedAmount, received:amountCollected, receipt_at:paidAt,
+    method:receipt.method, reference_text:receipt.reference, keep_due:receipt.partial, reason:deductionReason,
+  });
   if (error) throw error;
-  if (!data) throw new Error('This rent record changed. Refresh before recording the payment.');
-  return data.paid_at;
+  return data;
 }
 
 export async function markTenantRecordPaid(tenantId, yearMonth, amountCollected, deductionReason) {
@@ -194,7 +202,7 @@ export async function markRecordUnpaid(recordId) {
   if (!hasSupabaseConfig) return;
   const { error } = await supabase
     .from('payment_records')
-    .update({ status: 'unpaid', paid_at: null, amount_collected: null, deduction_reason: null })
+    .update({ status: 'unpaid', paid_at: null, amount_collected: null, deduction_reason: null, receipt_method:null, receipt_reference:null })
     .eq('id', recordId);
   if (error) throw error;
 }
@@ -207,7 +215,7 @@ export async function fetchTenantPaymentHistory(tenantId, limit = 12) {
   if (!hasSupabaseConfig) return [];
   const { data, error } = await supabase
     .from('payment_records')
-    .select('month, amount, amount_collected, deduction_reason, status, paid_at, due_day')
+    .select('month, amount, amount_collected, deduction_reason, status, paid_at, due_day, installments, partial_total, receipt_method, receipt_reference')
     .eq('tenant_id', tenantId)
     .order('month', { ascending: false })
     .limit(limit);

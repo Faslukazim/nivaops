@@ -1,3 +1,4 @@
+import { ReceiptFields } from './components/ui';
 import { BookingWhatsApp, stayBOrg } from './BookingWhatsApp'
 import StayMessage from './components/StayMessage';
 import MenuAction from './components/MenuAction';
@@ -196,6 +197,7 @@ function MoveBedForm({ tenant, fromRoomId, rooms, onConfirm, onCancel, saving })
 function BookBedForm({ bedNumber, onSave, onCancel }) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [receipt, setReceipt] = useState({method:'UPI',reference:''});
   const [advance, setAdvance] = useState('');
   const [joinDate, setJoinDate] = useState('');
   const [saving, setSaving] = useState(false);
@@ -207,7 +209,7 @@ function BookBedForm({ bedNumber, onSave, onCancel }) {
     if (!name.trim()) { setErr('Name is required.'); return; }
     setErr(''); setSaving(true);
     try {
-      await onSave({ name: name.trim(), phone: phone.trim(), advanceAmount: Number(advance) || 0, expectedJoinDate: joinDate || null });
+      await onSave({ name: name.trim(), phone: phone.trim(), receipt, advanceAmount: Number(advance) || 0, expectedJoinDate: joinDate || null });
     } catch (ex) {
       setErr(ex.message);
       setSaving(false);
@@ -225,6 +227,7 @@ function BookBedForm({ bedNumber, onSave, onCancel }) {
           <input type="number" min="0" aria-label="Advance paid" value={advance} onChange={e => setAdvance(e.target.value)} className={inputCls} placeholder="Advance paid (₹)" />
           <input type="date" aria-label="Join date" value={joinDate} onChange={e => setJoinDate(e.target.value)} className={inputCls} />
         </div>
+        {Number(advance)>0 && <ReceiptFields value={receipt} onChange={setReceipt} />}
         <div className="flex gap-2 pt-1">
           <Btn variant="secondary" size="sm" onClick={onCancel} {...{ type: 'button' }}>Cancel</Btn>
           <Btn variant="primary" size="sm" disabled={saving} {...{ type: 'submit' }}>
@@ -385,12 +388,12 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
           <p className="text-xs text-slate2 tabular-nums truncate">
             {fmt(occ.monthly_rent)}/mo · since {occ.start_date}
           </p>
-          {rentPayment && Number(rentPayment.amount) !== Number(occ.monthly_rent) ? (
+          {Number(rentPayment?.partial_total)>0 ? <p className="mt-1 text-xs text-leaf">{fmt(Number(rentPayment.partial_total))} paid earlier{!isPaid && ' · ' + fmt(Number(rentPayment.amount)) + ' still due'}</p> : rentPayment && Number(rentPayment.amount) !== Number(occ.monthly_rent) ? (
             <p className="mt-1 text-xs font-medium text-due-ink">{fmt(rentPayment.amount)} billed this month</p>
           ) : !isPaid && rentPayment && <p className="mt-1 text-xs font-medium text-slate2">{fmt(rentPayment.amount)} due this month</p>}
           {received !== null && (
             <p className="mt-1 text-xs tabular-nums text-slate2">
-              <span className="font-medium text-green-hover">{fmt(received)} received for {formatRentMonth(rentPayment.month)}</span>
+              <span className="font-medium text-green-hover">{fmt(received + Number(rentPayment.partial_total || 0))} received for {formatRentMonth(rentPayment.month)}</span>
               {paymentDifference > 0 && (
                 <> · {fmt(paymentDifference)} {rentPayment.deduction_reason ? 'adjusted' : 'below billed rent'}</>
               )}
@@ -454,7 +457,8 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
             depositAmount: Number(occ.deposit_amount ?? 0),
             depositStatus: occ.deposit_status ?? 'none',
             noticeEndDate: occ.notice_end_date,
-            joinDate: occ.start_date,
+            joinDate: occ.start_date, occupancyId:occ.id, monthlyRent:Number(occ.monthly_rent), rentDueDay:occ.rent_due_day,
+            extensionFrom:occ.extension_from, extensionNoFood:occ.extension_no_food,
           }}
           saving={vacateSaving}
           scheduleOnly={scheduleOnly}
@@ -542,12 +546,15 @@ function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId,
     } catch (e) { toast.error(e.message); }
   }
 
-  async function handleConfirmPaid(amountCollected, deductionReason, receiptDate) {
+  async function handleConfirmPaid(amountCollected, deductionReason, receiptDate, receipt) {
     const { tenantId, name, id } = collectingBed;
-    await markRecordPaid(id, amountCollected, deductionReason, receiptDate);
-    try {
-      await syncOccupancyPaymentStatus(tenantId, 'Paid');
-    } catch (e) { toast.warning('Payment recorded, but room status could not sync. Refresh rooms.'); }
+    const result = await markRecordPaid(id, collectingBed.amount, amountCollected, deductionReason, receiptDate, receipt);
+    if (receipt.partial) {
+      setCollectingBed(null);
+      toast.success('Payment saved. ' + fmt(result.amount) + ' still due.');
+      onRoomUpdate();
+      return;
+    }
     logActivity(selectedPropertyId, organizationId, 'payment_paid', `${name} marked paid — Room ${room.room_number}`);
     setCollectingBed(null);
     toast.success(`${name} marked paid`);
@@ -575,12 +582,12 @@ function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId,
     } catch (e) { toast.error(e.message); }
   }
 
-  async function handleBook(bed, { name, phone, advanceAmount, expectedJoinDate }) {
+  async function handleBook(bed, { name, phone, advanceAmount, expectedJoinDate, receipt }) {
     try {
       await createBooking(selectedPropertyId, organizationId, {
         roomId: room.id,
         bedId: bed.id,
-        name, phone, advanceAmount, expectedJoinDate,
+        name, phone, advanceAmount, expectedJoinDate, receipt,
       });
       toast.success(`Bed ${bed.bed_number} booked for ${name}`);
       await onRoomUpdate();
@@ -597,7 +604,7 @@ function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId,
     } catch (e) { toast.error(e.message); }
   }
 
-  async function handleVacate(tenantId, { endDate, depositAction, scheduleOnly = false } = {}) {
+  async function handleVacate(tenantId, { endDate, depositAction, scheduleOnly = false, ...settlement } = {}) {
     const bed = room.beds.find(b => b.tenant?.id === tenantId);
     const name = bed?.tenant?.name ?? 'Tenant';
     const today = dateInIndia();
@@ -608,11 +615,11 @@ function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId,
     }
     try {
       if (isAdvanceNotice) {
-        await giveVacateNotice(tenantId, { endDate, depositAction });
+        await giveVacateNotice(tenantId, { endDate, depositAction, ...settlement });
         logActivity(selectedPropertyId, organizationId, 'tenant_vacate_notice', `${name} gave notice to vacate Room ${room.room_number} Bed ${bed?.bed_number ?? ''} on ${endDate}`);
         toast.success(`Notice recorded — ${name} vacates on ${endDate}`);
       } else {
-        await vacateTenant(tenantId, { endDate, depositAction });
+        await vacateTenant(tenantId, { endDate, depositAction, ...settlement });
         logActivity(selectedPropertyId, organizationId, 'tenant_vacated', `${name} vacated Room ${room.room_number} Bed ${bed?.bed_number ?? ''}`);
         toast.success(`${name} vacated`);
       }

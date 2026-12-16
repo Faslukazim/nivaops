@@ -44,6 +44,7 @@ export async function fetchExpenses(propertyId, yearMonth) {
   const q = supabase
     .from('expenses')
     .select('*')
+    .is('reversed_at',null)
     .order('expense_date', { ascending: false });
   if (propertyId) q.eq('property_id', propertyId);
   if (yearMonth) {
@@ -62,6 +63,7 @@ function toUiExpense(r) {
     propertyId: r.property_id,
     category: r.category,
     shared: r.is_shared === true,
+    refundStay:r.refund_stay, method:r.payment_method, reference:r.payment_reference,
     scheduled: r.is_scheduled_payment === true,
     amount: Number(r.amount),
     description: r.description ?? '',
@@ -95,6 +97,7 @@ export async function addExpense(propertyId, expense) {
       amount: expense.amount,
       description: expense.description || null,
       expense_date: expense.expenseDate,
+      refund_stay: expense.refundStay || null, payment_method:expense.receipt?.method || null, payment_reference:expense.receipt?.reference || null,
       is_shared: Boolean(expense.shared),
     })
     .select()
@@ -138,4 +141,17 @@ export function readExpensesSync(propertyId, yearMonth) {
     (!propertyId || e.propertyId === propertyId) &&
     (!yearMonth || (e.expenseDate || '').startsWith(yearMonth))
   );
+}
+
+export async function pendingRefunds(propertyId) {
+  const {data,error}=await supabase.from('occupancies')
+    .select('id,deposit_amount,end_date,tenant:tenants(name),room:rooms(room_number),bed:beds(bed_number)')
+    .eq('property_id',propertyId).eq('status','ended').eq('deposit_status','held').gt('deposit_amount',0);
+  if(error)throw error;
+  return data;
+}
+export async function reverseRefund(id,reason) {
+  const {error}=await supabase.from('expenses').update({reversal_reason:reason})
+    .eq('id',id).not('refund_stay','is',null).is('reversed_at',null).select('id').single();
+  if(error)throw error;
 }
