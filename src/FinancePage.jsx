@@ -1,5 +1,7 @@
+import FinanceControls, {useFinanceAccess} from './FinanceControls';
+import { askReason, reverseEntry } from './services/financialControls';
 import { ReceiptFields } from './components/ui';
-import {pendingRefunds,reverseRefund} from './services/financeService';
+import {pendingRefunds} from './services/financeService';
 import { OPENING_MONTH } from './utils/rentPolicy';
 import MenuAction from './components/MenuAction';
 import { CalendarDays, ChartColumn, Copy, DoorOpen, Undo2, UserRound } from 'lucide-react';
@@ -26,17 +28,17 @@ import {
 } from './components/ui';
 import {
   ensurePaymentRecords, fetchPaymentRecords,
-  markRecordPaid, markRecordUnpaid, syncOccupancyPaymentStatus, correctUnpaidRecordDue,
+  markRecordPaid, markRecordUnpaid, correctUnpaidRecordDue,
 } from './services/paymentService';
 import {
   STATUS, computeRecordStatus, computeTenantStatus, recordDaysOverdue, recordDaysUntilDue,
 } from './utils/paymentStatus';
 import {
   EXPENSE_CATEGORIES,
-  fetchExpenses, fetchCommonExpenses, addExpense, updateExpense, deleteExpense,
+  fetchExpenses, fetchCommonExpenses, addExpense, updateExpense,
 } from './services/financeService';
 import {
-  INCOME_CATEGORIES, fetchIncomeRecords, addIncomeRecord, deleteIncomeRecord, uploadIdPhoto,
+  INCOME_CATEGORIES, fetchIncomeRecords, addIncomeRecord, uploadIdPhoto,
 } from './services/incomeService';
 import { periodTotals } from './utils/periodTotals';
 
@@ -84,11 +86,14 @@ const SUB_TABS = [
   { id: 'pl', label: 'P&L' },
   { id: 'upcoming', label: 'Upcoming' },
   { id: 'income', label: 'Income' },
+  { id: 'health', label: 'Financial Health' },
+  { id: 'history', label: 'Audit history' },
+  { id: 'access', label: 'Staff permissions' },
 ];
 
-function SubNav({ active, onChange }) {
+function SubNav({ active, onChange, tabs }) {
   const moreMenu = useRef(null);
-  const report = SUB_TABS.slice(4).find(tab => tab.id === active);
+  const report = tabs.slice(4).find(tab => tab.id === active);
   useEffect(() => {
     function dismiss(event) {
       const menu = moreMenu.current;
@@ -109,14 +114,14 @@ function SubNav({ active, onChange }) {
 
   return (
     <nav aria-label="Finance" className="flex min-w-0 items-stretch gap-0.5 rounded-[14px] bg-ink/[0.05] p-0.5 [&>details>summary]:justify-center sm:[&>details]:flex-1">
-      {SUB_TABS.slice(0, 4).map(tab => (
+      {tabs.slice(0, 4).map(tab => (
         <button key={tab.id} type="button" aria-current={active === tab.id ? 'page' : undefined}
           onClick={() => select(tab.id)}
           className={`min-h-11 min-w-0 flex-auto rounded-xl px-0.5 sm:px-3 text-[11px] sm:text-sm font-semibold ${active === tab.id ? 'bg-white text-ink shadow-card' : 'text-slate2 hover:text-ink'}`}>
           {tab.label}
         </button>
       ))}
-      <details ref={moreMenu} className="relative" onKeyDown={event => {
+      <details hidden={tabs.length<=4} ref={moreMenu} className="relative" onKeyDown={event => {
         if (event.key === 'Escape' && event.currentTarget.open) {
           event.currentTarget.open = false;
           event.currentTarget.querySelector('summary').focus();
@@ -127,7 +132,7 @@ function SubNav({ active, onChange }) {
           <ChevronDown className="h-4 w-4" aria-hidden="true" />
         </summary>
         <div className="absolute right-0 top-full z-20 mt-2 w-52 rounded-[18px] border border-border bg-white p-2 shadow-lift">
-          {SUB_TABS.slice(4).map(tab => (
+          {tabs.slice(4).map(tab => (
             <MenuAction key={tab.id} icon={tab.id === 'income' ? TrendingUp : ChartColumn}
               aria-current={active === tab.id ? 'page' : undefined} onClick={() => select(tab.id)}>
               {tab.label}
@@ -245,13 +250,13 @@ function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid, onView
             {notice ? 'Edit notice' : 'Schedule vacate'}
           </MenuAction>}
           {(tenant || st === STATUS.PAID) && <div className="mt-2 border-t border-border pt-2">
-            {st === STATUS.PAID && <MenuAction icon={Undo2} danger onClick={() => selectAction(() => setConfirmUndo(true))}>Undo payment</MenuAction>}
+            {st === STATUS.PAID && <MenuAction icon={Undo2} danger onClick={() => selectAction(() => setConfirmUndo(true))}>Reverse payment</MenuAction>}
             {tenant && <MenuAction icon={DoorOpen} danger onClick={() => selectAction(() => onConfirmVacate?.(tenant))}>Vacate</MenuAction>}
           </div>}
         </ActionSheet>
       </div>
       {confirmUndo && <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-mist px-3 py-2 text-xs">
-        <span className="flex-1 text-slate2">Undo payment?</span>
+        <span className="flex-1 text-slate2">Reverse payment?</span>
         <Btn size="sm" variant="danger" onClick={() => { onMarkUnpaid(r); setConfirmUndo(false); }}>Yes, undo</Btn>
         <Btn size="sm" variant="ghost" onClick={() => setConfirmUndo(false)}>Cancel</Btn>
       </div>}
@@ -336,16 +341,6 @@ function RentTab({ organizationId, rentProperties, tenants, onViewTenant, onPaym
   grouped[STATUS.DUE_SOON]?.sort((a, b) => recordDaysUntilDue(a) - recordDaysUntilDue(b));
   const matchCount = sections.reduce((sum, status) => sum + grouped[status].length, 0);
 
-  async function syncCurrentTenant(record, status) {
-    if (ym !== ymNow()) return;
-    try {
-      const payment = await syncOccupancyPaymentStatus(record.tenantId, status);
-      if (payment) onPaymentChange?.(record.propertyId, record.tenantId, payment);
-    } catch {
-      toast.error('Rent was updated. The tenant status could not be synced.');
-    }
-  }
-
   async function confirmPaid(amountCollected, deductionReason, receiptDate, receipt) {
     const record = collecting;
     const { paidAt, amount, partialTotal } = await markRecordPaid(record.id, record.amount, amountCollected, deductionReason, receiptDate, receipt);
@@ -365,11 +360,11 @@ function RentTab({ organizationId, rentProperties, tenants, onViewTenant, onPaym
 
   async function handleUnpaid(record) {
     try {
-      await markRecordUnpaid(record.id);
+      await markRecordUnpaid(record);
       setRecords(rows => rows.map(row => row.id === record.id
         ? { ...row, status: 'unpaid', paidAt: null, amountCollected: null, deductionReason: null }
         : row));
-      void syncCurrentTenant(record, 'Unpaid');
+      if(ym===ymNow())onPaymentChange?.(record.propertyId,record.tenantId,{paymentStatus:'Unpaid',paymentDate:''});
       toast.success('Payment undone');
     } catch (err) {
       toast.error(err.message || 'Could not undo payment.');
@@ -551,6 +546,7 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
       if (!eligibleProperties.some(p => p.id === propertyId)) throw new Error('Choose a valid property.');
       if(isRefund && (!form.refundStay || shared)) throw new Error('Choose a pending refund.');
       const payload = { ...form, amount, shared, refundStay:isRefund?form.refundStay:null,receipt:isRefund?refundReceipt:null };
+      if(editingExpense)payload.reason=askReason('Edit expense');
       const item = editingExpense ? await updateExpense(editingExpense.id, propertyId, payload) : await addExpense(propertyId, payload);
       const expenseMonth = item.expenseDate.slice(0, 7);
       if (expenseMonth !== ym) setYm(expenseMonth);
@@ -569,13 +565,9 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
   async function handleDelete(id) {
     setDeletingId(id);
     try {
-      if(expenses.find(e=>e.id===id)?.refundStay){
-        const reason=window.prompt('Reverse this expense and restore the pending deposit? Enter the reason.');
-        if(!reason?.trim())return;
-        await reverseRefund(id,reason.trim());
-      } else await deleteExpense(id);
+      await reverseEntry(organizationId,'expenses',id,expenses.find(e=>e.id===id)?.refundStay?'Reverse refund and restore the pending deposit':'Reverse expense');
       setExpenses(prev => prev.filter(e => e.id !== id));
-      toast.success('Expense removed');
+      toast.success('Expense reversed');
     } catch (err) { toast.error(err.message); }
     finally { setDeletingId(null); }
   }
@@ -742,7 +734,7 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
                 {canDelete && !exp.scheduled && (
                   <IconBtn
                     variant="ghost"
-                    aria-label={exp.refundStay?'Reverse deposit refund':'Remove '+catLabel(exp.category)+' expense'}
+                    aria-label={exp.refundStay?'Reverse deposit refund':'Reverse '+catLabel(exp.category)+' expense'}
                     onClick={() => handleDelete(exp.id)}
                     disabled={deletingId === exp.id}
                     className="text-slate2 hover:text-coral"
@@ -776,7 +768,7 @@ const emptyIncomeForm = () => ({
   name: '', phone: '', daily_rate: '', days: '1',
 });
 
-function IncomeTab({ financeIds, selectedPropertyId, organizationId, tenants }) {
+function IncomeTab({ canReverse, financeIds, selectedPropertyId, organizationId, tenants }) {
   const toast = useToast();
   const [ym, setYm] = useState(ymNow);
   const [records, setRecords] = useState([]);
@@ -854,7 +846,7 @@ function IncomeTab({ financeIds, selectedPropertyId, organizationId, tenants }) 
   async function handleDelete(id) {
     setDeletingId(id);
     try {
-      await deleteIncomeRecord(id);
+      await reverseEntry(organizationId,'income',id,'Reverse income');
       setRecords(prev => prev.filter(r => r.id !== id));
     } catch (err) { toast.error(err.message); }
     finally { setDeletingId(null); }
@@ -1008,9 +1000,9 @@ function IncomeTab({ financeIds, selectedPropertyId, organizationId, tenants }) 
                   </p>
                 </div>
                 <span className="text-sm font-bold tabular-nums text-leaf shrink-0">{fmt(r.amount)}</span>
-                {confirmDeleteId === r.id ? (
+                {!canReverse ? null : confirmDeleteId === r.id ? (
                   <div className="flex items-center gap-2 shrink-0">
-                    <button type="button" onClick={() => { handleDelete(r.id); setConfirmDeleteId(null); }} className="text-xs font-semibold text-coral hover:underline">Delete</button>
+                    <button type="button" onClick={() => { handleDelete(r.id); setConfirmDeleteId(null); }} className="text-xs font-semibold text-coral hover:underline">Reverse</button>
                     <button type="button" onClick={() => setConfirmDeleteId(null)} className="text-xs text-slate2 hover:underline">Cancel</button>
                   </div>
                 ) : (
@@ -1122,7 +1114,7 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
     </Card>}
   </div>;
 }
-export default function FinancePage({ active, properties, selectedPropertyId, propertyName, organizationId, tenants, onViewTenant, onPaymentChange, onScheduleVacate, onConfirmVacate, onCancelVacateNotice, openTabRequest, onTabChange, canDelete = true, canManageBills = false }) {
+export default function FinancePage({ active, properties, selectedPropertyId, propertyName, organizationId, tenants, onViewTenant, onPaymentChange, onScheduleVacate, onConfirmVacate, onCancelVacateNotice, openTabRequest, onTabChange }) {
   const [scope, setScope] = useState('all');
   const [entryProperty, setEntryProperty] = useState('');
   const buildings = useMemo(() => (properties ?? []).filter(p => p.organization_id === organizationId && !p.is_demo), [properties, organizationId]);
@@ -1130,12 +1122,16 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
     : [buildings.find(p => p.id === scope)?.id ?? selectedPropertyId].filter(Boolean), [scope, buildings, selectedPropertyId]);
   const rentProperties = useMemo(() => financeIds.map(id => properties.find(property => property.id === id)).filter(Boolean), [financeIds, properties]);
   const entryId = scope === 'all' && financeIds.includes(entryProperty) ? entryProperty : financeIds[0];
-  const [tab, setTab] = useState(() => {
+  const {access,reload}=useFinanceAccess(organizationId,active);
+  const [requested, setTab] = useState(() => {
     const saved = localStorage.getItem('stayops_finance_tab');
     return openTabRequest?.tab ?? (SUB_TABS.some(item => item.id === saved) ? saved : 'rent');
   });
   const [addRequest, setAddRequest] = useState(() => openTabRequest?.action === 'add' ? openTabRequest : null);
 
+  const required={rent:'collections',income:'income',expenses:'expenses',cash:'reports',pl:'reports',upcoming:'bills',health:'audit',history:'audit'};
+  const tabs=SUB_TABS.filter(t=>t.id==='access'?access?.owner:access?.rights?.includes(required[t.id]));
+  const tab=tabs.find(t=>t.id===requested)?.id || tabs[0]?.id;
   function changeTab(nextTab) {
     setTab(nextTab);
     onTabChange?.(nextTab);
@@ -1153,7 +1149,10 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink px-0.5 pt-1">Finance</h1>
-      <SubNav active={tab} onChange={changeTab} />
+      {!access ? <p role="status">Checking access…</p> : access.error ? <p role="alert">{access.error} <button onClick={reload}>Retry</button></p> :
+       !tabs.length ? <Card className="p-5">Ask the owner to enable finance access. <button onClick={reload}>Refresh</button></Card> :
+       <SubNav active={tab} tabs={tabs} onChange={changeTab} />}
+      {['health','history','access'].includes(tab)&&<FinanceControls key={organizationId+tab} company={organizationId} tab={tab} access={access} reload={reload} onSelect={changeTab} onTenant={onViewTenant} active={active}/>}
       {['rent', 'expenses', 'income', 'pl', 'cash', 'upcoming'].includes(tab) && buildings.length > 1 && (
         <div className="flex flex-wrap gap-3 text-sm">
           <label className="flex w-full flex-col gap-1 text-xs font-medium text-slate2 sm:max-w-xs">Finance scope <select className="min-h-11 w-full min-w-0 rounded-xl border border-border bg-white px-3 py-2 text-ink" value={scope} onChange={e => setScope(e.target.value)}>
@@ -1174,9 +1173,9 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
         </div>
       )}
       {tab === 'rent' && <RentTab organizationId={organizationId} rentProperties={rentProperties} tenants={tenants} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} onScheduleVacate={onScheduleVacate} onConfirmVacate={onConfirmVacate} onCancelVacateNotice={onCancelVacateNotice} checkRequest={openTabRequest?.action === 'check' ? openTabRequest : null} />}
-      {tab === 'expenses'  && <ExpensesTab key={entryId} organizationId={organizationId} properties={properties} financeIds={financeIds} selectedPropertyId={entryId} propertyName={scope === "all" && buildings.length > 1 ? "All StayB" : buildings.find(p => p.id === entryId)?.name ?? propertyName} addRequest={addRequest} canDelete={canDelete} includeShared={scope === 'all'} />}
-      {tab === 'income' && <IncomeTab key={entryId} financeIds={financeIds} selectedPropertyId={entryId} organizationId={organizationId} tenants={tenants} />}
-      {tab === 'upcoming' && <UpcomingPayments key={organizationId} organizationId={organizationId} buildings={buildings} propertyFilter={scope === 'all' ? null : entryId} canManage={canManageBills} />}
+      {tab === 'expenses'  && <ExpensesTab key={entryId} organizationId={organizationId} properties={properties} financeIds={financeIds} selectedPropertyId={entryId} propertyName={scope === "all" && buildings.length > 1 ? "All StayB" : buildings.find(p => p.id === entryId)?.name ?? propertyName} addRequest={addRequest} canDelete={access.rights.includes('adjust')} includeShared={scope === 'all'} />}
+      {tab === 'income' && <IncomeTab canReverse={access.rights.includes('adjust')} key={entryId} financeIds={financeIds} selectedPropertyId={entryId} organizationId={organizationId} tenants={tenants} />}
+      {tab === 'upcoming' && <UpcomingPayments key={organizationId} organizationId={organizationId} buildings={buildings} propertyFilter={scope === 'all' ? null : entryId} canManage={access.rights.includes('bills')} />}
       {(tab === 'pl' || tab === 'cash') && <PeriodReport cashFlow={tab==='cash'} organizationId={organizationId} properties={properties} active={active} key={tab+financeIds.join(",")} financeIds={financeIds} includeShared={scope === 'all'} />}
     </div>
   );

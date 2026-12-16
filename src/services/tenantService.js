@@ -1,3 +1,4 @@
+import {askReason} from './financialControls';
 import { addExpense } from './financeService';
 import { dateInIndia } from '../utils/receiptDate';
 import { hasSupabaseConfig, supabase } from '../lib/supabase';
@@ -215,6 +216,8 @@ export async function updateTenant(id, patch) {
   if (patch.admissionFee !== undefined) occupancyPatch.admission_fee = patch.admissionFee;
   if (patch.moveInCollection !== undefined) occupancyPatch.move_in_collection = patch.moveInCollection;
 
+  if(['monthly_rent','admission_fee','deposit_amount'].some(key=>occupancyPatch[key]!=null && Number(occupancyPatch[key])!==Number(currentOccupancy[key])))
+    occupancyPatch.correction_reason=askReason('Change rent or admission charges');
   if (patch.bedId && patch.bedId !== currentOccupancy.bed_id) {
     occupancyPatch.room_id = patch.roomId;
     occupancyPatch.bed_id = patch.bedId;
@@ -245,7 +248,7 @@ export function returnDeposit(tenant) {
 
 export async function forfeitDeposit(stay) {
   const {error}=await supabase.from('occupancies')
-    .update({deposit_status:'forfeited',deposit_settled_at:new Date().toISOString(),notice_deposit_action:'forfeited'})
+    .update({correction_reason:askReason('Forfeit deposit'),deposit_status:'forfeited',deposit_settled_at:new Date().toISOString(),notice_deposit_action:'forfeited'})
     .eq('id',stay).eq('status','ended').eq('deposit_status','held').select('id').single();
   if(error)throw error;
 }
@@ -348,7 +351,8 @@ export async function fetchMovedOutThisMonth(propertyId) {
 export async function vacateTenant(id, options) {
   if (!hasSupabaseConfig) throw new Error('Connect before settling a stay.');
   const {stay,endDate,depositAction,renewal,noFood,confirmed,rentReceipt,refundReceipt,expectedRent,expectedDeposit}=options;
-  const {error}=await supabase.rpc('checkout_stay',{
+  const {error}=await supabase.rpc('checkout_with_reason',{
+    explanation:depositAction==='forfeited'?askReason('Forfeit deposit'):null,
     stay,resident:id,departure:endDate,decision:depositAction,renewal,no_food:noFood,
     confirmed,method:rentReceipt.method,ref:rentReceipt.reference||null,
     refund_method:refundReceipt.method,refund_ref:refundReceipt.reference||null,

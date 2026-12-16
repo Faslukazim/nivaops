@@ -9,7 +9,7 @@ export async function fetchIncomeRecords(propertyId, month) {
   const { data, error } = await supabase
     .from('income_records')
     .select('*')
-    .eq('property_id', propertyId)
+    .eq('property_id', propertyId).is('reversed_at',null)
     .gte('date', start)
     .lte('date', end)
     .order('date', { ascending: false });
@@ -25,11 +25,6 @@ export async function addIncomeRecord(propertyId, organizationId, record) {
     .single();
   if (error) throw error;
   return data;
-}
-
-export async function deleteIncomeRecord(id) {
-  const { error } = await supabase.from('income_records').delete().eq('id', id);
-  if (error) throw error;
 }
 
 export async function uploadIdPhoto(orgId, entityId, file) {

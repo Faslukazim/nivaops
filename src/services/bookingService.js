@@ -1,3 +1,4 @@
+import {askReason} from './financialControls';
 import { bookingPaymentsForMonth } from '../utils/financialEngine.js';
 import { supabase, hasSupabaseConfig } from '../lib/supabase';
 
@@ -65,19 +66,8 @@ export async function createBooking(propertyId, _organizationId, { roomId, bedId
 
 export async function cancelBooking(bookingId, bedId) {
   if (!hasSupabaseConfig) return;
-  const { error: bookingError } = await supabase
-    .from('bookings')
-    .update({ status: 'cancelled' })
-    .eq('id', bookingId);
-  if (bookingError) throw bookingError;
-
-  if (bedId) {
-    const { error: bedError } = await supabase
-      .from('beds')
-      .update({ status: 'available' })
-      .eq('id', bedId);
-    if (bedError) throw bedError;
-  }
+  const {error}=await supabase.rpc('cancel_stay_booking',{booking:bookingId,bed:bedId,explanation:askReason('Cancel booking')});
+  if(error)throw error;
 }
 
 export async function saveFutureBooking(form, originalBed) {
