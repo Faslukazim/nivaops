@@ -1,3 +1,4 @@
+import { MessageDialog, stayBOrg } from './BookingWhatsApp'
 import MealAdmin from './MealAdmin'
 import MenuAction from './components/MenuAction';
 import { FormHeading, FormSection } from './components/FormHeading';
@@ -1547,7 +1548,7 @@ function UpiSettings({ propertyId, upiId, onSave }) {
       <form onSubmit={handleSave} className="entry-form p-4 flex flex-col gap-3">
         <label className="block">
           <Label>GPay / UPI ID</Label>
-          <p className="text-xs text-slate2 mt-0.5 mb-1.5">Added to WhatsApp rent reminders so tenants can pay instantly.</p>
+          <p className="text-xs text-slate2 mt-0.5 mb-1.5">Use a verified UPI ID for booking and admission QR links. Check the recipient before sharing.</p>
           <div className="flex gap-2">
             <input
               type="text"
@@ -2374,6 +2375,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   const [hasRooms, setHasRooms] = useState(false);
   const [roomCount, setRoomCount] = useState(0);
   const [viewingTenantId, setViewingTenantId] = useState(null);
+  const [whatsappDraft, setWhatsappDraft] = useState(null);
   const [addedTenant, setAddedTenant] = useState(null);
   const [vacatingTenant, setVacatingTenant] = useState(null);
   const [vacatingSaving, setVacatingSaving] = useState(false);
@@ -2578,6 +2580,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       const { _photoFile, bookingId, advanceAmount, bookingAdvance, saveAsBooking, originalBed, ...rest } = tenant;
       if (saveAsBooking) {
         const saved = await saveFutureBooking(tenant, originalBed);
+        if (saved.organization_id === stayBOrg && saved.phone) setWhatsappDraft({ id: saved.id });
         setPendingBookings(rows => [saved, ...rows.filter(b => b.id !== saved.id)]);
         setRoomsVersion(v => v + 1);
         setAddedTenant(null);
@@ -2604,6 +2607,9 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       }
       if (roomPrefill?.sourceRequest) setRoomPrefill(null);
       setTenants(cur => [c, ...cur.filter(row => row.id !== c.id)]);
+      if (property?.organization_id === stayBOrg && c.phone && c.joinDate === dateInIndia()) {
+        setWhatsappDraft({id:c.occupancyId,admission:true});
+      }
       setViewingTenantId(c.id);
       setAddedTenant({ ...c, propertyName: property?.name });
       setRoomsVersion(v => v + 1);
@@ -3139,6 +3145,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         />
       )}
 
+      {whatsappDraft && <MessageDialog {...whatsappDraft} close={() => setWhatsappDraft(null)} />}
       <BottomNav active={page} onChange={navigateTo} />
     </div>
   );

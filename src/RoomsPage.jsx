@@ -1,3 +1,4 @@
+import { BookingWhatsApp, stayBOrg } from './BookingWhatsApp'
 import StayMessage from './components/StayMessage';
 import MenuAction from './components/MenuAction';
 import { ArrowRightLeft, CalendarDays, DoorOpen, Undo2, UserRound } from 'lucide-react';
@@ -288,7 +289,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
             </div>
             <span className="shrink-0 rounded-full bg-amber/10 px-2 py-0.5 text-[10px] font-semibold text-amber">Booked</span>
           </div>
-          <div className="flex items-center gap-1.5 mt-1.5 pl-11">
+          <div className="flex flex-wrap items-center gap-1.5 mt-1.5 pl-11">
             <button
               type="button"
               onClick={() => onConvertBooking({ ...booking, room_id: roomId, bed_id: bed.id, roomNumber, bedNumber: bed.bed_number })}
@@ -297,6 +298,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
               <Plus className="h-3.5 w-3.5" />
               Open booking
             </button>
+            <BookingWhatsApp booking={booking}/>
             <button
               type="button"
               onClick={() => setConfirmCancelBooking(true)}
@@ -480,11 +482,22 @@ function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId,
   useEffect(() => {
     const row = focusedRow.current;
     if (!row || !bedFocus) return;
+    let pulse;
     const frame = requestAnimationFrame(() => {
       row.focus({ preventScroll: true });
-      row.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const mobile = window.matchMedia('(max-width: 639px)').matches;
+      const bounds = row.getBoundingClientRect();
+      if (mobile || bounds.top < 84 || bounds.bottom > window.innerHeight - 12) {
+        row.scrollIntoView({ block: mobile ? 'center' : 'nearest', behavior: 'instant' });
+      }
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      pulse = row.animate?.(
+        reduced ? [{backgroundColor:'#e6f5ec'}, {backgroundColor:'#e6f5ec'}] :
+          [{backgroundColor:'transparent'}, {backgroundColor:'#dcf4e6'}, {backgroundColor:'transparent'}],
+        {duration: reduced ? 1400 : 650, iterations: reduced ? 1 : 3, easing:'ease-in-out'}
+      );
     });
-    return () => cancelAnimationFrame(frame);
+    return () => { cancelAnimationFrame(frame); pulse?.cancel(); };
   }, [bedFocus]);
 
   const toast = useToast();
@@ -703,7 +716,7 @@ function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId,
         {room.beds.map(bed => (
           <div key={bed.id} ref={bedFocus?.id === bed.id ? focusedRow : null}
             tabIndex={-1} aria-label={`Bed ${bed.bed_number}`}
-            className="focus:bg-booked/10 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-booked">
+            className="sm:scroll-mt-24 sm:scroll-mb-6 focus:!outline-none focus:!ring-0">
           <BedRow
             organizationId={organizationId}
             bed={bed}
@@ -1051,7 +1064,8 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
               <summary className="cursor-pointer pb-2 text-xs font-semibold text-tint">Booking actions</summary>
               <div className="flex flex-wrap items-center gap-x-4 text-sm">
                 <button type="button" className="min-h-11 font-semibold" onClick={() => open()}>Edit booking</button>
-                <StayMessage phone={booking.phone} text={message}>WhatsApp confirmation</StayMessage>
+                {booking.organization_id === stayBOrg ? <BookingWhatsApp booking={booking}/> :
+                  <StayMessage phone={booking.phone} text={message}>WhatsApp confirmation</StayMessage>}
                 <button type="button" disabled={date > dateInIndia()} onClick={() => open(true)}
                   className="min-h-11 font-semibold text-tint disabled:text-slate2">
                   Convert to tenant{date > dateInIndia() && ` from ${formatJoinDate(date)}`}
