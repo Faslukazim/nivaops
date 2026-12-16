@@ -61,7 +61,11 @@ export default function MealAdmin({propertyId}){
           {expires&&<button onClick={()=>run('revoke')}>Revoke</button>}
         </div>
         {invite&&<div className="space-y-2"><input aria-label="Private portal link" readOnly className="w-full rounded-lg border p-2" onFocus={e=>e.target.select()} value={invite}/>
-          <button className={btn} onClick={async()=>{try{await navigator.clipboard.writeText(invite);say('Copied. Send only to the intended recipient.')}catch{say('Select the link and copy it manually.')}}}>Copy private link</button></div>}
+          <button className={btn} onClick={async()=>{try{await navigator.clipboard.writeText(invite);say('Copied. Send only to the intended recipient.')}catch{say('Select the link and copy it manually.')}}}>Copy private link</button>
+          {selected && <button type="button" className="block py-2 font-semibold text-[#065e36]" onClick={async()=>{
+            const message=`Hi ${selected.name}, welcome to ${selected.building}! Use this private link to manage your meals for the next 30 days. No password is needed. Please keep the link private. For help with your stay or rent, reply here.\n${invite}`
+            try{await navigator.clipboard.writeText(message);say('Welcome copied. Paste only in the resident’s private chat.')}catch{say('Copy the private link above manually.')}
+          }}>Copy welcome with private link</button>}</div>}
       </>}
     </fieldset>}
     {!busy&&!data&&<button onClick={()=>run('list')}>Retry</button>}
