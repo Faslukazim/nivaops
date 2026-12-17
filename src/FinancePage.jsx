@@ -1083,8 +1083,8 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
         {revealed?fmt(result,2):'₹ •••••'}</button>
       <p className="text-xs text-slate2">{cashFlow?'Recorded receipts less payments, including advances, refunds and EMI.':'Includes scheduled costs for the service month, even when unpaid. Any estimates included are marked below. Excludes refundable deposits and loan repayments. Interest is not split out.'}</p>
       {!cashFlow && totals.operating.some(e=>e.estimated) && <p className="mt-2 text-sm text-due-ink">
-        Includes {fmt(totals.operating.filter(e=>e.estimated).reduce((sum,e)=>sum+e.amount,0),2)} estimated electricity.
-        {data.closed ? ' Reopen this month to reconcile the actual bill.' : ' Add the actual bill in Upcoming payments for the same property and service period before closing.'}
+        Includes {fmt(totals.operating.filter(e=>e.estimated).reduce((sum,e)=>sum+e.amount,0),2)} in estimated costs.
+        {data.closed ? ' Reopen this month to reconcile the actual bill.' : ' In Upcoming payments, use Enter bill for shared kitchen suppliers and Add bill for electricity. Match the service month before closing.'}
       </p>}
       <p className="mt-2 text-sm">{fmt(field('outstanding'),2)} outstanding · {field('pending')} pending deposits</p>
     </Card>

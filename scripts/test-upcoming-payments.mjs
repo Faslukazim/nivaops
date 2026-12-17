@@ -104,5 +104,31 @@ try {
   assert.equal(report.running,95);
   assert.equal(report.cashCosts,60);
   assert.equal(report.outflow,160);
+  await db.exec('alter table expenses add column reversed_at timestamptz');
+  for(const file of ['20261217000800_electricity_estimates','20261217000900_supplier_estimates']){
+    await db.exec(fs.readFileSync(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+  }
+  const plans=(await db.query(`insert into nivaops_review.supplier_plans(organization_id,label,starts,amount)
+    values ($1,'Groceries','2026-02-01',67500),($1,'Chicken','2026-02-01',32000) returning id`,[org])).rows;
+  const readCosts=async month=>(await db.query('select nivaops_review.service_costs($1,$2) costs',[org,month])).rows[0].costs.filter(c=>c.category==='food');
+  assert.equal((await readCosts('2026-01-01')).length,0);
+  assert.equal((await readCosts('2026-02-01')).length,2);
+  await role(owner);
+  const actual=crypto.randomUUID();
+  const invoice=(id,plan=plans[0].id)=>db.query("select record_supplier_bill($1,$2,'2026-02-01','2026-03-05',70000,$3)",[org,plan,id]);
+  await invoice(actual);
+  await invoice(actual);
+  await assert.rejects(invoice(crypto.randomUUID()),/already recorded/);
+  await db.query("select pay_cost($1,'2026-03-05','2026-03-05',30000,70000)",[actual]);
+  await db.exec('reset role');
+  const costs=await readCosts('2026-02-01');
+  assert.deepEqual(costs.map(c=>c.amount).sort(),[32000,70000]);
+  assert.equal(costs.find(c=>c.estimated).amount,32000);
+  assert.equal((await readCosts('2026-03-01')).filter(c=>c.estimated).length,2);
+  await role(owner);
+  await db.query("select pay_cost($1,'2026-03-05','2026-03-06',40000,40000)",[actual]);
+  await invoice(crypto.randomUUID(),plans[1].id);
+  await db.exec('reset role');
+  assert.equal((await readCosts('2026-02-01')).filter(c=>c.estimated).length,0);
   console.log('Upcoming Payments: secured access, month-end dates, retries, linked expense and combined totals passed.');
 } finally { await db.close(); }

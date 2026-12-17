@@ -31,15 +31,19 @@ export default function UpcomingPayments({ organizationId, buildings, propertyFi
     if (!supabase || !organizationId) return;
     const [y, m] = month.split('-').map(Number);
     const end = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
-    supabase.from('upcoming_bills')
+    Promise.all([supabase.from('upcoming_bills')
       .select('*,upcoming_bill_payments(due_on,paid_on,amount)')
       .eq('organization_id', organizationId)
       .lt('first_due', end)
       .lt('upcoming_bill_payments.due_on', end)
-      .then(({ data: result, error: failed }) => {
+      ,supabase.rpc('supplier_estimates',{p_org:organizationId,p_month:month+'-01'})])
+      .then(([{ data: result, error: failed },plans]) => {
         if (!active) return;
         if (failed) setError('Could not load payments. Try again.');
-        else setData({ month, organizationId, bills: result });
+        else {
+          setData({ month, organizationId, bills: result, plans: plans.data || [] });
+          if(plans.error) setError('Supplier estimates unavailable. Refresh before adding a supplier bill.');
+        }
       });
     return () => { active = false; };
   }, [organizationId, month, refresh]);
@@ -69,7 +73,10 @@ export default function UpcomingPayments({ organizationId, buildings, propertyFi
       if(lag<0||lag>36) throw Error('Choose a service month up to 36 months before or in the due month.');
       if(values.has('two') && (values.get('category')!=='electricity'||values.get('repeat')==='monthly'))
         throw Error('Two-month coverage is for one-time electricity bills only.');
-      const [name, args] = form.type === 'new' ? ['schedule_cost', {
+      const [name, args] = form.plan ? ['record_supplier_bill',{
+        p_id:request.current,p_org:organizationId,p_month:month+'-01',p_plan:form.plan.id,
+        p_due:values.get('date'),p_amount:Number(values.get('amount'))
+      }] : form.type === 'new' ? ['schedule_cost', {
         p_lag: lag, p_coverage: values.has('two') ? 2 : 1,
         p_id: request.current, p_org: organizationId, p_property: values.get('property') || null,
         p_shared: !values.get('property'), p_label: values.get('label'), p_category: values.get('category'),
@@ -121,13 +128,24 @@ export default function UpcomingPayments({ organizationId, buildings, propertyFi
       {ready && <p className="text-sm text-slate2"><strong className="font-display text-[30px] font-semibold leading-tight tracking-tight tabular-nums break-words block text-ink">{fmt(unpaidTotal(items), 2)}</strong> due this month · {fmt(unpaidTotal(arrears),2)} unpaid from earlier months</p>}
     </Card>
 
+    {ready && !propertyFilter && data.plans.length>0 && !form && <Card className="grid gap-3 p-4">
+      <h3 className="font-semibold">Shared kitchen estimates</h3>
+      <p className="text-sm text-slate2">Enter the full bill for {fiscalLabel} here once. Record payments separately against the bill.</p>
+      {data.plans.map(plan=><div key={plan.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+        <div className="text-sm">{plan.label}<p className="font-semibold">{fmt(plan.amount,2)} estimated</p></div>
+        {canManage && <button type="button" className={secondary} onClick={()=>changeForm({ type:'new',plan })}>Enter bill</button>}
+      </div>)}
+    </Card>}
     {error && <div role="alert" className="rounded-xl bg-coral/10 p-3 text-sm text-coral">{error}
       {!form && <button className={button} onClick={() => { setError(''); reload(n => n + 1); }}>Retry</button>}
     </div>}
     {form && <Card className="overflow-hidden !rounded-[20px] !border-0">
       <form key={form.type + (form.bill?.id ?? '')} onSubmit={submit} className="entry-form grid gap-4 p-4 sm:p-5">
         <div className="-mx-4 -mt-4 sm:-mx-5 sm:-mt-5"><FormHeading kind="bill">{form.type === 'new' ? 'Add a bill' : form.type === 'pay' ? `Record payment: ${form.bill.label}` : `Stop scheduling: ${form.bill.label}`}</FormHeading></div>
-        {form.type === 'new' && <>
+        {form.plan && <div><strong>{form.plan.label} · {fiscalLabel}</strong>
+          <p className="text-sm text-slate2">The full bill replaces the {fmt(form.plan.amount,2)} estimate for both properties. No payment will be recorded yet.</p>
+        </div>}
+        {form.type === 'new' && !form.plan && <>
           <FormField label="Bill name"><input className={field} name="label" required maxLength="120" placeholder="Building rent, breakfast or Wi-Fi" /></FormField>
           <FormField label="Expense category"><select name="category" className={field}>{categories.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></FormField>
           <FormField label="Applies to"><select name="property" className={field} defaultValue={propertyFilter ?? ''}>
@@ -138,12 +156,12 @@ export default function UpcomingPayments({ organizationId, buildings, propertyFi
           <p className="text-xs text-slate2">Enter the full supplier bill once. Record each payment against it. To change rates, stop repeats and add the new rate.</p>
           <FormField label="Repeat"><select className={field} name="repeat"><option value="once">One time</option><option value="monthly">Every month</option></select></FormField>
         </>}
-        {form.type === 'pay' && <p className="text-xs text-slate2">This records an expense. It does not send money. Don’t use this if the payment is already in Expenses.</p>}
-        {form.type !== 'end' && <FormField label={form.type === 'pay' ? 'Amount paid (₹)' : 'Expected amount (₹)'}>
+        {form.type === 'pay' && <p className="text-xs text-slate2">This records cash paid without adding the bill to operating costs again. It does not send money. Don’t use this if the payment is already in Expenses.</p>}
+        {form.type !== 'end' && <FormField label={form.plan ? 'Full monthly bill (₹)' : form.type === 'pay' ? 'Amount paid (₹)' : 'Expected amount (₹)'}>
           <input className={field} name="amount" type="number" required min="0.01" max={form.bill?.remaining??9999999999.99} step="0.01" defaultValue={form.bill?.remaining} />
         </FormField>}
-        <FormField label={form.type === 'new' ? 'First due date' : form.type === 'pay' ? 'Paid on' : 'Stop on or after this date'}>
-          <input className={field} name="date" type="date" required min={form.type === 'end' ? today : '2000-01-01'}
+        <FormField label={form.plan ? 'Payment due date' : form.type === 'new' ? 'First due date' : form.type === 'pay' ? 'Paid on' : 'Stop on or after this date'}>
+          <input className={field} name="date" type="date" required min={form.plan ? month+'-01' : form.type === 'end' ? today : '2000-01-01'}
             max={form.type === 'pay' ? today : '2100-12-31'} defaultValue={form.type === 'new' && month !== today.slice(0, 7) ? month + '-01' : today} />
         </FormField>
         <div className="flex flex-wrap gap-2">
