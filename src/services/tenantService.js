@@ -411,7 +411,7 @@ export async function deleteTenant(id) {
     .maybeSingle();
 
   if (activeOcc) {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = dateInIndia();
     const { error: occupancyError } = await supabase
       .from('occupancies')
       .update({ status: 'ended', end_date: today })

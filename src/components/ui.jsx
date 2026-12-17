@@ -164,7 +164,9 @@ export function IconBtn({ children, className = '', variant = 'ghost', title, ..
 export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly = false, initialDate }) {
   const today = dateInIndia();
   const [endDate, setEndDate] = useState(() => scheduleOnly ? (initialDate && initialDate >= today ? initialDate : today) : today);
-  const [extended,setExtended]=useState(Boolean(tenant.extensionFrom));
+  const [extended,setExtended]=useState(Boolean(tenant.extensionFrom && tenant.extensionFrom<endDate));
+  const noRenewal=endDate && tenant.joinDate && endDate.slice(0,7)>tenant.joinDate.slice(0,7)
+    && Number(endDate.slice(8))<=Number(tenant.rentDueDay || 1);
   const [renewal,setRenewal]=useState(tenant.extensionFrom || latestRenewal(endDate,tenant.rentDueDay));
   const [noFood,setNoFood]=useState(Boolean(tenant.extensionNoFood));
   const [decision,setDecision]=useState('later');
@@ -206,7 +208,16 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly 
               value={endDate}
               min={scheduleOnly ? today : tenant.joinDate || undefined}
               max={scheduleOnly ? undefined : today}
-              onChange={e => {setEndDate(e.target.value);setConfirmed(false);setRenewal(latestRenewal(e.target.value,tenant.rentDueDay));}}
+              onChange={e => {
+                const date=e.target.value;
+                setEndDate(date);
+                setConfirmed(false);
+                if(extended && date<=renewal){
+                  setExtended(false);
+                  if(decision==='adjusted')setDecision('later');
+                }
+                setRenewal(latestRenewal(date,tenant.rentDueDay));
+              }}
               className={`mt-1.5 ${inputCls}`}
             />
             {(scheduleOnly || endDate > today) && <p className="mt-1 text-xs text-amber">Bed stays occupied until you confirm checkout. Existing payments and deposits are unchanged.</p>}
@@ -247,7 +258,8 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly 
               </select>
             </label>}
             {!scheduleOnly && <>
-              {!extended && <p>Unpaid renewals on or after checkout will be closed at ₹0. Earlier dues stay open.</p>}
+              {!extended && <p>{noRenewal && <strong className="block text-leaf">No new rent for this renewal · ₹0</strong>}
+                Use the actual move-out date. Checkout on or before renewal cancels the untouched renewal bill. Earlier dues and recorded payments stay unchanged.</p>}
               {extended && quote.due>0 && <><p>Rent received today</p><ReceiptFields value={rentReceipt} onChange={setRentReceipt}/></>}
               {decision==='returned' && <><p>Refund paid today</p><ReceiptFields value={refundReceipt} onChange={setRefundReceipt}/></>}
               <label className="flex gap-2"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>
