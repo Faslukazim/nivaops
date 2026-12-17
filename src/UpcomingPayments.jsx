@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Card, fmt } from './components/ui';
 import { supabase } from './lib/supabase';
 import { EXPENSE_CATEGORIES } from './services/financeService';
-import { billsForMonth, kolkataToday, unpaidTotal } from './utils/upcomingBills';
+import { earlierUnpaid, billsForMonth, kolkataToday, unpaidTotal } from './utils/upcomingBills';
 
 const field = 'min-h-11 w-full min-w-0 rounded-xl border border-border bg-white px-3 text-sm';
 const button = 'min-h-11 rounded-xl px-3 text-sm font-semibold disabled:opacity-50';
@@ -102,17 +102,7 @@ export default function UpcomingPayments({ organizationId, buildings, propertyFi
   if (!supabase || !organizationId) return <Card className="p-4 text-sm">Connect your workspace to track upcoming payments.</Card>;
   const ready = data?.month === month && data?.organizationId === organizationId;
   const items = ready ? billsForMonth(data.bills, month, propertyFilter) : [];
-  const arrears=ready ? data.bills.flatMap(b=>{
-    const rows=[];
-    let cursor=b.first_due.slice(0,7);
-    while(cursor<month && (!b.end_before||cursor<=b.end_before.slice(0,7))){
-      rows.push(...billsForMonth([b],cursor,propertyFilter).filter(row=>!row.payment));
-      if(!b.monthly) break;
-      const [year,m]=cursor.split('-').map(Number);
-      cursor=new Date(Date.UTC(year,m,1)).toISOString().slice(0,7);
-    }
-    return rows;
-  }) : [];
+  const arrears=ready ? earlierUnpaid(data.bills,month,propertyFilter) : [];
   const fiscalLabel = new Date(month + '-02T00:00:00Z').toLocaleDateString('en-IN', { timeZone: 'UTC', month: 'long', year: 'numeric' });
   return <div className="grid gap-3">
     <Card className="today-deck grid gap-3 p-4 !rounded-[22px] !border-0">

@@ -13,6 +13,7 @@ import { dateInIndia } from './utils/receiptDate';
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import ActionSheet from './components/ActionSheet';
+import FinanceOverview from './FinanceOverview';
 import UpcomingPayments from './UpcomingPayments';
 import MonthlyReview from './components/MonthlyReview';
 import ExpenseBreakdown from './components/ExpenseBreakdown';
@@ -80,6 +81,7 @@ function MonthNav({ ym, onChange, disabled = false }) {
 // ─── Sub-nav ──────────────────────────────────────────────────────────────────
 
 const SUB_TABS = [
+  { id: 'overview', label: 'Overview' },
   { id: 'rent', label: 'Collections' },
   { id: 'expenses', label: 'Expenses' },
   { id: 'cash', label: 'Cash flow' },
@@ -1129,27 +1131,22 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
   const rentProperties = useMemo(() => financeIds.map(id => properties.find(property => property.id === id)).filter(Boolean), [financeIds, properties]);
   const entryId = scope === 'all' && financeIds.includes(entryProperty) ? entryProperty : financeIds[0];
   const {access,reload}=useFinanceAccess(organizationId,active);
-  const [requested, setTab] = useState(() => {
-    const saved = localStorage.getItem('stayops_finance_tab');
-    return openTabRequest?.tab ?? (SUB_TABS.some(item => item.id === saved) ? saved : 'rent');
-  });
+  const [requested, setTab] = useState(openTabRequest?.tab ?? 'overview');
   const [addRequest, setAddRequest] = useState(() => openTabRequest?.action === 'add' ? openTabRequest : null);
 
-  const required={rent:'collections',income:'income',expenses:'expenses',cash:'reports',pl:'reports',upcoming:'bills',health:'audit',history:'audit'};
+  const required={overview:'reports',rent:'collections',income:'income',expenses:'expenses',cash:'reports',pl:'reports',upcoming:'bills',health:'audit',history:'audit'};
   const tabs=SUB_TABS.filter(t=>t.id==='access'?access?.owner:access?.rights?.includes(required[t.id]));
   const tab=tabs.find(t=>t.id===requested)?.id || tabs[0]?.id;
   function changeTab(nextTab) {
     setTab(nextTab);
     onTabChange?.(nextTab);
     setAddRequest(null);
-    localStorage.setItem('stayops_finance_tab', nextTab);
   }
 
   useEffect(() => {
     if (!openTabRequest) return;
     setTab(openTabRequest.tab);
     setAddRequest(openTabRequest.action === 'add' ? openTabRequest : null);
-    localStorage.setItem('stayops_finance_tab', openTabRequest.tab);
   }, [openTabRequest]);
 
   return (
@@ -1158,6 +1155,8 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
       {!access ? <p role="status">Checking access…</p> : access.error ? <p role="alert">{access.error} <button onClick={reload}>Retry</button></p> :
        !tabs.length ? <Card className="p-5">Ask the owner to enable finance access. <button onClick={reload}>Refresh</button></Card> :
        <SubNav active={tab} tabs={tabs} onChange={changeTab} />}
+      {active && tab==='overview' && <FinanceOverview key={organizationId} company={organizationId} canViewBills={access.rights.includes('bills')}
+        onOpen={target=>{setScope('all');changeTab(target);}} />}
       {['health','history','access'].includes(tab)&&<FinanceControls key={organizationId+tab} company={organizationId} tab={tab} access={access} reload={reload} onSelect={changeTab} onTenant={onViewTenant} active={active}/>}
       {['rent', 'expenses', 'income', 'pl', 'cash', 'upcoming'].includes(tab) && buildings.length > 1 && (
         <div className="flex flex-wrap gap-3 text-sm">
