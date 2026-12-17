@@ -18,6 +18,7 @@ export const EXPENSE_CATEGORIES = [
   { id: 'loan_emi', label: 'Loan & EMI' },
   { id: 'deposit_refund', label: 'Deposit Refund' },
   { id: 'asset_purchase', label: 'Asset Purchase' },
+  { id: 'opening_supplier', label: 'Opening supplier payment' },
   { id: 'owner_withdrawal', label: 'Owner Withdrawal' },
 ];
 

@@ -2,7 +2,7 @@ const sum = (rows,key) => rows.reduce((n,row)=>n+Math.round(Number(row[key]||0)*
 
 export function allocateExpense(expense, properties) {
   if (!expense.shared) return {[expense.propertyId]:expense.amount};
-  const kitchen=['food','kitchen'].includes(expense.category)
+  const kitchen=['food','kitchen','opening_supplier'].includes(expense.category)
     || /\b(kitchen|cook|chef|cooking gas|lpg)\b/i.test(expense.description||'');
   const weight=kitchen?'meals':'beds';
   const total=properties.reduce((n,p)=>n+p[weight],0);
@@ -30,7 +30,7 @@ export function periodTotals(data,ids,all) {
     return {...e,amount:all?e.amount:ids.reduce((n,id)=>n+(shares[id]||0),0)};
   }).filter(e=>e.amount>0);
   const cost=category=>sum(expenses.filter(e=>e.category===category),'amount');
-  const operating=expenses.filter(e=>!['deposit_refund','loan_emi','asset_purchase','owner_withdrawal'].includes(e.category));
+  const operating=expenses.filter(e=>!['deposit_refund','loan_emi','asset_purchase','owner_withdrawal','opening_supplier'].includes(e.category));
   const field=key=>sum(selected,key);
   const earned=field('gross')-field('deductions')+field('adjustments')+credit('other')+field('forfeited');
   const running=sum(operating,'amount');
