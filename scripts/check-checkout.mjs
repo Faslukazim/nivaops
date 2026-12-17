@@ -31,6 +31,9 @@ create table expenses(id uuid default gen_random_uuid(),property_id uuid,organiz
 `);
 const sql=readFileSync('supabase/migrations/20261216000800_checkout_and_refunds.sql','utf8');
 await db.exec(sql.replaceAll("(now() at time zone 'Asia/Kolkata')::date","date '2026-12-23'"));
+await db.exec(`alter table payment_records add column installments jsonb not null default '[]';
+ create function finance_allowed(uuid,text) returns boolean language sql as 'select true';`);
+await db.exec(readFileSync('supabase/migrations/20261217001000_checkout_renewal_guard.sql','utf8'));
 const fixture=async()=>{
  const id=crypto.randomUUID();
  await db.exec(`
@@ -63,5 +66,32 @@ const c=await fixture();
 await db.exec(`update payment_records set partial_total=100 where occupancy_id='${c}'`);
 await assert.rejects(checkout(c,'adjusted',true),/Renewal/);
 assert.equal((await one(`select status from beds where id='${c}'`)).status,'occupied');
+const bill=async id=>one(`select * from payment_records where occupancy_id='${id}' and month='2026-12'`);
+for(const day of [9,10,11]){
+ const stay=await fixture();
+ await db.exec(`update payment_records set tenant_id='${stay}',property_id='${stay}' where occupancy_id='${stay}';
+ update occupancies set status='ended',end_date='2026-12-${String(day).padStart(2,'0')}' where id='${stay}'`);
+ assert.equal(Number((await bill(stay)).amount),day<=10?0:9000);
+ if(day<=10){
+   assert.equal((await one(`select checkout_summary from occupancies where id='${stay}'`)).checkout_summary.previous_bills[0].amount,9000);
+   await db.exec(`insert into payment_records(occupancy_id,tenant_id,property_id,month,amount,due_day,status)
+     values('${stay}','${stay}','${stay}','2027-01',9000,10,'unpaid')`);
+   assert.equal((await one(`select count(*) n from payment_records where occupancy_id='${stay}'`)).n,1);
+ }
+}
+for(const scenario of ['paid','partial','admission']){
+ const stay=await fixture();
+ await db.exec(`update payment_records set tenant_id='${stay}',property_id='${stay}' where occupancy_id='${stay}'`);
+ if(scenario==='paid') await db.exec(`update payment_records set status='paid',paid_at=now(),amount_collected=9000 where occupancy_id='${stay}'`);
+ if(scenario==='partial') await db.exec(`update payment_records set partial_total=3000,amount=6000 where occupancy_id='${stay}'`);
+ if(scenario==='admission') await db.exec(`update occupancies set start_date='2026-12-01' where id='${stay}'`);
+ const before=await bill(stay);
+ await db.exec(`update occupancies set status='ended',end_date='2026-12-10' where id='${stay}'`);
+ assert.deepEqual(await bill(stay),before);
+}
+const early=await fixture();
+await db.exec(`select checkout_stay('${early}','${early}','2026-12-09','later',null,false,0,'UPI',null,'Cash',null,9000,500)`);
+assert.equal(Number((await bill(early)).amount),0);
+assert.equal((await one("select renewal_excluded('2026-12-31','2027-02-28','2027-02',31) ok")).ok,true);
 console.log('PASS checkout, extension, adjustment, refund, duplicate, reversal, rollback');
 } catch(e){console.error(e.message,e.where);process.exitCode=1;}finally{await db.close();}
