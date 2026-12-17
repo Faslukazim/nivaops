@@ -38,12 +38,12 @@ export default function FinanceOverview({company,canViewBills,onOpen}) {
   if(!result || result.month!==month)return <p role="status" className="p-5">Checking this month’s figures…</p>;
   if(!result.report)return <Card className="p-5">Couldn’t load this month. <button onClick={refresh}>Retry</button></Card>;
   const t=periodTotals(result.report,[],true);
-  const f=financeForecast(t,today);
+  const f=financeForecast(t,today,result.report.accruals);
   const pending=result.bills && [...earlierUnpaid(result.bills,month),...billsForMonth(result.bills,month).filter(b=>!b.payment)];
   const estimates=t.operating.filter(e=>e.estimated).reduce((n,e)=>n+e.amount,0);
   const money=n=>visible?fmt(n,2):'₹ •••••';
   const cards=[
-    ['Expected profit',f.expected,'pl','Billed income less operating costs and expected spending for the rest of the month.',
+    ['Expected operating profit',f.expected,'pl','Projected income less operating costs, before loan payments.',
       money(t.field('outstanding'))+' still to collect · included in income'],
     ['Actual cash flow',t.net,'cash','Money received minus payments made so far, including payments for earlier months.',
       money(t.inflow)+' in · '+money(t.outflow)+' out'],
@@ -69,12 +69,19 @@ export default function FinanceOverview({company,canViewBills,onOpen}) {
             <span className="block text-sm text-slate2">{description}</span>
             <span className="mt-3 block text-xs font-semibold">{detail}</span>
           </button>
+          {i===0 && <div className="mx-4 flex flex-wrap items-center justify-between gap-2 border-t border-border py-4">
+            <div>
+              <h3 className="text-sm font-semibold">Expected profit after EMI</h3>
+              <p className="mt-1 text-xs text-slate2">Operating profit less {money(f.emi)} in monthly loan payments</p>
+            </div>
+            <strong className={'break-words font-display text-3xl tabular-nums '+(visible&&f.afterEmi<0?'text-coral':'text-ink')}>{money(f.afterEmi)}</strong>
+          </div>}
           {i===0 && <details className="mx-4 border-t border-border py-3 text-sm">
             <summary className="cursor-pointer font-semibold">How we estimate profit</summary>
             <div className="mt-3 grid gap-2">
-              {[['Income including unpaid rent',t.earned],['Operating costs',-t.running],['Expected spending over '+f.left+' more days',-f.extra]].map(([name,n])=>
+              {[['Income including unpaid rent',t.earned],['Operating costs',-t.running],['Expected spending over '+f.left+' more days',-f.extra],['Operating profit',f.expected],['Full EMI including principal',-f.emi],['Profit after EMI',f.afterEmi]].map(([name,n])=>
                 <div className="flex justify-between gap-3" key={name}><span>{name}</span><strong>{money(n)}</strong></div>)}
-              <p className="text-xs text-slate2">Costs already include {money(estimates)} in estimates. We use the daily average of {money(f.spent)} spent so far on breakfast, gas, coconut, fish and cleaning to project the remaining days. Unrecorded bills, new admissions and future deductions can change the result.</p>
+              <p className="text-xs text-slate2">The after-EMI forecast includes scheduled instalments even before payment. Cash flow changes when you pay. Costs already include {money(estimates)} in estimates. We use the daily average of {money(f.spent)} spent so far on breakfast, gas, coconut, fish and cleaning to project the remaining days. Unrecorded bills, new admissions and future deductions can change the result.</p>
             </div>
           </details>}
         </Card>)}
