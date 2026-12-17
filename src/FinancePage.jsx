@@ -1081,7 +1081,11 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
       <button type="button" aria-label={revealed?'Hide result':'Reveal result'} onClick={()=>reveal(v=>!v)}
         className={'my-2 font-display text-3xl font-bold tabular-nums '+(revealed&&result<0?'text-coral':'text-ink')}>
         {revealed?fmt(result,2):'₹ •••••'}</button>
-      <p className="text-xs text-slate2">{cashFlow?'Recorded receipts less payments, including advances, refunds and EMI.':'Includes scheduled costs for the service month, even when unpaid. Missing bills and estimates are excluded. Excludes refundable deposits and loan repayments. Interest is not split out.'}</p>
+      <p className="text-xs text-slate2">{cashFlow?'Recorded receipts less payments, including advances, refunds and EMI.':'Includes scheduled costs for the service month, even when unpaid. Any estimates included are marked below. Excludes refundable deposits and loan repayments. Interest is not split out.'}</p>
+      {!cashFlow && totals.operating.some(e=>e.estimated) && <p className="mt-2 text-sm text-due-ink">
+        Includes {fmt(totals.operating.filter(e=>e.estimated).reduce((sum,e)=>sum+e.amount,0),2)} estimated electricity.
+        {data.closed ? ' Reopen this month to reconcile the actual bill.' : ' Add the actual bill in Upcoming payments for the same property and service period before closing.'}
+      </p>}
       <p className="mt-2 text-sm">{fmt(field('outstanding'),2)} outstanding · {field('pending')} pending deposits</p>
     </Card>
     <Card className="divide-y divide-border px-4">
