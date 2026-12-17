@@ -605,6 +605,7 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
                   ))}
                 </select>
               </label>
+              {form.category==='opening_supplier' && <p className="sm:col-span-2 text-sm text-slate2">For supplier bills from before tracking began. Enter the amount paid, payment date, supplier and original bill period. This reduces cash flow only.</p>}
               {isRefund && <div className="sm:col-span-2 space-y-3 rounded-xl bg-mist p-3">
                 <label>Pending deposit
                   <select required className={inputCls} value={form.refundStay||''} onChange={e=>{
@@ -1062,6 +1063,7 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
     ['Separately confirmed admission fees',credit('fees')],['Separately confirmed deposits',credit('deposits')],
     ['Other income',credit('other')],['Cash in',totals.inflow,true],
     ['Operating expenses',running],['Refunds',cost('deposit_refund')],['Loan repayments',cost('loan_emi')],
+    ...(cost('opening_supplier') ? [['Opening supplier payments',cost('opening_supplier')]] : []),
     ['Assets and owner withdrawals',cost('asset_purchase')+cost('owner_withdrawal')],['Cash out',totals.outflow,true]
   ] : [
     ['Billed charges',field('gross')],['Approved deductions',-field('deductions')],
@@ -1087,7 +1089,7 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
         <span>{label}</span><span className="shrink-0 tabular-nums">{fmt(value,2)}</span></div>)}
     </Card>
     <Card className="space-y-2 p-4 text-sm">
-      <div className="flex justify-between gap-3 font-semibold"><span>Shared expenses included</span><span>{fmt(totals.shared,2)}</span></div>
+      <div className="flex justify-between gap-3 font-semibold"><span>Shared expenses included</span><span>{fmt(cashFlow ? totals.shared : totals.operating.filter(e=>e.shared).reduce((n,e)=>n+e.amount,0),2)}</span></div>
       <p className="text-xs text-slate2">Kitchen costs use food-eligible days. Other shared costs use occupied bed-days. Checkout day is excluded.</p>
       {data.properties.map(p=><p key={p.id}>{p.name} · {p.beds} bed-days · {p.meals} food days</p>)}
       {unknown && <p className="text-xs text-due-ink">Estimated allocation. Unclassified meal plans count as eligible. Transfers use the stay’s recorded property.</p>}
