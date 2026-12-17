@@ -41,3 +41,17 @@ export function attentionBills(bills, window) {
   return window.months.flatMap(ym => billsForMonth(bills, ym))
     .filter(bill => !bill.payment && bill.due <= window.through);
 }
+
+export function earlierUnpaid(bills,month,propertyFilter) {
+  return bills.flatMap(b=>{
+    const rows=[];
+    let cursor=b.first_due.slice(0,7);
+    while(cursor<month && (!b.end_before||cursor<=b.end_before.slice(0,7))){
+      rows.push(...billsForMonth([b],cursor,propertyFilter).filter(row=>!row.payment));
+      if(!b.monthly) break;
+      const [year,m]=cursor.split('-').map(Number);
+      cursor=new Date(Date.UTC(year,m,1)).toISOString().slice(0,7);
+    }
+    return rows;
+  });
+}
