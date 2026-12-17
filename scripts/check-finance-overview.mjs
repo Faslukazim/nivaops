@@ -21,3 +21,15 @@ const bills=[{first_due:'2026-10-31',amount:100,monthly:true,label:'Rent',upcomi
   {due_on:'2026-10-31',amount:100},{due_on:'2026-11-30',amount:40},{due_on:'2026-12-31',amount:15}
 ]},{first_due:'2027-01-01',amount:500,label:'Later'}];
 assert.equal(unpaidTotal([...earlierUnpaid(bills,'2026-12'),...billsForMonth(bills,'2026-12')]),145);
+
+
+const emi={category:'loan_emi',amount:5117};
+const forecast=(expenses,scheduled=[])=>financeForecast({...totals,expenses:[...totals.expenses,...expenses]},'2026-12-17',scheduled);
+assert.equal(f.afterEmi,f.expected);
+for(const projection of [forecast([emi]),forecast([],[emi]),
+  forecast([{...emi,scheduled:true,amount:2000}],[emi]),forecast([{...emi,scheduled:true}],[emi])]){
+  assert.equal(projection.expected,210849.91);
+  assert.equal(projection.emi,5117);
+  assert.equal(projection.afterEmi,205732.91);
+}
+assert.equal(forecast([emi],[{...emi,amount:100.25}]).afterEmi,205632.66);
