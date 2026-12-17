@@ -13,12 +13,16 @@ export function billsForMonth(bills, ym, property) {
     const day = Math.min(last, Number(bill.first_due.slice(8, 10)));
     const due = bill.monthly ? `${ym}-${String(day).padStart(2, '0')}` : bill.first_due;
     if (!due.startsWith(ym) || due < bill.first_due || (bill.end_before && due >= bill.end_before)) return [];
-    return [{ ...bill, due, payment: bill.upcoming_bill_payments?.find(p => p.due_on === due) }];
+    const payments=(bill.upcoming_bill_payments||[]).filter(p=>p.due_on===due);
+    const paid=payments.reduce((n,p)=>n+Math.round(Number(p.amount)*100),0);
+    const remaining=Math.max(0,Math.round(Number(bill.amount)*100)-paid)/100;
+    const latest=payments.map(p=>p.paid_on).sort().at(-1);
+    return [{...bill,due,remaining,paid:paid/100,payment:remaining?null:{amount:paid/100,paid_on:latest}}];
   }).sort((a, b) => a.due.localeCompare(b.due) || a.label.localeCompare(b.label));
 }
 
 export function unpaidTotal(bills) {
-  return bills.reduce((paise, b) => paise + (b.payment ? 0 : Math.round(Number(b.amount) * 100)), 0) / 100;
+  return bills.reduce((paise, b) => paise + (b.payment ? 0 : Math.round(Number(b.remaining??b.amount) * 100)), 0) / 100;
 }
 
 // Home includes overdue bills from the current month and future bills up to

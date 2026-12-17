@@ -9,7 +9,7 @@ const field = 'min-h-11 w-full min-w-0 rounded-xl border border-border bg-white 
 const button = 'min-h-11 rounded-xl px-3 text-sm font-semibold disabled:opacity-50';
 const primary = button + ' bg-ink text-white';
 const secondary = button + ' border border-border';
-const categories = EXPENSE_CATEGORIES.filter(c => c.id !== 'deposit_refund');
+const categories = EXPENSE_CATEGORIES.filter(c => !['deposit_refund','opening_supplier'].includes(c.id));
 
 function FormField({ label, children }) {
   return <label className="grid gap-1 text-xs font-semibold text-slate2">{label}{children}</label>;
@@ -35,8 +35,6 @@ export default function UpcomingPayments({ organizationId, buildings, propertyFi
       .select('*,upcoming_bill_payments(due_on,paid_on,amount)')
       .eq('organization_id', organizationId)
       .lt('first_due', end)
-      .or(`end_before.is.null,end_before.gt.${month}-01`)
-      .gte('upcoming_bill_payments.due_on', month + '-01')
       .lt('upcoming_bill_payments.due_on', end)
       .then(({ data: result, error: failed }) => {
         if (!active) return;
@@ -66,11 +64,18 @@ export default function UpcomingPayments({ organizationId, buildings, propertyFi
     inFlight.current = true;
     setError('');
     try {
-      const [name, args] = form.type === 'new' ? ['create_upcoming_bill', {
+      const index=date=>Number(date.slice(0,4))*12+Number(date.slice(5,7));
+      const lag=values.get('service') ? index(values.get('date'))-index(values.get('service')) : 0;
+      if(lag<0||lag>36) throw Error('Choose a service month up to 36 months before or in the due month.');
+      if(values.has('two') && (values.get('category')!=='electricity'||values.get('repeat')==='monthly'))
+        throw Error('Two-month coverage is for one-time electricity bills only.');
+      const [name, args] = form.type === 'new' ? ['schedule_cost', {
+        p_lag: lag, p_coverage: values.has('two') ? 2 : 1,
         p_id: request.current, p_org: organizationId, p_property: values.get('property') || null,
         p_shared: !values.get('property'), p_label: values.get('label'), p_category: values.get('category'),
         p_amount: Number(values.get('amount')), p_first_due: values.get('date'), p_monthly: values.get('repeat') === 'monthly',
-      }] : form.type === 'pay' ? ['record_upcoming_bill_payment', {
+      }] : form.type === 'pay' ? ['pay_cost', {
+        p_remaining: form.bill.remaining,
         p_bill: form.bill.id, p_due: form.bill.due, p_paid: values.get('date'), p_amount: Number(values.get('amount')),
       }] : ['end_upcoming_bill', { p_bill: form.bill.id, p_before: values.get('date') }];
       const { error: failed } = await supabase.rpc(name, args);
@@ -90,6 +95,17 @@ export default function UpcomingPayments({ organizationId, buildings, propertyFi
   if (!supabase || !organizationId) return <Card className="p-4 text-sm">Connect your workspace to track upcoming payments.</Card>;
   const ready = data?.month === month && data?.organizationId === organizationId;
   const items = ready ? billsForMonth(data.bills, month, propertyFilter) : [];
+  const arrears=ready ? data.bills.flatMap(b=>{
+    const rows=[];
+    let cursor=b.first_due.slice(0,7);
+    while(cursor<month && (!b.end_before||cursor<=b.end_before.slice(0,7))){
+      rows.push(...billsForMonth([b],cursor,propertyFilter).filter(row=>!row.payment));
+      if(!b.monthly) break;
+      const [year,m]=cursor.split('-').map(Number);
+      cursor=new Date(Date.UTC(year,m,1)).toISOString().slice(0,7);
+    }
+    return rows;
+  }) : [];
   const fiscalLabel = new Date(month + '-02T00:00:00Z').toLocaleDateString('en-IN', { timeZone: 'UTC', month: 'long', year: 'numeric' });
   return <div className="grid gap-3">
     <Card className="today-deck grid gap-3 p-4 !rounded-[22px] !border-0">
@@ -102,7 +118,7 @@ export default function UpcomingPayments({ organizationId, buildings, propertyFi
         <span className="text-sm font-semibold">{fiscalLabel}</span>
         <button type="button" className={secondary} disabled={busy} onClick={() => navigate(1)} aria-label="Next month">›</button>
       </div>
-      {ready && <p className="text-sm text-slate2"><strong className="font-display text-[30px] font-semibold leading-tight tracking-tight tabular-nums break-words block text-ink">{fmt(unpaidTotal(items), 2)}</strong> left to record for this month</p>}
+      {ready && <p className="text-sm text-slate2"><strong className="font-display text-[30px] font-semibold leading-tight tracking-tight tabular-nums break-words block text-ink">{fmt(unpaidTotal(items), 2)}</strong> due this month · {fmt(unpaidTotal(arrears),2)} unpaid from earlier months</p>}
     </Card>
 
     {error && <div role="alert" className="rounded-xl bg-coral/10 p-3 text-sm text-coral">{error}
@@ -117,11 +133,14 @@ export default function UpcomingPayments({ organizationId, buildings, propertyFi
           <FormField label="Applies to"><select name="property" className={field} defaultValue={propertyFilter ?? ''}>
             <option value="">Shared</option>{buildings.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select></FormField>
+          <FormField label="Service month · leave blank for due month"><input className={field} type="month" name="service" /></FormField>
+          <label className="text-sm"><input type="checkbox" name="two" /> Split electricity across two months ending in the service month</label>
+          <p className="text-xs text-slate2">Enter the full supplier bill once. Record each payment against it. To change rates, stop repeats and add the new rate.</p>
           <FormField label="Repeat"><select className={field} name="repeat"><option value="once">One time</option><option value="monthly">Every month</option></select></FormField>
         </>}
         {form.type === 'pay' && <p className="text-xs text-slate2">This records an expense. It does not send money. Don’t use this if the payment is already in Expenses.</p>}
         {form.type !== 'end' && <FormField label={form.type === 'pay' ? 'Amount paid (₹)' : 'Expected amount (₹)'}>
-          <input className={field} name="amount" type="number" required min="0.01" max="9999999999.99" step="0.01" defaultValue={form.bill?.amount} />
+          <input className={field} name="amount" type="number" required min="0.01" max={form.bill?.remaining??9999999999.99} step="0.01" defaultValue={form.bill?.remaining} />
         </FormField>}
         <FormField label={form.type === 'new' ? 'First due date' : form.type === 'pay' ? 'Paid on' : 'Stop on or after this date'}>
           <input className={field} name="date" type="date" required min={form.type === 'end' ? today : '2000-01-01'}
@@ -135,19 +154,19 @@ export default function UpcomingPayments({ organizationId, buildings, propertyFi
     </Card>}
 
     {!ready ? !error && <p role="status" className="p-3 text-sm text-slate2">Loading bills…</p> :
-      !items.length ? <Card className="p-4 text-sm text-slate2">No bills scheduled for this month in this view.</Card> :
+      !items.length && !arrears.length ? <Card className="p-4 text-sm text-slate2">No bills scheduled for this month in this view.</Card> :
       <Card className="divide-y divide-border">
-        {items.map(b => <div key={b.id} className="grid gap-2 p-4">
+        {[...arrears,...items].map(b => <div key={b.id+b.due} className="grid gap-2 p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0 flex-1"><p className="break-words font-semibold text-ink">{b.label}</p>
               <p className="text-xs text-slate2">{b.is_shared ? 'Shared' : buildings.find(p => p.id === b.property_id)?.name ?? 'Building'} · {b.monthly ? 'Monthly' : 'One time'}</p></div>
-            <span className="font-semibold tabular-nums">{fmt(b.payment?.amount ?? b.amount, 2)}</span>
+            <span className="font-semibold tabular-nums">{fmt(b.payment?.amount ?? b.remaining, 2)}</span>
           </div>
           <p className={`text-xs ${b.payment ? 'text-leaf' : b.due < today ? 'text-coral' : 'text-slate2'}`}>
-            {b.payment ? `Paid ${b.payment.paid_on}` : b.due < today ? `Overdue since ${b.due}` : b.due === today ? 'Due today' : `Due ${b.due}`}
+            {b.paid>0 && !b.payment && `${fmt(b.paid,2)} paid · `}{b.payment ? `Paid ${b.payment.paid_on}` : b.due < today ? `Overdue since ${b.due}` : b.due === today ? 'Due today' : `Due ${b.due}`}
           </p>
           {canManage && <div className="flex flex-wrap gap-2">
-            {!b.payment && <button type="button" className={secondary} disabled={busy} onClick={() => changeForm({ type: 'pay', bill: b })}>Mark paid</button>}
+            {!b.payment && <button type="button" className={secondary} disabled={busy} onClick={() => changeForm({ type: 'pay', bill: b })}>Record payment</button>}
             {(b.monthly || (!b.payment && b.due >= today)) && !b.end_before &&
               <button type="button" className={button + ' text-slate2'} disabled={busy} onClick={() => changeForm({ type: 'end', bill: b })}>{b.monthly ? 'Stop repeats' : 'Cancel bill'}</button>}
           </div>}
