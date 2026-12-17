@@ -1062,8 +1062,8 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
     ['Bill receipts',credit('receipts')],['Booking advances received',credit('advances')],
     ['Separately confirmed admission fees',credit('fees')],['Separately confirmed deposits',credit('deposits')],
     ['Other income',credit('other')],['Cash in',totals.inflow,true],
-    ['Operating expenses',running],['Refunds',cost('deposit_refund')],['Loan repayments',cost('loan_emi')],
-    ...(cost('opening_supplier') ? [['Opening supplier payments',cost('opening_supplier')]] : []),
+    ['Operating payments',totals.cashCosts],['Refunds',cost('deposit_refund')],['Loan repayments',cost('loan_emi')],
+    ...(totals.opening ? [['Prior-period settlements',totals.opening]] : []),
     ['Assets and owner withdrawals',cost('asset_purchase')+cost('owner_withdrawal')],['Cash out',totals.outflow,true]
   ] : [
     ['Billed charges',field('gross')],['Approved deductions',-field('deductions')],
@@ -1081,7 +1081,7 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
       <button type="button" aria-label={revealed?'Hide result':'Reveal result'} onClick={()=>reveal(v=>!v)}
         className={'my-2 font-display text-3xl font-bold tabular-nums '+(revealed&&result<0?'text-coral':'text-ink')}>
         {revealed?fmt(result,2):'₹ •••••'}</button>
-      <p className="text-xs text-slate2">{cashFlow?'Recorded receipts less payments, including advances, refunds and EMI.':'Includes unpaid bills for the whole month. Excludes refundable deposits and loan repayments. Interest is not split out.'}</p>
+      <p className="text-xs text-slate2">{cashFlow?'Recorded receipts less payments, including advances, refunds and EMI.':'Includes scheduled costs for the service month, even when unpaid. Missing bills and estimates are excluded. Excludes refundable deposits and loan repayments. Interest is not split out.'}</p>
       <p className="mt-2 text-sm">{fmt(field('outstanding'),2)} outstanding · {field('pending')} pending deposits</p>
     </Card>
     <Card className="divide-y divide-border px-4">
