@@ -176,7 +176,8 @@ export async function markRecordPaid(recordId, expectedAmount, amountCollected, 
   validateCollection(expectedAmount, amountCollected, receipt.partial ? 'partial' : deductionReason);
   const paidAt = receiptTimestamp(receiptDate);
   if (!hasSupabaseConfig) throw new Error('Connect to the database before recording a receipt.');
-  const { data, error } = await supabase.rpc('collect_rent_payment', {
+  const { data, error } = await supabase.rpc('checked_rent_payment', {
+    confirm_duplicate:receipt.confirmDuplicate === true,
     bill:recordId, expected:expectedAmount, received:amountCollected, receipt_at:paidAt,
     method:receipt.method, reference_text:receipt.reference, keep_due:receipt.partial, reason:deductionReason,
   });

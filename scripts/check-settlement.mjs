@@ -54,5 +54,19 @@ assert.equal(row.installments.length,2);
 assert.equal(+row.partial_total + +row.amount_collected,4300);
 assert.equal(+row.amount - +row.amount_collected,200);
 assert.equal(row.receipt_method,'UPI');
+await db.exec(`create table properties(id uuid primary key,organization_id uuid);
+ insert into properties select distinct property_id,'00000000-0000-0000-0000-000000000001'::uuid from occupancies;`);
+await db.exec(readFileSync(new URL('../supabase/migrations/20261218000200_rent_receipt_warnings.sql',import.meta.url),'utf8'));
+const next=(await first("select id from payment_records where amount=8500")).id;
+const checked=(bill,due,ref,allow=false)=>db.query(
+  "select checked_rent_payment($1,$2,100,now(),'UPI',$3,true,null,$4)",[bill,due,ref,allow]);
+await assert.rejects(checked(id,1000,'123',true),{code:'P4101'});
+await assert.rejects(checked(next,8500,' 1 23 '),{code:'P4102'});
+await checked(next,8500,'123',true);
+await checked(next,8400,'tx-42');
+await assert.rejects(checked(next,8300,'TX-42'),{code:'P4102'});
+await checked(next,8300,'  ');
+await checked(next,8200,null);
+assert.equal(+(await first(`select amount from payment_records where id='${next}'`)).amount,8100);
 console.log('Admission, booking method, installment, stale write and deduction checks passed');
 } catch(e) {console.error(e.message,e.where);process.exitCode=1;} finally {await db.close();}
