@@ -1499,11 +1499,7 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, room
         <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink">Today</h1>
       </header>
       <TodayBoard properties={properties} tenants={allTenants ?? tenants} active={active} refreshKey={revision} roomsVersion={roomsVersion}
-        onBooked={(propertyId, bedId) => {
-          const matches = pendingBookings.filter(b => bedId ? b.bed_id === bedId : propertyId === 'all' || b.property_id === propertyId);
-          if (matches.length === 1) onConvertBooking(matches[0]);
-          else onGoToRooms();
-        }}
+        onBooked={onConvertBooking}
         onRooms={onRoomsFor} onOpenRent={() => onOpenFinanceTab('rent', 'check')} />
       <DailyAttention properties={properties} tenants={tenants} active={active} revision={revision} onFinance={onOpenFinanceTab} onRooms={onGoToRooms} upiId={upiId} onTenant={onViewTenant}/>
       <section className="overflow-hidden rounded-[18px] bg-white shadow-card">
