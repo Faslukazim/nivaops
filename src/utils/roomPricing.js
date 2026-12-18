@@ -6,3 +6,11 @@ const AC_ROOMS = new Set([
 ]);
 export const isAcRoom = roomId => AC_ROOMS.has(roomId);
 export const AC_MONTHLY_RENT = 9000;
+export const STANDARD_MONTHLY_RENT = 7500;
+const ELITE_G3 = 'c3cc0ddf-8d1a-4bfa-b807-f8e044d47763';
+
+export function defaultMonthlyRent(roomId, plan) {
+  if (roomId === ELITE_G3) return 8000;
+  if (roomId ? isAcRoom(roomId) : plan === 'ac') return AC_MONTHLY_RENT;
+  return STANDARD_MONTHLY_RENT;
+}
