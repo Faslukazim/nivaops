@@ -64,7 +64,14 @@ export function buildModel(data, tenants, properties, ym) {
       const floor = floorOf(room.room_number);
       const beds = [...(room.beds ?? [])]
         .sort((a, b) => Number(a.bed_number) - Number(b.bed_number))
-        .map(bed => ({ id: bed.id, title: `Room ${room.room_number} · Bed ${bed.bed_number}`, state: stateOf(bed) }));
+        .map(bed => {
+          const notice=bed.occupancy?.notice_end_date || tenantByBed.get(bed.id)?.noticeEndDate;
+          const future=Boolean(notice && bed.booking);
+          const state=stateOf(bed);
+          const title=[`Room ${room.room_number} · Bed ${bed.bed_number}`,BED_STATES.find(s=>s.key===state).label,
+            notice && 'Vacating '+notice,future && 'Booked from '+bed.booking.expected_join_date].filter(Boolean).join(' · ');
+          return {id:bed.id,title,state,notice,future};
+        });
       if (!floors.has(floor)) floors.set(floor, []);
       floors.get(floor).push({ id: room.id, number: room.room_number, beds });
     }
@@ -97,13 +104,15 @@ function BedMap({ property, showName, onRooms, onBooked }) {
             {rooms.map(room => (
               <div key={room.id} title={`Room ${room.number}`}
                 className="grid grid-cols-[repeat(2,13px)] gap-[3px] rounded-[7px] border border-ink/[0.07] bg-ink/[0.03] p-1">
-                {room.beds.map(bed => bed.state === 'book' && onBooked ? (
-                  <button key={bed.id} type="button" aria-label={'Open booking for ' + bed.title}
-                    onClick={() => onBooked(property.id, bed.id)}
-                    className={`today-bed block h-[9px] w-[13px] rounded-[3px] ${CELL.book}`} />
-                ) : (
-                  <i key={bed.id} title={bed.title} className={`today-bed block h-[9px] w-[13px] rounded-[3px] ${CELL[bed.state]}`} />
-                ))}
+                {room.beds.map(bed => {
+                  const booked=bed.state==='book'||bed.future;
+                  const className=`today-bed block h-[9px] w-[13px] rounded-[3px] ${CELL[bed.state]}`;
+                  const style={boxShadow:bed.notice?'inset 0 -3px #8036d8, inset 0 -4px #ffffffbf':undefined,
+                    outline:bed.future?'1.5px solid #2563eb':undefined};
+                  return booked && onBooked ? <button key={bed.id} type="button" title={bed.title}
+                    aria-label={'Open booking for '+bed.title} onClick={()=>onBooked(property.id,bed.id)} className={className} style={style}/>
+                    : <i key={bed.id} title={bed.title} role="img" aria-label={bed.title} className={className} style={style}/>;
+                })}
               </div>
             ))}
           </div>
@@ -161,6 +170,8 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent }) 
   const visible = shown === 'all' ? model.props : model.props.filter(p => p.id === shown);
   const counts = countStates(visible);
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  const notices=visible.flatMap(p=>p.floors.flatMap(([,rooms])=>rooms.flatMap(r=>r.beds.filter(b=>b.notice))));
+  counts.book+=notices.filter(b=>b.future && b.state!=='book').length;
   const staying = counts.paid + counts.due + counts.late + counts.ok;
   const many = model.props.length > 1;
   return (
@@ -172,6 +183,7 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent }) 
         </p>
         <p className="mt-1.5 text-sm text-slate2">
           <b className="font-semibold text-ink">{counts.empty} available</b> of {total}{counts.book ? ` · ${counts.book} already booked` : ''}
+          {notices.length>0 && ` · ${notices.length} on notice`}
         </p>
         {many && (
           <div className="mt-4 flex gap-0.5 rounded-[10px] bg-ink/[0.06] p-0.5" role="group" aria-label="Show property">
@@ -200,6 +212,7 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent }) 
               <b className="font-display font-semibold tabular-nums text-ink">{counts[s.key]}</b>
             </span>
           ))}
+          {notices.length>0 && <span className="flex items-center gap-1.5"><i className="h-[3px] w-3 rounded bg-[#8036d8]"/>Vacating <b>{notices.length}</b></span>}
         </div>
         {(!many || shown !== 'all') && (
           <button type="button" onClick={() => onRooms(shown === 'all' ? model.props[0]?.id : shown)}

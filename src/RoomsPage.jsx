@@ -91,7 +91,8 @@ function RoomCard({ room, isSelected, onClick }) {
         <span>{isAcRoom(room.id) && <span className="font-medium text-ink">{fmt(AC_MONTHLY_RENT)}/bed · </span>}{occupied} occupied · {vacant} vacant{reserved > 0 ? ` · ${reserved} reserved` : ''}{notices > 0 && <span className="font-semibold text-amber"> · {notices} on notice</span>}</span>
         <span className="flex flex-wrap gap-1" aria-hidden="true">
           {room.beds.map(bed => (
-            <span key={bed.id} className={`h-2.5 w-3.5 rounded-[3px] ${bed.occupancy?.notice_end_date ? 'bg-due' : bed.tenant ? 'bg-paid' : bed.booking ? 'border border-dashed border-booked' : 'border border-slate2/40 bg-white'}`} />
+            <span key={bed.id} style={{boxShadow:bed.occupancy?.notice_end_date?'inset 0 -3px #8036d8':undefined,outline:bed.tenant && bed.booking?'1.5px solid #2563eb':undefined}}
+              className={`h-2.5 w-3.5 rounded-[3px] ${bed.tenant ? (bed.rentPayment?.status==='unpaid'?'bg-due':'bg-paid') : bed.booking ? 'border border-dashed border-booked' : 'border border-slate2/40 bg-white'}`} />
           ))}
         </span>
       </div>
@@ -400,12 +401,23 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
             </p>
           )}
           {occ.notice_end_date && (
-            <span className="mt-0.5 inline-block text-[10px] font-semibold text-amber bg-amber/10 rounded px-1.5 py-0.5">Vacating {formatJoinDate(occ.notice_end_date)}</span>
+            <span className="mt-0.5 inline-block text-[10px] font-semibold text-violet-800 bg-violet-50 rounded px-1.5 py-0.5">Vacating {formatJoinDate(occ.notice_end_date)}</span>
           )}
         </div>
 
         <span className={`shrink-0 text-xs font-semibold ${isPaid ? 'text-green-hover' : 'text-coral'}`}>{isPaid ? 'Paid' : 'Unpaid'}</span>
       </div>
+      {occ.notice_end_date && !booking && onAssign && <button type="button" className="mt-2 min-h-11 rounded-xl bg-blue-50 px-3 text-sm font-semibold text-tint" onClick={()=>onAssign(bed.id)}>Book this bed</button>}
+      {booking && <div className="mt-2 rounded-xl bg-blue-50 px-3 py-2 text-xs text-ink">
+        <strong>Next booking · {booking.name}</strong>
+        <p>Joining {formatJoinDate(booking.expected_join_date)} · Advance {fmt(booking.advance_amount || 0)}</p>
+        <div className="flex gap-4">
+          <button type="button" className="min-h-11 font-semibold text-tint" onClick={()=>onConvertBooking({...booking,room_id:roomId,bed_id:bed.id,roomNumber,bedNumber:bed.bed_number})}>Open booking</button>
+          <button type="button" className="min-h-11 font-semibold text-coral" onClick={()=>setConfirmCancelBooking(true)}>Cancel booking</button>
+        </div>
+        {confirmCancelBooking && <ConfirmInline message={`Cancel the future booking for ${booking.name}?`} onCancel={()=>setConfirmCancelBooking(false)}
+          confirmLabel="Cancel booking" onConfirm={async()=>{await onCancelBooking(booking.id,bed.id);setConfirmCancelBooking(false);}}/>}
+      </div>}
       <div className="mt-3 flex items-center gap-2">
         {!isPaid && tenant.phone && !occ.notice_end_date && <WhatsAppLink organizationId={organizationId} name={tenant.name} phone={tenant.phone} roomNumber={roomNumber} bedNumber={bed.bed_number}
           rent={rentPayment?.amount ?? roomRentFinancials(occ, tenant.bookingAdvance).balance} label="WhatsApp" upiId={upiId} advance={occ.start_date?.startsWith(dateInIndia().slice(0, 7)) ? tenant.bookingAdvance : 0} className="min-h-11 min-w-0 flex-1 !px-2" />}
@@ -741,7 +753,8 @@ function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId,
             onBook={data => handleBook(bed, data)}
             onCancelBooking={handleCancelBooking}
             onConvertBooking={onConvertBooking}
-            onAssign={!bed.tenant && !bed.booking && onAssignBed ? bedId => onAssignBed({ propertyId: selectedPropertyId, roomId: room.id, bedId }) : undefined}
+            onAssign={!bed.booking && onAssignBed ? bedId => onAssignBed({ propertyId: room.property.id, roomId: room.id, bedId,
+              ...(bed.tenant && bed.occupancy?.notice_end_date ? {bookingOnly:true,joinDate:[dateInIndia(),bed.occupancy.notice_end_date].sort()[1]} : {}) }) : undefined}
           />
           </div>
         ))}
@@ -871,7 +884,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   }, []);
   const search = roomQuery.trim().toLowerCase();
   const visibleRooms = rooms.filter(room =>
-    (`${room.property.name} room ${room.room_number}`.toLowerCase().includes(search) || room.beds.some(bed => (bed.tenant?.name ?? bed.booking?.name)?.toLowerCase().includes(search))) &&
+    (`${room.property.name} room ${room.room_number}`.toLowerCase().includes(search) || room.beds.some(bed => [bed.tenant,bed.booking].some(person=>person?.name?.toLowerCase().includes(search)))) &&
     (roomFilter === 'all' || (roomFilter === 'vacant' && room.beds.some(b => !b.tenant && !b.booking && b.status === 'available')) || (roomFilter === 'notice' && room.beds.some(b => b.tenant && b.occupancy?.notice_end_date)))
   );
 
@@ -945,7 +958,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
     const list = [];
     for (const r of rooms) {
       for (const b of r.beds) {
-        if (!b.tenant && b.booking) {
+          if (b.booking) {
           list.push({ room: r, bed: b, booking: b.booking });
         }
       }
@@ -1073,9 +1086,9 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
                 <button type="button" className="min-h-11 font-semibold" onClick={() => open()}>Edit booking</button>
                 {booking.organization_id === stayBOrg ? <BookingWhatsApp booking={booking}/> :
                   <StayMessage phone={booking.phone} text={message}>WhatsApp confirmation</StayMessage>}
-                <button type="button" disabled={date > dateInIndia()} onClick={() => open(true)}
+                <button type="button" disabled={!!bed.tenant || date > dateInIndia()} onClick={() => open(true)}
                   className="min-h-11 font-semibold text-tint disabled:text-slate2">
-                  Convert to tenant{date > dateInIndia() && ` from ${formatJoinDate(date)}`}
+                  {bed.tenant ? 'Check out current tenant first' : 'Convert to tenant'+(date > dateInIndia() ? ' from '+formatJoinDate(date) : '')}
                 </button>
               </div>
             </details>
