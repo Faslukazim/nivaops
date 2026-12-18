@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
 import { receiptTimestamp, dateInIndia } from '../src/utils/receiptDate.js';
+import { computeTenantStatus, STATUS } from '../src/utils/paymentStatus.js';
+const current=dateInIndia().slice(0,7);
+const early={paymentStatus:'Paid',paymentDate:'2020-01-01',paidBillMonth:current};
+assert.equal(computeTenantStatus(early),STATUS.PAID);
+assert.notEqual(computeTenantStatus({...early,paidBillMonth:'2020-01'}),STATUS.PAID);
+assert.equal(computeTenantStatus({paymentStatus:'Paid',paymentDate:dateInIndia()}),STATUS.PAID);
 
 const now = new Date('2026-12-06T19:30:00Z'); // 7 December, 1 am IST
 assert.equal(dateInIndia(now), '2026-12-07');

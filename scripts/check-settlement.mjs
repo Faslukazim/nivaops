@@ -22,6 +22,7 @@ month text,amount numeric,status text,due_day int,paid_at timestamptz,amount_col
 payment_link text,payment_link_id text,unique(occupancy_id,month));
 `);
 await db.exec(sql);
+await db.exec(readFileSync(new URL('../supabase/migrations/20261218000100_receipt_date_sync.sql',import.meta.url),'utf8'));
 await db.exec(`
 create trigger admit after insert on occupancies for each row execute function create_payment_record_on_occupancy();
 create trigger booking before insert or update on bookings for each row execute function track_booking_advance();
@@ -38,7 +39,14 @@ await assert.rejects(pay(4500,5000,false),/amount/);
 assert.equal((await pay(4500,3000,true)).result.amount,1500);
 await assert.rejects(pay(4500,3000,true),/changed/);
 assert.equal((await pay(1500,500,true)).result.amount,1000);
-await pay(1000,800,false,"'Food not taken'");
+assert.equal((await first(`select payment_date from occupancies where id=(select occupancy_id from payment_records where id='${id}')`)).payment_date,null);
+await first(`select collect_rent_payment('${id}',1000,800,'2026-11-30T18:30:00Z','UPI','123',false,'Food not taken')`);
+const sync=await first(`select o.payment_date::text as receipt,o.paid_bill_month,p.month,
+  (p.paid_at at time zone 'Asia/Kolkata')::date::text as ledger
+  from occupancies o join payment_records p on p.occupancy_id=o.id where p.id='${id}'`);
+assert.equal(sync.receipt,'2026-12-01');
+assert.equal(sync.receipt,sync.ledger);
+assert.equal(sync.paid_bill_month,sync.month);
 await assert.rejects(pay(1000,1000,false),/changed/);
 const row=await first(`select p.*,o.payment_status from payment_records p join occupancies o on o.id=p.occupancy_id where p.id='${id}'`);
 assert.equal(row.payment_status,'Paid');
