@@ -89,9 +89,10 @@ export function computeTenantStatus(tenant) {
   const today = todayLocal();
   const todayYM = ymStr(today);
 
-  // Paid this billing cycle = marked Paid AND paymentDate is in current month
+  // Older stays only have a payment date. New receipts track the bill separately.
   const payDate = parseYMD(tenant.paymentDate);
-  if (tenant.paymentStatus === 'Paid' && payDate && ymStr(payDate) === todayYM) {
+  const cycle = tenant.paidBillMonth ?? (payDate && ymStr(payDate));
+  if (tenant.paymentStatus === 'Paid' && cycle === todayYM) {
     return STATUS.PAID;
   }
 

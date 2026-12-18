@@ -79,6 +79,7 @@ function toUiTenant(occupancy) {
     rentDueDay: occupancy.rent_due_day ?? null,
     paymentStatus: occupancy.payment_status,
     paymentDate: occupancy.payment_date ?? '',
+    paidBillMonth: occupancy.paid_bill_month ?? null,
     depositAmount: fin.breakdown.depositAmount,
     depositStatus: fin.depositStatus,
     depositPreAccounted: occupancy.deposit_pre_accounted ?? false,

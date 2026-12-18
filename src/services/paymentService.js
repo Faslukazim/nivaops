@@ -40,7 +40,7 @@ async function ensurePaymentRecordsInternal(propertyId, yearMonth) {
 
   const query = supabase
     .from('occupancies')
-    .select('id, property_id, tenant_id, booking_advance, monthly_rent, rent_due_day, payment_status, payment_date, start_date, admission_fee, deposit_amount, deposit_pre_accounted')
+    .select('id, property_id, tenant_id, booking_advance, monthly_rent, rent_due_day, payment_status, payment_date, paid_bill_month, start_date, admission_fee, deposit_amount, deposit_pre_accounted')
     .eq('status', 'active')
     .lte('start_date', dateInIndia());
   if (propertyId) query.eq('property_id', propertyId);
@@ -71,7 +71,7 @@ async function ensurePaymentRecordsInternal(propertyId, yearMonth) {
     // Finance page stays in sync even when the payment_records row didn't exist yet.
     const paidThisMonth = occ.payment_status === 'Paid'
       && occ.payment_date
-      && String(occ.payment_date).slice(0, 7) === yearMonth;
+      && (occ.paid_bill_month ?? String(occ.payment_date).slice(0, 7)) === yearMonth;
     return {
       property_id:  occ.property_id,
       tenant_id:    occ.tenant_id,
@@ -80,7 +80,7 @@ async function ensurePaymentRecordsInternal(propertyId, yearMonth) {
       amount:       recAmount,
       due_day:      occ.rent_due_day ?? 1,
       status:       paidThisMonth ? 'paid' : 'unpaid',
-      paid_at:      paidThisMonth ? new Date().toISOString() : null,
+      paid_at:      paidThisMonth ? receiptTimestamp(occ.payment_date) : null,
     };
   });
 
@@ -184,21 +184,6 @@ export async function markRecordPaid(recordId, expectedAmount, amountCollected, 
   return data;
 }
 
-export async function markTenantRecordPaid(tenantId, yearMonth, amountCollected, deductionReason) {
-  if (!hasSupabaseConfig) return;
-  const { error } = await supabase
-    .from('payment_records')
-    .update({
-      status: 'paid',
-      paid_at: new Date().toISOString(),
-      amount_collected: amountCollected ?? null,
-      deduction_reason: deductionReason || null,
-    })
-    .eq('tenant_id', tenantId)
-    .eq('month', yearMonth);
-  if (error) throw error;
-}
-
 export async function markRecordUnpaid(record) {
   const {error}=await supabase.rpc('reverse_rent_receipt',{
     bill:record.id,expected_at:record.paidAt||record.paid_at,explanation:askReason('Reverse rent payment')
@@ -206,10 +191,6 @@ export async function markRecordUnpaid(record) {
   if(error)throw error;
 }
 
-/**
- * Sync occupancy.payment_status when a record is marked paid/unpaid via Finance tab.
- * Keeps Dashboard counts consistent with Finance page counts.
- */
 export async function fetchTenantPaymentHistory(tenantId, limit = 12) {
   if (!hasSupabaseConfig) return [];
   const { data, error } = await supabase
@@ -251,21 +232,6 @@ export async function fetchCurrentMonthPaymentRecord(propertyId, tenantId) {
     if (error) throw error;
   }
   return data;
-}
-
-export async function syncOccupancyPaymentStatus(tenantId, status) {
-  if (!hasSupabaseConfig) return;
-  // Occupancy tracks the billing cycle; payment_records.paid_at is the receipt date.
-  const patch = status === 'Paid'
-    ? { payment_status: 'Paid', payment_date: dateInIndia() }
-    : { payment_status: 'Unpaid', payment_date: null };
-  const { error } = await supabase
-    .from('occupancies')
-    .update(patch)
-    .eq('tenant_id', tenantId)
-    .eq('status', 'active');
-  if (error) throw error;
-  return { paymentStatus: status, paymentDate: patch.payment_date ?? '' };
 }
 
 export async function correctUnpaidRecordDue(record, value) {

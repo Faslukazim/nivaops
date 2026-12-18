@@ -357,7 +357,7 @@ function RentTab({ organizationId, rentProperties, tenants, onViewTenant, onPaym
       : row));
     setCollecting(null);
     toast.success('Rent payment recorded');
-    if (ym === ymNow()) onPaymentChange?.(record.propertyId, record.tenantId, {paymentStatus:'Paid',paymentDate:dateInIndia()});
+    if (ym === ymNow()) onPaymentChange?.(record.propertyId, record.tenantId, {paymentStatus:'Paid',paymentDate:dateInIndia(new Date(paidAt)),paidBillMonth:ym});
   }
 
   async function handleUnpaid(record) {
@@ -366,7 +366,7 @@ function RentTab({ organizationId, rentProperties, tenants, onViewTenant, onPaym
       setRecords(rows => rows.map(row => row.id === record.id
         ? { ...row, status: 'unpaid', paidAt: null, amountCollected: null, deductionReason: null }
         : row));
-      if(ym===ymNow())onPaymentChange?.(record.propertyId,record.tenantId,{paymentStatus:'Unpaid',paymentDate:''});
+      if(ym===ymNow())onPaymentChange?.(record.propertyId,record.tenantId,{paymentStatus:'Unpaid',paymentDate:'',paidBillMonth:null});
       toast.success('Payment undone');
     } catch (err) {
       toast.error(err.message || 'Could not undo payment.');
