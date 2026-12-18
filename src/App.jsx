@@ -537,7 +537,7 @@ function TopNav(props) {
 
 // ─── bed selector ────────────────────────────────────────────────────────────
 
-function BedSelector({ properties, propertyId, roomId, bedId, onPropertyChange, onRoomChange, onBedChange, editingBedId, reservedBedId }) {
+function BedSelector({ properties, propertyId, roomId, bedId, onPropertyChange, onRoomChange, onBedChange, editingBedId, reservedBedId, bookingMode, joinDate }) {
   const [rooms, setRooms] = useState([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
 
@@ -551,9 +551,11 @@ function BedSelector({ properties, propertyId, roomId, bedId, onPropertyChange, 
   }, [propertyId]);
 
   const selectedRoom = rooms.find(r => r.id === roomId);
-  // When editing or converting booking, include the target bed even if status='occupied' or 'reserved'
+  const notice = b => b?.status==='occupied' && b.occupancy?.notice_end_date;
+  const departure = notice(selectedRoom?.beds.find(b=>b.id===bedId));
   const isSelectableBed = b =>
-    b.status === 'available' ||
+    (b.status === 'available' && !b.booking) ||
+    (bookingMode && notice(b) && !b.booking) ||
     b.id === editingBedId ||
     b.id === reservedBedId ||
     b.id === bedId;
@@ -576,7 +578,8 @@ function BedSelector({ properties, propertyId, roomId, bedId, onPropertyChange, 
       disabled: !propertyId || loadingRooms,
       options: rooms.map(r => {
         const free = r.beds?.filter(isSelectableBed).length ?? 0;
-        return { value: r.id, label: `Room ${r.room_number}${isAcRoom(r.id) ? ' · AC · ₹9,000' : ''} (${free} free)`, disabled: free === 0 };
+        const leaving = r.beds.filter(b=>isSelectableBed(b) && notice(b)).length;
+        return { value: r.id, label: `Room ${r.room_number}${isAcRoom(r.id) ? ' · AC · ₹9,000' : ''} (${free-leaving} free${leaving?' · '+leaving+' on notice':''})`, disabled: free === 0 };
       }),
       placeholder: loadingRooms ? 'Loading…' : 'Select room',
     },
@@ -586,7 +589,7 @@ function BedSelector({ properties, propertyId, roomId, bedId, onPropertyChange, 
       disabled: !roomId,
       options: availableBeds.map(b => ({
         value: b.id,
-        label: b.status === 'reserved' ? `Bed ${b.bed_number} (Reserved)` : `Bed ${b.bed_number}`,
+        label: notice(b) ? `Bed ${b.bed_number} · Vacating ${notice(b)}` : b.status === 'reserved' ? `Bed ${b.bed_number} (Reserved)` : `Bed ${b.bed_number}`,
       })),
       placeholder: 'Select bed',
     },
@@ -614,6 +617,9 @@ function BedSelector({ properties, propertyId, roomId, bedId, onPropertyChange, 
           </div>
         </label>
       ))}
+      {departure && !editingBedId && <p role="status" className="sm:col-span-2 rounded-xl bg-violet-50 p-3 text-sm text-violet-900">
+        {bookingMode ? (joinDate<departure ? 'Choose a joining date on or after '+departure+'.' : 'On notice until '+departure+'. The current tenant stays active until checkout.') : 'Complete the current tenant’s checkout before check-in.'}
+      </p>}
     </div>
   );
 }
@@ -916,6 +922,8 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
             </FormSection>
             <FormSection kind="room" title="Room assignment">
               <BedSelector
+                bookingMode={bookingMode}
+                joinDate={form.joinDate}
                 properties={properties}
                 propertyId={form.propertyId}
                 roomId={form.roomId}

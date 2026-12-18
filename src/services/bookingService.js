@@ -58,7 +58,7 @@ export async function createBooking(propertyId, _organizationId, { roomId, bedId
   const { error: bedError } = await supabase
     .from('beds')
     .update({ status: 'reserved' })
-    .eq('id', bedId);
+    .eq('id', bedId).eq('status','available');
   if (bedError) throw bedError;
 
   return data;
