@@ -23,7 +23,7 @@ import { Requests } from './BookingPortal'
 import { fetchBookings, saveFutureBooking } from './services/bookingService';
 import { hasSupabaseConfig } from './lib/supabase';
 import { STATUS, computeRecordStatus, computeTenantStatus } from './utils/paymentStatus';
-import { isAcRoom, AC_MONTHLY_RENT } from './utils/roomPricing';
+import { isAcRoom, defaultMonthlyRent } from './utils/roomPricing';
 import { calculateMoveInFinancials, isBusinessExpense } from './utils/financialEngine';
 import RoomsPage from './RoomsPage';
 import { WorkspaceSearch, DailyAttention } from './components/DailyWorkspace';
@@ -628,8 +628,8 @@ function BedSelector({ properties, propertyId, roomId, bedId, onPropertyChange, 
 
 const emptyForm = {
   name: '', phone: '', propertyId: '', roomId: '', bedId: '',
-  monthlyRent: '7000',
-  admissionFee: '500', depositAmount: '500', moveInCollection: '8000',
+  monthlyRent: String(defaultMonthlyRent()),
+  admissionFee: '500', depositAmount: '500', moveInCollection: String(defaultMonthlyRent() + 1000),
 };
 
 function newStay() {
@@ -660,9 +660,11 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   const [guestError, setGuestError] = useState('');
   const [guestPhotoFile, setGuestPhotoFile] = useState(null);
   const [guestPhotoPreview, setGuestPhotoPreview] = useState(null);
+  const rentEdited = useRef(false);
   const [advanceAlreadyPaid, setAdvanceAlreadyPaid] = useState(0);
 
   useEffect(() => {
+    rentEdited.current = false;
     admissionRequest.current = null;
     setPayment('');
     setReceipt({method:'UPI',reference:''});
@@ -698,7 +700,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
         ...emptyForm,
         propertyId: prefill.propertyId ?? defaultPropertyId ?? '',
         roomId: prefill.roomId ?? '',
-        monthlyRent: isAcRoom(prefill.roomId) ? String(AC_MONTHLY_RENT) : emptyForm.monthlyRent,
+        monthlyRent: String(defaultMonthlyRent(prefill.roomId, prefill.plan)),
         bedId: prefill.bedId ?? '',
         name: prefill.prefillName ?? '',
         phone: localPhone,
@@ -929,7 +931,11 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                 roomId={form.roomId}
                 bedId={form.bedId}
                 onPropertyChange={v => set('propertyId', v)}
-                onRoomChange={v => setForm(f => ({ ...f, roomId: v, monthlyRent: initialTenant ? f.monthlyRent : isAcRoom(v) ? String(AC_MONTHLY_RENT) : isAcRoom(f.roomId) ? emptyForm.monthlyRent : f.monthlyRent }))}
+                onRoomChange={v => setForm(f => ({
+                  ...f, roomId: v,
+                  monthlyRent: initialTenant || prefill?.terms?.monthlyRent != null || rentEdited.current
+                    ? f.monthlyRent : String(defaultMonthlyRent(v, prefill?.plan)),
+                }))}
                 onBedChange={v => set('bedId', v)}
                 editingBedId={initialTenant?.bedId}
                 reservedBedId={prefill?.bedId}
@@ -939,7 +945,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block sm:col-span-2">
                   <Label>Monthly rent{isAcRoom(form.roomId) ? ' · AC standard ₹9,000' : ''}</Label>
-                  <MoneyInput value={form.monthlyRent} onChange={v => set('monthlyRent', v)} className="mt-1.5" />
+                  <MoneyInput value={form.monthlyRent} onChange={v => { rentEdited.current = true; set('monthlyRent', v); }} className="mt-1.5" />
                 </label>
                 <label className="block">
                   <Label>Join date</Label>
@@ -2701,7 +2707,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         bookingOnly: action === 'booking', propertyId: request.property_id, sourceRequest: request.id,
         prefillName: request.full_name, prefillPhone: request.phone, joinDate: action === 'tenant' || request.arrival < dateInIndia() ? dateInIndia() : request.arrival,
         plan: request.plan,
-        terms: { monthlyRent: request.plan === 'ac' ? '9000' : '7500', admissionFee: '500', depositAmount: '500' },
+        terms: { admissionFee: '500', depositAmount: '500' },
       });
       navigateTo('tenants');
       return;
