@@ -685,6 +685,12 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
   const duePaise = Math.round(Number(record.amount) * 100);
   const deductionPaise = duePaise - amountPaise;
   const partial = deductionPaise > 0 && reason === 'partial';
+  const [warning,setWarning]=useState(null);
+  const [verified,setVerified]=useState(false);
+  const signature=JSON.stringify([record.id,record.amount,receipt.method,receipt.reference,receiptDate,amount,reason]);
+  const duplicate=warning?.code==='P4102' && warning.signature===signature;
+  const settled=warning?.code==='P4101';
+  const blocked=settled || (duplicate && !verified);
   const canSave = Number.isSafeInteger(amountPaise) && amountPaise > 0 && deductionPaise >= 0
     && (deductionPaise === 0 || Boolean(reason));
 
@@ -696,13 +702,18 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (!canSave || editingDue || saving.current) return;
+    if (!canSave || editingDue || saving.current || blocked) return;
     saving.current = true;
     setBusy(true);
     setError('');
     try {
-      await onConfirm(amountPaise / 100, deductionPaise > 0 && !partial ? reason : null, chooseReceiptDate ? receiptDate : undefined, {...receipt, partial});
+      await onConfirm(amountPaise / 100, deductionPaise > 0 && !partial ? reason : null, chooseReceiptDate ? receiptDate : undefined, {...receipt, partial, confirmDuplicate:duplicate && verified});
     } catch (err) {
+      setVerified(false);
+      if (err.code==='P4101' || err.code==='P4102') {
+        setWarning({code:err.code,message:err.message,signature});
+        return;
+      }
       setError(err.message || 'Could not record the payment.');
     } finally {
       saving.current = false;
@@ -812,9 +823,16 @@ export function CollectModal({ record, context, onConfirm, onCancel, onCorrectDu
           {error && <p role="alert" className="text-sm text-coral">{error}</p>}
         </div>
 
+        {(duplicate || settled) && <div className="mx-5 rounded-xl bg-amber-50 p-3 text-sm text-ink">
+          <p role="alert" className="font-semibold">{warning.message}</p>
+          {duplicate && <label className="mt-2 flex items-center gap-2">
+            <input type="checkbox" checked={verified} disabled={busy} onChange={e=>setVerified(e.target.checked)} />
+            I checked the transfer and this entry is intentional.
+          </label>}
+        </div>}
         <div className="flex shrink-0 gap-2 border-t border-border bg-white px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <Btn variant="secondary" disabled={busy} onClick={onCancel} className="min-h-11 flex-1">Cancel</Btn>
-          <Btn type="submit" variant="primary" disabled={busy || editingDue || !canSave} className="min-h-11 min-w-0 flex-[2] break-words disabled:opacity-50">
+          <Btn type="submit" variant="primary" disabled={busy || editingDue || !canSave || blocked} className="min-h-11 min-w-0 flex-[2] break-words disabled:opacity-50">
             {busy ? 'Saving…' : canSave ? `Record ${fmt(amountPaise / 100, 2)}` : 'Record payment'}
           </Btn>
         </div>
