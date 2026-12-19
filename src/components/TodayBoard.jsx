@@ -11,7 +11,7 @@ const BED_STATES = [
   { key: 'due', label: 'Due soon', cell: 'bg-due' },
   { key: 'late', label: 'Overdue', cell: 'bg-late' },
   { key: 'ok', label: 'Not due yet', cell: 'bg-settled' },
-  { key: 'book', label: 'Booked', cell: 'border border-[#2563eb] bg-[#c5dcff]' },
+  { key: 'book', label: 'Booked', cell: 'border-[1.5px] border-dashed border-booked' },
   { key: 'empty', label: 'Empty', cell: 'border-[1.5px] border-ink/25' },
 ];
 const CELL = Object.fromEntries(BED_STATES.map(s => [s.key, s.cell]));
@@ -101,18 +101,18 @@ function BedMap({ property, showName, onRooms, onRoom }) {
         </button>
       )}
       {property.floors.map(([floor, rooms]) => (
-        <div key={floor || 'other'}>
-          <div className={rooms.length === 5 ? 'today-floor' : 'flex flex-wrap gap-1.5'}>
+        <div key={floor || 'other'} className="grid grid-cols-[1rem_minmax(0,1fr)] items-center gap-1 sm:gap-3">
+          <span className="font-display text-[11px] font-semibold text-slate2">{floor}</span>
+          <div className="flex flex-wrap gap-x-1 sm:gap-1.5">
             {rooms.map(room => (
               <button key={room.id} type="button" onClick={() => onRoom(room.id)}
                 aria-label={property.name + ' room ' + room.number + ', view beds'}
                 title={room.beds.map(b => b.title).join('\n')}
-                className="flex w-[48px] max-w-full flex-col items-center gap-1 rounded-[10px] border border-ink/[0.08] bg-white/70 pb-1.5 pt-1 hover:border-tint/50 focus-visible:outline-tint">
-                <span className="text-[11px] font-semibold leading-4 text-slate2">{room.number}</span>
-                <span className="grid grid-cols-2 gap-1">
+                className="flex min-h-11 w-10 items-center justify-center rounded-lg focus-visible:outline-tint sm:min-h-0">
+                <span className="grid grid-cols-2 gap-[3px] rounded-[7px] border border-ink/[0.07] bg-ink/[0.03] p-1 hover:border-tint/50">
                   {room.beds.map(bed => (
                     <i key={bed.id} aria-hidden="true" title={bed.title}
-                      className={`today-bed block h-3 w-4 rounded-[3px] ${CELL[bed.state]}`}
+                      className={`today-bed block h-[10px] w-[13px] rounded-[3px] ${CELL[bed.state]}`}
                       style={{
                         boxShadow: bed.notice ? 'inset 0 -3px #8036d8, inset 0 -4px white' : undefined,
                         outline: bed.future ? '1.5px solid #2563eb' : undefined,
@@ -237,19 +237,19 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent }) 
         <p className="font-display text-[40px] font-bold leading-none tracking-tight tabular-nums text-ink">
           {staying}<span className="ml-2 font-sans text-[17px] font-medium tracking-normal text-slate2">staying tonight</span>
         </p>
-        <p className="mt-1.5 text-sm text-slate2">
-          <b className="font-semibold text-ink">{counts.empty} available</b> of {total} beds
-        </p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 text-sm text-slate2"><span>
+          <b className="font-semibold text-ink">{counts.empty} available</b> of {total} beds</span>
         {(counts.book > 0 || notices.length > 0) && (
-          <div className="mt-1 flex flex-wrap gap-x-4 text-sm font-semibold">
-            {counts.book > 0 && <button type="button" className="flex min-h-11 items-center gap-1 text-[#1d4ed8]" onClick={() => setPanel({key:'book'})}>
+          <div className="flex flex-wrap gap-x-3 text-sm font-medium">
+            {counts.book > 0 && <button type="button" className="flex min-h-11 sm:min-h-6 items-center gap-1 text-[#1d4ed8]" onClick={() => setPanel({key:'book'})}>
               {counts.book} upcoming {counts.book === 1 ? 'booking' : 'bookings'} <ChevronRight size={14}/>
             </button>}
-            {notices.length > 0 && <button type="button" className="flex min-h-11 items-center gap-1 text-[#7030bb]" onClick={() => setPanel({key:'notice'})}>
+            {notices.length > 0 && <button type="button" className="flex min-h-11 sm:min-h-6 items-center gap-1 text-[#7030bb]" onClick={() => setPanel({key:'notice'})}>
               {notices.length} vacating <ChevronRight size={14}/>
             </button>}
           </div>
         )}
+        </div>
         {overlap > 0 && <p className="text-xs text-slate2">{overlap === 1 ? '1 booking is for a bed' : overlap + ' bookings are for beds'} currently on notice.</p>}
         {panel && <BedDetails key={panel.roomId || panel.key} rows={rows}
           title={panel.roomId ? 'Room ' + (rows[0]?.room.number ?? '') : panel.key === 'book' ? 'Upcoming bookings' : 'Upcoming departures'}
@@ -268,7 +268,7 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent }) 
           {visible.map(p => <BedMap key={p.id} property={p} showName={many && shown === 'all'} onRooms={onRooms} onRoom={openRoom} />)}
         </div>
         {total === 0 && <p className="mt-3 text-sm text-slate2">No rooms set up yet.</p>}
-        <div className="mt-4 grid grid-cols-2 items-center gap-x-2 gap-y-1 sm:grid-cols-3 lg:grid-cols-4 border-t border-ink/[0.08] pt-3.5 text-[13px] text-slate2">
+        <div className="mt-4 grid grid-cols-2 items-center gap-x-4 gap-y-1 sm:flex sm:flex-wrap border-t border-ink/[0.08] pt-3.5 text-[13px] text-slate2">
           {BED_STATES.filter(s => counts[s.key] || ['paid', 'empty'].includes(s.key)).map(s => s.key === 'book' ? (
             <button key={s.key} type="button" onClick={() => setPanel({key:'book'})}
               className="flex min-h-11 items-center gap-1.5 font-semibold text-[#1d4ed8]">

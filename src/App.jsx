@@ -1,3 +1,4 @@
+import { checkInStatus } from './utils/checkInStatus';
 import { ReceiptFields } from './components/ui';
 import { MessageDialog, stayBOrg } from './BookingWhatsApp'
 import MealAdmin from './MealAdmin'
@@ -537,19 +538,7 @@ function TopNav(props) {
 
 // ─── bed selector ────────────────────────────────────────────────────────────
 
-function BedSelector({ properties, propertyId, roomId, bedId, onPropertyChange, onRoomChange, onBedChange, editingBedId, reservedBedId, bookingMode, joinDate }) {
-  const [rooms, setRooms] = useState([]);
-  const [loadingRooms, setLoadingRooms] = useState(false);
-
-  useEffect(() => {
-    if (!propertyId) { setRooms([]); return; }
-    setLoadingRooms(true);
-    fetchRoomsWithBeds(propertyId)
-      .then(setRooms)
-      .catch(console.error)
-      .finally(() => setLoadingRooms(false));
-  }, [propertyId]);
-
+function BedSelector({ rooms, loadingRooms, properties, propertyId, roomId, bedId, onPropertyChange, onRoomChange, onBedChange, editingBedId, reservedBedId, bookingMode, joinDate }) {
   const selectedRoom = rooms.find(r => r.id === roomId);
   const notice = b => b?.status==='occupied' && b.occupancy?.notice_end_date;
   const departure = notice(selectedRoom?.beds.find(b=>b.id===bedId));
@@ -648,6 +637,24 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   const [payment, setPayment] = useState('');
   const [receipt, setReceipt] = useState({method:'UPI',reference:''});
   const [checkIn, setCheckIn] = useState(false);
+  const [roomData, setRoomData] = useState(null);
+  const propertyId = form.propertyId;
+  const bookingId = prefill?.bookingId;
+  useEffect(() => {
+    let active = true;
+    setRoomData(null);
+    if (!propertyId) return;
+    fetchRoomsWithBeds(propertyId)
+      .then(rooms => { if (active) setRoomData({ propertyId, rooms }); })
+      .catch(() => { if (active) setRoomData({ propertyId, rooms: [], error: true }); });
+    return () => { active = false; };
+  }, [propertyId, bookingId]);
+  const loadingRooms = !!propertyId && roomData?.propertyId !== propertyId;
+  const rooms = loadingRooms ? [] : roomData?.rooms ?? [];
+  const selectedBed = rooms.find(r => r.id === form.roomId)?.beds.find(b => b.id === form.bedId);
+  const readiness = loadingRooms ? 'Checking availability…' :
+    checkInStatus(selectedBed, bookingId, form.joinDate, dateInIndia());
+  const blocked = !!bookingId && readiness !== 'Ready to check in';
   const bookingMode = !initialTenant && (prefill?.bookingOnly || form.joinDate > dateInIndia()
     || (prefill?.bookingId && !checkIn) || Number(payment) > 0);
   const submitLabel = initialTenant ? 'Save changes' : bookingMode ? 'Save booking' : prefill?.bookingId ? 'Confirm check-in' : 'Add tenant';
@@ -778,6 +785,10 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
     const today = dateInIndia();
     if (initialTenant && form.joinDate > today) {
       setPhoneError('Join date cannot be in the future');
+      return;
+    }
+    if (!bookingMode && blocked) {
+      setPhoneError(readiness);
       return;
     }
     if (!bookingMode && prefill?.bookingId && form.bedId !== prefill.bedId) {
@@ -923,7 +934,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
               </div>
             </FormSection>
             <FormSection kind="room" title="Room assignment">
-              <BedSelector
+              <BedSelector rooms={rooms} loadingRooms={loadingRooms}
                 bookingMode={bookingMode}
                 joinDate={form.joinDate}
                 properties={properties}
@@ -1079,13 +1090,15 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
 
             {prefill?.bookingId && (
               <button type="button" className="min-h-11 w-full rounded-xl border border-border text-sm font-semibold text-tint disabled:text-slate2"
-                disabled={!form.joinDate || form.joinDate > dateInIndia() || Number(payment) > 0}
+                disabled={!checkIn && (blocked || Number(payment) > 0)}
                 onClick={() => setCheckIn(value => !value)}>
-                {checkIn ? 'Back to booking' : 'Convert to tenant'}
-                {form.joinDate > dateInIndia() ? ` from ${form.joinDate}` : Number(payment) > 0 ? ' · Save payment first' : ''}
+                {checkIn ? 'Back to booking' : blocked ? readiness : 'Ready to check in'}
+                {!checkIn && readiness === 'Upcoming' ? ` from ${form.joinDate}` : Number(payment) > 0 ? ' · Save payment first' : ''}
               </button>
             )}
-            {checkIn && <p role="status" className="text-sm">Confirm check-in to start rent on {form.joinDate}.</p>}
+            {roomData?.error && <p role="alert">Could not load beds. Reopen the form to retry.</p>}
+            {bookingId && readiness === 'Awaiting checkout' && <p role="status" className="text-sm text-amber-800">Awaiting checkout. Check out the current tenant in Rooms first.</p>}
+            {checkIn && !blocked && <p role="status" className="text-sm">Confirm check-in to start rent on {form.joinDate}.</p>}
             {bookingMode ? (
               <p role="status" className="rounded-xl bg-mist p-3 text-sm text-ink">
                 Bed reserved only. Rent starts when you confirm check-in. Capture ID at check-in.
@@ -1106,7 +1119,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
             {phoneError && <p role="alert" className="text-sm text-coral">{phoneError}</p>}
             <Btn
               variant="primary"
-              disabled={saving}
+              disabled={saving || (!bookingMode && blocked)}
               className="w-full !bg-tint py-3 justify-center hover:!bg-green-hover"
               onClick={undefined}
               {...{ type: 'submit' }}

@@ -1,3 +1,4 @@
+import { checkInStatus } from './utils/checkInStatus';
 import { ReceiptFields } from './components/ui';
 import { BookingWhatsApp, stayBOrg } from './BookingWhatsApp'
 import StayMessage from './components/StayMessage';
@@ -1050,6 +1051,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
       {allBookedBeds.map(({ room, bed, booking }) => {
         const place = `${room.property.name} · Room ${room.room_number} · Bed ${bed.bed_number}`;
         const date = booking.expected_join_date;
+        const readiness = checkInStatus(bed, booking.id, date, dateInIndia());
         const advance = Number(booking.advance_amount || 0);
         const open = (convert = false) => onConvertBooking({
           ...booking, property_id: room.property.id, room_id: room.id, bed_id: bed.id, convert,
@@ -1086,9 +1088,9 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
                 <button type="button" className="min-h-11 font-semibold" onClick={() => open()}>Edit booking</button>
                 {booking.organization_id === stayBOrg ? <BookingWhatsApp booking={booking}/> :
                   <StayMessage phone={booking.phone} text={message}>WhatsApp confirmation</StayMessage>}
-                <button type="button" disabled={!!bed.tenant || date > dateInIndia()} onClick={() => open(true)}
+                <button type="button" disabled={readiness !== 'Ready to check in'} onClick={() => open(true)}
                   className="min-h-11 font-semibold text-tint disabled:text-slate2">
-                  {bed.tenant ? 'Check out current tenant first' : 'Convert to tenant'+(date > dateInIndia() ? ' from '+formatJoinDate(date) : '')}
+                  {readiness}{readiness === 'Upcoming' && date && ' · '+formatJoinDate(date)}
                 </button>
               </div>
             </details>
