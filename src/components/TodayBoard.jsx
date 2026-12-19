@@ -15,8 +15,16 @@ const BED_STATES = [
   { key: 'empty', label: 'Empty', cell: 'border-[1.5px] border-ink/25' },
 ];
 const CELL = Object.fromEntries(BED_STATES.map(s => [s.key, s.cell]));
-const FLOOR_ORDER = { G: 0, F: 1, S: 2, T: 3, FO: 4 };
-const floorOf = roomNumber => String(roomNumber).match(/^([A-Za-z]+)\d/)?.[1].toUpperCase() ?? '';
+const FLOOR_ORDER = { FO: 0, T: 1, S: 2, F: 3, G: 4 };
+const STAYB_PROPERTY = 'ab8a2c26-c6fd-436d-8c10-6fa3a826743c';
+function roomFloor(propertyId, number) {
+  if (propertyId === STAYB_PROPERTY) {
+    if (/^(1[6-9]|20)$/.test(number)) return 'S';
+    if (/^1[1-5]$/.test(number)) return 'F';
+    if (String(number) === '10') return 'G';
+  }
+  return String(number).match(/^([A-Za-z]+)\d/)?.[1].toUpperCase() ?? '';
+}
 const floorRank = floor => FLOOR_ORDER[floor] ?? (floor ? 50 + floor.charCodeAt(0) : 99);
 const roomRank = roomNumber => parseInt(String(roomNumber).replace(/^\D+/, ''), 10) || 0;
 
@@ -58,6 +66,7 @@ export function buildModel(data, tenants, properties, ym) {
   };
   const props = data.groups.map(group => {
     const floors = new Map();
+    const floorOf = number => roomFloor(group.id, number);
     const rooms = [...group.rooms].sort((a, b) =>
       floorRank(floorOf(a.room_number)) - floorRank(floorOf(b.room_number)) || roomRank(a.room_number) - roomRank(b.room_number));
     for (const room of rooms) {
