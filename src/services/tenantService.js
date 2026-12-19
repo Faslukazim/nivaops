@@ -67,6 +67,7 @@ function toUiTenant(occupancy) {
   return {
     id: occupancy.tenant.id,
     occupancyId: occupancy.id,
+    previousStayId: occupancy.previous_stay_id,
     propertyId: occupancy.property_id,
     roomId: occupancy.room_id,
     bedId: occupancy.bed_id,
@@ -165,6 +166,14 @@ export async function fetchTenants(propertyId) {
   return data.map(toUiTenant);
 }
 
+export async function findStaysByPhone(propertyId, phone) {
+  const { data, error } = await supabase.rpc('find_stays_by_phone', {
+    p_property: propertyId, p_phone: phone,
+  });
+  if (error) throw error;
+  return data;
+}
+
 export async function createTenant(tenant) {
   if (!hasSupabaseConfig) {
     const tenants = readLocalTenants();
@@ -173,10 +182,11 @@ export async function createTenant(tenant) {
     return newTenant;
   }
 
-  const { requestId = crypto.randomUUID(), ...input } = tenant;
+  const { requestId = crypto.randomUUID(), previousStayId, ...input } = tenant;
   const depositAmount = Number(input.depositAmount ?? 0);
   const admissionFee = Number(input.admissionFee ?? 0);
-  const { data: occupancy, error } = await supabase.rpc('admit_tenant', {
+  const { data: occupancy, error } = await supabase.rpc(previousStayId ? 'readmit_tenant' : 'admit_tenant', {
+    ...(previousStayId && { p_previous: previousStayId }),
     p_request: requestId,
     p_input: {
       ...input,
