@@ -1,4 +1,5 @@
 import HomeMoveOuts from './components/HomeMoveOuts';
+import { ReturningTenant, useStayLookup } from './components/ReturningTenant';
 import { checkInStatus } from './utils/checkInStatus';
 import { ReceiptFields } from './components/ui';
 import { MessageDialog, stayBOrg } from './BookingWhatsApp'
@@ -658,7 +659,16 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   const blocked = !!bookingId && readiness !== 'Ready to check in';
   const bookingMode = !initialTenant && (prefill?.bookingOnly || form.joinDate > dateInIndia()
     || (prefill?.bookingId && !checkIn) || Number(payment) > 0);
-  const submitLabel = initialTenant ? 'Save changes' : bookingMode ? 'Save booking' : prefill?.bookingId ? 'Confirm check-in' : 'Add tenant';
+  const lookup = useStayLookup(!initialTenant && hasSupabaseConfig && (propertyId || properties[0]?.id), fullPhone);
+  const [returning, setReturning] = useState(null);
+  const previousStay = lookup.rows.find(row => row.stay_id === returning?.id && !row.current_stay);
+  const admissionIssue = initialTenant || bookingMode ? '' :
+    lookup.loading ? 'Checking past stays…' :
+    lookup.error ? 'Retry the phone check before admission.' :
+    lookup.rows.some(row => row.current_stay) ? 'This phone belongs to a current tenant.' :
+    returning && !previousStay ? 'Check the returning tenant again.' :
+    previousStay && form.joinDate < previousStay.left_on ? 'Joining date must be on or after the previous checkout.' : '';
+  const submitLabel = initialTenant ? 'Save changes' : bookingMode ? 'Save booking' : previousStay ? 'Confirm readmission' : prefill?.bookingId ? 'Confirm check-in' : 'Add tenant';
   const [phoneError, setPhoneError] = useState('');
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(initialTenant?.idPhotoUrl ?? null);
@@ -674,6 +684,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   useEffect(() => {
     rentEdited.current = false;
     admissionRequest.current = null;
+    setReturning(null);
     setPayment('');
     setReceipt({method:'UPI',reference:''});
     setCheckIn(Boolean(prefill?.convert && prefill.joinDate <= dateInIndia()));
@@ -765,6 +776,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (admissionIssue) return;
     const nameLower = form.name.trim().toLowerCase();
     if (BLOCKED_NAMES.some(b => nameLower === b || nameLower.startsWith(b + ' '))) {
       setPhoneError('Please enter the tenant\'s real name.');
@@ -810,6 +822,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
       await onSubmit({
         ...form,
         requestId: admissionRequest.current,
+        ...(!bookingMode && previousStay && { previousStayId: previousStay.stay_id }),
         saveAsBooking: Boolean(bookingMode),
         ...(bookingMode && { payment: Number(payment), receipt }),
         originalBed: prefill?.bookingId ? prefill.bedId : null,
@@ -928,11 +941,22 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                     value={form.phone}
                     className={inputCls}
                     placeholder="Mobile number or +91 number"
-                    onChange={e => { set('phone', e.target.value); setPhoneError(''); }} />
+                    onChange={e => {
+                      if (returning && form.name === returning.name) set('name', returning.original);
+                      setReturning(null);
+                      set('phone', e.target.value);
+                      setPhoneError('');
+                    }} />
                   <p className="mt-1 text-xs text-slate2">Include the country code for international numbers.</p>
                   {phoneError && <p className="mt-1 text-xs text-coral">{phoneError}</p>}
                 </div>
               </div>
+              <ReturningTenant lookup={lookup} selected={returning?.id} bookingMode={bookingMode}
+                onSelect={row => {
+                  setPhoneError('');
+                  setReturning(row ? { id: row.stay_id, name: row.resident_name, original: form.name } : null);
+                  set('name', row?.resident_name ?? returning?.original ?? '');
+                }} />
             </FormSection>
             <FormSection kind="room" title="Room assignment">
               <BedSelector rooms={rooms} loadingRooms={loadingRooms}
@@ -1117,10 +1141,11 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                 )}
               </div>
             </div>}
+            {admissionIssue && !lookup.loading && <p role="alert" className="text-sm text-due-ink">{admissionIssue}</p>}
             {phoneError && <p role="alert" className="text-sm text-coral">{phoneError}</p>}
             <Btn
               variant="primary"
-              disabled={saving || (!bookingMode && blocked)}
+              disabled={saving || Boolean(admissionIssue) || (!bookingMode && blocked)}
               className="w-full !bg-tint py-3 justify-center hover:!bg-green-hover"
               onClick={undefined}
               {...{ type: 'submit' }}
@@ -1144,6 +1169,7 @@ function TenantRowName({ tenant }) {
       <span className="block truncate text-sm font-semibold text-ink">{tenant.name}</span>
       <span className="mt-0.5 block truncate text-xs text-slate2">
         {tenant.propertyName && `${tenant.propertyName} · `}Room {tenant.roomNumber} · Bed {tenant.bedNumber}{tenant.noticeEndDate ? ' · On notice' : ''}
+        {tenant.previousStayId && <span className="font-semibold text-tint"> · Re-admitted</span>}
       </span>
     </span>
   );
