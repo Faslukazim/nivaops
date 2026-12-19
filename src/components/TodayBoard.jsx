@@ -109,14 +109,10 @@ function BedMap({ property, showName, onRooms, onRoom }) {
                 aria-label={property.name + ' room ' + room.number + ', view beds'}
                 title={room.beds.map(b => b.title).join('\n')}
                 className="flex min-h-11 w-10 items-center justify-center rounded-lg focus-visible:outline-tint sm:min-h-0">
-                <span className="grid grid-cols-2 gap-[3px] rounded-[7px] border border-ink/[0.07] bg-ink/[0.03] p-1 hover:border-tint/50">
+                <span className="grid grid-cols-2 gap-1 rounded-[7px] border border-ink/[0.07] bg-ink/[0.03] p-1 hover:border-tint/50">
                   {room.beds.map(bed => (
                     <i key={bed.id} aria-hidden="true" title={bed.title}
-                      className={`today-bed block h-[10px] w-[13px] rounded-[3px] ${CELL[bed.state]}`}
-                      style={{
-                        boxShadow: bed.notice ? 'inset 0 -3px #8036d8, inset 0 -4px white' : undefined,
-                        outline: bed.future ? '1.5px solid #2563eb' : undefined,
-                      }} />
+                      className={`today-bed block h-[10px] w-[13px] rounded-[3px] ${CELL[bed.state]} ${bed.notice ? 'bed-on-notice' : ''} ${bed.future ? 'has-next-booking' : ''}`} />
                   ))}
                 </span>
               </button>
@@ -220,8 +216,8 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent }) 
   const beds = visible.flatMap(property => property.floors.flatMap(([, rooms]) =>
     rooms.flatMap(room => room.beds.map(bed => ({ property, room, bed })))));
   const notices = beds.filter(x => x.bed.notice);
-  const overlap = notices.filter(x => x.bed.future).length;
-  counts.book += overlap;
+  const overlap = notices.filter(x => x.bed.future);
+  counts.book += overlap.length;
   const openRoom = roomId => setPanel({ roomId });
   const dateFor = x => panel?.key === 'book' ? x.bed.booking?.expected_join_date : x.bed.notice;
   const rows = !panel ? [] : panel.roomId
@@ -250,7 +246,14 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent }) 
           </div>
         )}
         </div>
-        {overlap > 0 && <p className="text-xs text-slate2">{overlap === 1 ? '1 booking is for a bed' : overlap + ' bookings are for beds'} currently on notice.</p>}
+        {overlap.map(({property, room, bed}) => (
+          <button key={bed.id} type="button" onClick={() => openRoom(room.id)}
+            className="flex min-h-11 items-center gap-2.5 px-1 text-left text-xs text-slate2">
+            <i aria-hidden="true" className={`bed-on-notice has-next-booking h-[10px] w-[13px] shrink-0 rounded-[3px] ${CELL[bed.state]}`} />
+            <span><b className="text-[#164acb]">{property.name} · {room.number} · Bed {bed.number}</b> · On notice and booked</span>
+            <ChevronRight size={14} aria-hidden="true" />
+          </button>
+        ))}
         {panel && <BedDetails key={panel.roomId || panel.key} rows={rows}
           title={panel.roomId ? 'Room ' + (rows[0]?.room.number ?? '') : panel.key === 'book' ? 'Upcoming bookings' : 'Upcoming departures'}
           onRoom={panel.roomId ? null : openRoom} onBooked={onBooked} onClose={() => setPanel(null)} />}
