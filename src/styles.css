@@ -172,13 +172,13 @@ dialog {
 }
 .bed-paid { background-color: #27b478; }
 .bed-booked {
-  border: 1px dashed #4977da;
-  background-color: #edf3ff;
+  border: 1px dashed theme('colors.reservation');
+  background-color: #e4f5ee;
 }
 .bed-on-notice {
-  box-shadow: inset 0 -3px #8053c6, inset 0 -4px white;
+  box-shadow: inset 0 -3px theme('colors.departure'), inset 0 -4px white;
 }
 .bed-on-notice.has-next-booking {
-  outline: 1px dashed #3668cf;
+  outline: 1px dashed theme('colors.reservation');
   outline-offset: 1px;
 }

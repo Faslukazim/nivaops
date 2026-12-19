@@ -53,7 +53,7 @@ export function DailyAttention({properties,tenants,active,revision,onFinance,onR
   const rows=[
     {label:'Overdue rent',sub:ready?people(overdue.length):'This billing month',count:ready?overdue.length:null,amount:ready?fmt(overdue.reduce((s,r)=>s+r.amount,0)):null,action:()=>onFinance('rent','check'),tone:'text-late bg-late/15',Icon:AlertTriangle},
     {label:'Rent due today',sub:ready?people(due.length):'This billing month',count:ready?due.length:null,amount:ready?fmt(due.reduce((s,r)=>s+r.amount,0)):null,action:()=>onFinance('rent','check'),tone:'text-due-ink bg-due/15',Icon:Clock3},
-    {label:'Checkouts to confirm',sub:'Notice period ended',count:checkout.length,amount:null,action:onRooms,tone:'text-booked bg-booked/15',Icon:DoorOpen},
+    {label:'Checkouts to confirm',sub:'Notice period ended',count:checkout.length,amount:null,action:onRooms,tone:'text-departure bg-departure/10',Icon:DoorOpen},
     {label:'Bills due',sub:'Next 7 days or overdue this month',count:bills?.length??null,amount:bills?fmt(bills.reduce((s,b)=>s+Number(b.remaining??b.amount),0)):null,action:()=>onFinance('upcoming'),tone:'text-slate2 bg-ink/[0.06]',Icon:ReceiptText},
   ];
   const lateList=overdue.map(r=>({...r,days:recordDaysOverdue(r,ym)})).sort((a,b)=>b.days-a.days);

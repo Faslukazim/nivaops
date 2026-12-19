@@ -29,6 +29,8 @@ export default {
         'due-ink':     '#A15C00',
         late:          '#EF4F57',
         booked:        '#5B8CFF',
+        reservation:   '#087568',
+        departure:     '#39443F',
         settled:       '#9AA7A0',
         tint:          '#0F8A4C',
         // Legacy aliases so nothing breaks:
