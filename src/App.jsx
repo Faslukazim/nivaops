@@ -1,3 +1,4 @@
+import HomeMoveOuts from './components/HomeMoveOuts';
 import { checkInStatus } from './utils/checkInStatus';
 import { ReceiptFields } from './components/ui';
 import { MessageDialog, stayBOrg } from './BookingWhatsApp'
@@ -1487,12 +1488,6 @@ function DashboardExpenses({ properties, active, onOpenExpenses }) {
 
 function DashboardPage({ tenants, allTenants, properties, active, revision, roomsVersion, hasRooms, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onRoomsFor, onViewTenant, onOpenFinanceTab, onAddTenant, onAddBooking, onConvertBooking, onEditNotice }) {
   const [showDetails, setShowDetails] = useState(false);
-  const notices = (allTenants ?? tenants).filter(t => t.noticeEndDate).sort((a, b) => a.noticeEndDate.localeCompare(b.noticeEndDate));
-  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
-  const [showAllNotices, setShowAllNotices] = useState(false);
-  const shownNotices = showAllNotices ? notices : notices.slice(0, 5);
-  const noticeDateLabel = date => new Date(date + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-  const nextDay = date => { const d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
   const roomSummary = [
     `${tenants.length} occupied`,
     pendingBookings.length > 0 ? `${pendingBookings.length} reserved` : null,
@@ -1515,7 +1510,9 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, room
         onBooked={onConvertBooking}
         onRooms={onRoomsFor} onOpenRent={() => onOpenFinanceTab('rent', 'check')} />
       <DailyAttention properties={properties} tenants={tenants} active={active} revision={revision} onFinance={onOpenFinanceTab} onRooms={onGoToRooms} upiId={upiId} onTenant={onViewTenant}/>
-      <section className="overflow-hidden rounded-[18px] bg-white shadow-card">
+      <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
+      <section className="min-w-0 overflow-hidden rounded-[18px] bg-white shadow-card">
+        <h2 className="px-4 pt-4 font-display text-[17px] font-semibold text-ink">Quick actions</h2>
         {quickActions.map(({ label, sub, Icon, onClick }, i) => (
           <button key={label} type="button" onClick={onClick} className="flex min-h-[58px] w-full items-center gap-3 px-4 text-left hover:bg-mist">
             <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] bg-tint/10 text-tint"><Icon className="h-[18px] w-[18px]" aria-hidden="true" /></span>
@@ -1526,20 +1523,9 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, room
           </button>
         ))}
       </section>
-      <section className="rounded-[18px] bg-white px-4 pb-2 pt-3.5 shadow-card">
-        <div className="flex items-center gap-1.5 text-[15px] font-semibold text-due-ink">
-          <DoorOpen className="h-4 w-4 shrink-0" aria-hidden="true" /><span className="whitespace-nowrap">Move-outs</span>
-          <span className="ml-auto text-right text-xs font-normal text-slate2">Vacate notices · expected</span>
-        </div>
-        <p className="mt-3 font-display text-[30px] font-semibold leading-none tracking-tight tabular-nums text-ink">{notices.length}<span className="ml-1.5 font-sans text-[15px] font-medium tracking-normal text-slate2">{notices.length === 1 ? 'bed frees up' : 'beds free up'}</span></p>
-        {shownNotices.length ? <div className="mt-2">{shownNotices.map((t, i) => (
-          <div key={t.id} className={`flex items-center justify-between gap-3 py-2.5 ${i ? 'border-t border-border' : ''}`}>
-            <span className="grid h-10 w-10 shrink-0 place-items-center whitespace-pre-line rounded-xl bg-due/15 text-center font-display text-[11px] font-semibold leading-tight text-due-ink">{noticeDateLabel(t.noticeEndDate).split(' ').slice(0, 2).join('\n')}</span>
-            <div className="min-w-0 flex-1"><p className="truncate text-[15px] font-semibold text-ink">{t.name}</p><p className="truncate text-[13px] text-slate2">{properties.find(p => p.id === t.propertyId)?.name ?? t.propertyName ?? 'Property'} · Room {t.roomNumber} · Bed {t.bedNumber}</p></div>
-            <div className="shrink-0 text-right"><p className="text-xs font-semibold text-due-ink">{t.noticeEndDate <= today ? 'Checkout pending' : `Free from ${noticeDateLabel(nextDay(t.noticeEndDate))}`}</p><button type="button" className="min-h-9 text-xs font-semibold text-tint" onClick={()=>onEditNotice(t)}>Edit notice</button></div>
-          </div>))}</div> : <p className="py-3 text-sm text-slate2">No scheduled move-outs.</p>}
-        {notices.length > 5 && <button type="button" className="min-h-11 w-full border-t border-border text-sm font-semibold text-tint" onClick={() => setShowAllNotices(v => !v)}>{showAllNotices ? 'Show less' : `Show all ${notices.length}`}</button>}
-      </section>
+      <HomeMoveOuts tenants={tenants} properties={properties} bookings={pendingBookings}
+        onEditNotice={onEditNotice} onBooked={onConvertBooking} />
+      </div>
       <h2 className="mb-0 mt-4 px-0.5 font-display text-[22px] font-bold tracking-tight text-ink">Accounts</h2>
       <BusinessHealth properties={properties} active={active} revision={revision} onOpenFinanceTab={onOpenFinanceTab} />
       <DashboardExpenses properties={properties} active={active} onOpenExpenses={() => onOpenFinanceTab('expenses', 'view')} />
@@ -2431,15 +2417,6 @@ export default function App({ session, organizationName, organizationId: orgIdPr
 
   const canAddProperty = plan === 'pro' || properties.length === 0;
 
-  const effectivePendingBookings = useMemo(() => {
-    return pendingBookings.filter(b => {
-      const isAlreadyActiveTenant = tenants.some(
-        t => t.bedId === b.bed_id && t.name?.trim().toLowerCase() === b.name?.trim().toLowerCase()
-      );
-      return !isAlreadyActiveTenant;
-    });
-  }, [pendingBookings, tenants]);
-
   const viewingTenant = viewingTenantId ? tenants.find(t => t.id === viewingTenantId) ?? null : null;
 
   const loadProperties = useCallback(async ({ background = false } = {}) => {
@@ -3047,7 +3024,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   onRoomsFor={id => { if (id) changeProperty(id); navigateTo('rooms'); }}
                   onViewTenant={setViewingTenantId}
                   movedOutThisMonth={movedOutThisMonth}
-                  pendingBookings={effectivePendingBookings}
+                  pendingBookings={pendingBookings}
                   onGoToRooms={() => navigateTo('rooms')}
                   onOpenFinanceTab={openFinanceTab}
                   onEditNotice={tenant => { setVacateShortcut({ dueDate: tenant.noticeEndDate }); setVacatingTenant(tenant); }}
