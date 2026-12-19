@@ -92,8 +92,8 @@ function RoomCard({ room, isSelected, onClick }) {
         <span>{isAcRoom(room.id) && <span className="font-medium text-ink">{fmt(AC_MONTHLY_RENT)}/bed · </span>}{occupied} occupied · {vacant} vacant{reserved > 0 ? ` · ${reserved} reserved` : ''}{notices > 0 && <span className="font-semibold text-amber"> · {notices} on notice</span>}</span>
         <span className="flex flex-wrap gap-1" aria-hidden="true">
           {room.beds.map(bed => (
-            <span key={bed.id} style={{boxShadow:bed.occupancy?.notice_end_date?'inset 0 -3px #8036d8':undefined,outline:bed.tenant && bed.booking?'1.5px solid #2563eb':undefined}}
-              className={`h-2.5 w-3.5 rounded-[3px] ${bed.tenant ? (bed.rentPayment?.status==='unpaid'?'bg-due':'bg-paid') : bed.booking ? 'border border-dashed border-booked' : 'border border-slate2/40 bg-white'}`} />
+            <span key={bed.id}
+              className={`h-2.5 w-3.5 rounded-[3px] ${bed.occupancy?.notice_end_date ? 'bed-on-notice' : ''} ${bed.tenant && bed.booking ? 'has-next-booking' : ''} ${bed.tenant ? (bed.rentPayment?.status==='unpaid'?'bg-due':'bg-paid') : bed.booking ? 'border border-dashed border-booked' : 'border border-slate2/40 bg-white'}`} />
           ))}
         </span>
       </div>

@@ -170,3 +170,9 @@ dialog {
 .entry-form .id-capture {
   @apply flex min-h-16 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-tint/40 bg-tint/5 text-sm font-semibold text-tint transition-colors hover:bg-tint/10 focus-within:ring-2 focus-within:ring-tint;
 }
+.bed-on-notice {
+  box-shadow: inset 0 -3px #8036d8, inset 0 -4px white;
+}
+.bed-on-notice.has-next-booking {
+  box-shadow: inset 0 -3px #8036d8, inset 0 -4px white, 0 0 0 1px white, 0 0 0 3px #164acb;
+}
