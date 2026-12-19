@@ -84,9 +84,8 @@ export default function FinanceOverview({company,canViewBills,onOpen}) {
             {amountRow('Estimated costs already included',estimates)}
             {amountRow('Extra spending projected',f.extra)}
             {amountRow('Operating profit forecast',f.expected)}
-            {amountRow('Projected amount after full EMIs',f.afterEmi)}
           </dl>
-          <p className="mt-2 text-xs text-slate2">The forecast adds spending projected for the remaining {f.left} days. The after-EMI amount deducts {money(f.emi)} in full instalments, including principal.</p>
+          <p className="mt-2 text-xs text-slate2">The forecast adds spending projected for the remaining {f.left} days.</p>
         </details>
       </Card>
       {canViewBills && <Card className="min-w-0 px-4 pb-4">
