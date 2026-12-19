@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, IndianRupee } from 'lucide-react';
 import { fmt } from './ui';
-import { fetchRoomsWithBeds } from '../services/propertyService';
+import { fetchRoomsWithOccupants } from '../services/propertyService';
 import { ensurePaymentRecords, fetchPaymentRecords } from '../services/paymentService';
 import { computeRecordStatus, STATUS } from '../utils/paymentStatus';
 import { kolkataToday } from '../utils/upcomingBills';
@@ -30,7 +30,7 @@ function useTodayData({ properties, active, refreshKey, roomsVersion }) {
     let current = true;
     Promise.all(ids.split(',').map(async id => {
       await ensurePaymentRecords(id, ym);
-      const [rooms, records] = await Promise.all([fetchRoomsWithBeds(id), fetchPaymentRecords(id, ym)]);
+      const [rooms, records] = await Promise.all([fetchRoomsWithOccupants(id), fetchPaymentRecords(id, ym)]);
       return { id, rooms, records };
     }))
       .then(groups => { if (current) setSnapshot({ ids, ym, groups }); })

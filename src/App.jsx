@@ -16,7 +16,7 @@ import { createTenant, deleteTenant, vacateTenant, giveVacateNotice, cancelVacat
 import { addIncomeRecord, uploadIdPhoto, saveTenantIdPhoto, fetchIncomeRecords } from './services/incomeService';
 import { ensurePaymentRecords, fetchPaymentRecords, fetchRentReceipts } from './services/paymentService';
 import { logActivity, fetchRecentActivity } from './services/activityService';
-import { fetchProperties, fetchRoomsWithBeds, updatePropertyUpiId, updatePropertyName, createProperty, deleteProperty } from './services/propertyService';
+import { fetchProperties, fetchRoomsWithBeds, fetchRoomsWithOccupants, updatePropertyUpiId, updatePropertyName, createProperty, deleteProperty } from './services/propertyService';
 import { fetchExpenses, fetchCommonExpenses } from './services/financeService';
 import { seedSampleWorkspace, clearSampleWorkspace } from './services/seedService';
 import { dateInIndia } from './utils/receiptDate';
@@ -644,7 +644,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
     let active = true;
     setRoomData(null);
     if (!propertyId) return;
-    fetchRoomsWithBeds(propertyId)
+    fetchRoomsWithOccupants(propertyId)
       .then(rooms => { if (active) setRoomData({ propertyId, rooms }); })
       .catch(() => { if (active) setRoomData({ propertyId, rooms: [], error: true }); });
     return () => { active = false; };
