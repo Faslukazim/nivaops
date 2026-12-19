@@ -10,7 +10,7 @@ const BED_STATES = [
   { key: 'paid', label: 'Paid', cell: 'bed-paid' },
   { key: 'due', label: 'Due soon', cell: 'bg-due' },
   { key: 'late', label: 'Overdue', cell: 'bg-late' },
-  { key: 'ok', label: 'Not due yet', cell: 'bg-[#95a3b4]' },
+  { key: 'ok', label: 'Not due yet', cell: 'bg-settled' },
   { key: 'book', label: 'Booked', cell: 'bed-booked' },
   { key: 'empty', label: 'Empty', cell: 'border border-ink/30 bg-white' },
 ];
@@ -200,8 +200,8 @@ function BedDetails({ title, rows, onClose, onBooked, onRoom }) {
           <div key={bed.id} className="border-t border-border py-3 text-sm">
             <p className="font-semibold">{property.name} · Room {room.number} · Bed {bed.number}</p>
             <p className="mt-1 text-slate2">{[bed.resident, BED_STATES.find(s => s.key === bed.state).label].filter(Boolean).join(' · ')}</p>
-            {bed.notice && <p className="mt-1 text-[#7030bb]">Vacating {shortDate(bed.notice)}</p>}
-            {bed.booking && <p className="mt-1 text-[#1d4ed8]">{bed.booking.name || 'Booked'} · Joining {shortDate(bed.booking.expected_join_date)}</p>}
+            {bed.notice && <p className="mt-1 text-departure">Vacating {shortDate(bed.notice)}</p>}
+            {bed.booking && <p className="mt-1 text-reservation">{bed.booking.name || 'Booked'} · Joining {shortDate(bed.booking.expected_join_date)}</p>}
             <div className="flex gap-5 font-semibold text-tint">
               {onRoom && <button type="button" className="min-h-11" onClick={() => onRoom(room.id)}>View room</button>}
               {bed.booking && onBooked && <button type="button" className="min-h-11" onClick={() => {
@@ -246,10 +246,10 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent }) 
           <b className="font-semibold text-ink">{counts.empty} available</b> of {total} beds</span>
         {(counts.book > 0 || notices.length > 0) && (
           <div className="flex flex-wrap gap-x-3 text-sm font-medium">
-            {counts.book > 0 && <button type="button" className="flex min-h-11 sm:min-h-6 items-center gap-1 text-[#1d4ed8]" onClick={() => setPanel({key:'book'})}>
+            {counts.book > 0 && <button type="button" className="flex min-h-11 sm:min-h-6 items-center gap-1 text-reservation" onClick={() => setPanel({key:'book'})}>
               {counts.book} upcoming {counts.book === 1 ? 'booking' : 'bookings'} <ChevronRight size={14}/>
             </button>}
-            {notices.length > 0 && <button type="button" className="flex min-h-11 sm:min-h-6 items-center gap-1 text-[#7030bb]" onClick={() => setPanel({key:'notice'})}>
+            {notices.length > 0 && <button type="button" className="flex min-h-11 sm:min-h-6 items-center gap-1 text-departure" onClick={() => setPanel({key:'notice'})}>
               {notices.length} vacating <ChevronRight size={14}/>
             </button>}
           </div>
@@ -275,7 +275,7 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent }) 
         <div className="mt-4 grid grid-cols-2 items-center gap-x-4 gap-y-1 sm:flex sm:flex-wrap border-t border-ink/[0.08] pt-3.5 text-[13px] text-slate2">
           {BED_STATES.filter(s => counts[s.key] || ['paid', 'empty'].includes(s.key)).map(s => s.key === 'book' ? (
             <button key={s.key} type="button" onClick={() => setPanel({key:'book'})}
-              className="flex min-h-11 items-center gap-1.5 font-semibold text-[#1d4ed8]">
+              className="flex min-h-11 items-center gap-1.5 font-semibold text-reservation">
               <i aria-hidden="true" className={`block h-2 w-3 rounded-[2px] ${s.cell}`} />
               Booked {counts.book}<ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -285,7 +285,7 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent }) 
               <b className="font-display font-semibold tabular-nums text-ink">{counts[s.key]}</b>
             </span>
           ))}
-          {notices.length>0 && <button type="button" onClick={() => setPanel({key:'notice'})} className="flex min-h-11 items-center gap-1.5 font-semibold text-[#7030bb]"><i className="h-[3px] w-3 rounded bg-[#8053c6]"/>Vacating <b>{notices.length}</b><ChevronRight size={14}/></button>}
+          {notices.length>0 && <button type="button" onClick={() => setPanel({key:'notice'})} className="flex min-h-11 items-center gap-1.5 font-semibold text-departure"><i className="h-[3px] w-3 rounded bg-departure"/>Vacating <b>{notices.length}</b><ChevronRight size={14}/></button>}
         </div>
         {(!many || shown !== 'all') && (
           <button type="button" onClick={() => onRooms(shown === 'all' ? model.props[0]?.id : shown)}
