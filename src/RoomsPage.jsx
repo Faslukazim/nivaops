@@ -103,7 +103,7 @@ function RoomCard({ room, isSelected, onClick }) {
 
 // ─── Move bed form ────────────────────────────────────────────────────────────
 
-function MoveBedForm({ tenant, fromRoomId, rooms, onConfirm, onCancel, saving }) {
+export function MoveBedForm({ tenant, fromRoomId, rooms, onConfirm, onCancel, saving }) {
   const [destRoomId, setDestRoomId] = useState('');
   const [destBedId, setDestBedId] = useState('');
 
@@ -460,7 +460,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
       )}
 
       {vacating && (
-        <VacateModal
+        <VacateModal booking={booking}
           tenant={{
             id: tenant.id,
             name: tenant.name,

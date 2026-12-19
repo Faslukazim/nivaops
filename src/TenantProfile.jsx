@@ -1,4 +1,8 @@
 import StayMessage from './components/StayMessage';
+import { nextRenewal, received } from './utils/stayReview';
+import { earlierStay, mealPlan } from './services/tenantService';
+import { fetchRoomsWithOccupants } from './services/propertyService';
+import { MoveBedForm } from './RoomsPage';
 import { dateInIndia } from './utils/receiptDate';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -25,10 +29,111 @@ function formatMonth(month) {
   return new Date(`${month}-02`).toLocaleString('en-IN', { month: 'short', year: 'numeric' });
 }
 
-export default function TenantProfile({ tenant, properties, onClose, onOpenRent, onEdit, onVacate, onCancelNotice, onScheduleVacate }) {
+function PreviousVisit({id,seen}) {
+  const [stay,setStay]=useState(null);
+  const [error,setError]=useState(false);
+  const [busy,setBusy]=useState(false);
+  if (seen.includes(id)) return null;
+  if (!stay) return <button type="button" className="min-h-11 text-sm font-semibold text-tint" disabled={busy}
+    onClick={async()=>{setBusy(true);try{setStay(await earlierStay(id));}catch{setError(true);}finally{setBusy(false);}}}>
+    {error?'Couldn’t load previous stay · Retry':busy?'Loading…':'View previous stay'}</button>;
+  return <section className="space-y-2 border-t border-border py-2 text-sm">
+    <p>Previous stay · Room {stay.roomNumber} · Bed {stay.bedNumber}</p>
+    <p>{stay.joinDate} – {stay.endDate} · Deposit {fmt(stay.depositAmount)} ({stay.depositStatus})</p>
+    <StayHistory tenant={stay} seen={seen}/>
+  </section>;
+}
+
+export function StayHistory({tenant,seen=[]}) {
+  const [open,setOpen]=useState(false);
+  return <>
+    {open ? <Payments tenant={tenant}/> : <button className="min-h-11 text-sm font-semibold text-tint" onClick={()=>setOpen(true)}>Load payment history</button>}
+    {tenant.previousStayId && <PreviousVisit key={tenant.previousStayId} id={tenant.previousStayId} seen={[...seen,tenant.occupancyId]}/>}
+  </>;
+}
+
+function Payments({tenant,active=false}) {
+  const [history,setHistory]=useState(null);
+  const [attempt,retry]=useState(0);
+  const [failed,setFailed]=useState(false);
+  useEffect(()=>{
+    let current=true;
+    setFailed(false);
+    setHistory(null);
+    fetchTenantPaymentHistory(tenant.id).then(data=>{if(current)setHistory(data);})
+      .catch(()=>{if(current)setFailed(true);});
+    return ()=>{current=false;};
+  },[tenant.id,attempt]);
+  const unpaid=history?.filter(p=>p.status==='unpaid' && p.month<=dateInIndia().slice(0,7));
+  return <>
+    {active && history?.length>0 && unpaid && <p className="text-sm font-semibold">Outstanding through this month · {fmt(unpaid.reduce((sum,p)=>sum+Number(p.amount),0),2)}</p>}
+          <details open={!active} className="group overflow-hidden rounded-[18px] border border-border">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 p-3 text-sm font-semibold text-ink hover:bg-mist group-open:bg-mist [&::-webkit-details-marker]:hidden">
+              <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-tint/10 text-tint"><ReceiptText size={17} aria-hidden="true" /></span>
+              Payment history
+              <ChevronRight size={16} aria-hidden="true" className="ml-auto text-slate2 transition-transform group-open:rotate-90" />
+            </summary>
+            {failed ? <button className="min-h-11 px-3 text-coral" onClick={()=>retry(n=>n+1)}>Couldn’t load payments · Retry</button> : history === null ? (
+              <div role="status" aria-label="Loading payment history" className="flex justify-center p-3">
+                <Loader2 className="h-4 w-4 animate-spin text-slate2" aria-hidden="true" />
+              </div>
+            ) : history.length === 0 ? (
+              <p className="border-t border-border p-3 text-sm text-slate2">No payment records</p>
+            ) : (
+              <ul className="divide-y divide-border border-t border-border">
+                {history.map((payment, index) => (
+                  <li key={`${payment.month}-${index}`} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+                    <span>
+                      {formatMonth(payment.month)}
+                      {payment.status === 'paid' && payment.paid_at && (
+                        <span className="block text-xs text-slate2">Paid {dateInIndia(new Date(payment.paid_at))}</span>
+                      )}
+                    </span>
+                    <span className="flex flex-wrap items-center gap-2 font-medium tabular-nums">
+                      {fmt(payment.status==='paid' ? received(payment) : payment.amount, 2)}
+                      <StatusBadge label={payment.status==='unpaid' && Number(payment.partial_total)>0 ? 'Partial' : undefined} status={payment.status === 'paid' ? 'paid' : Number(payment.partial_total)>0 ? 'partial' : 'unpaid'} />
+                    </span>
+                    {payment.status==='unpaid' && <p className="w-full text-xs">Received {fmt(received(payment),2)} · Due {fmt(payment.amount,2)}</p>}
+                    {payment.deduction_reason && <p className="w-full break-words text-xs">Deduction · {payment.deduction_reason}</p>}
+                    {payment.installments?.map(entry => <span key={entry.id} className="w-full break-words text-xs text-slate2">
+                      {dateInIndia(new Date(entry.at))} · {fmt(entry.amount,2)} received · {entry.method} {entry.reference}
+                    </span>)}
+                    {payment.status === 'paid' && payment.receipt_method && <span className="w-full break-words text-xs text-slate2">
+                      Final receipt · {fmt(payment.amount_collected,2)} · {payment.receipt_method} {payment.receipt_reference}
+                    </span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </details>
+  </>;
+}
+
+function Transfer({tenant,properties,onMove}) {
+  const [rooms,setRooms]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  async function run(action){
+    setBusy(true);setError('');
+    try {await action();} catch(e){setError(e.message);} finally{setBusy(false);}
+  }
+  return <>
+    {error && <p role="alert" className="text-sm text-coral">{error}</p>}
+    {rooms ? <MoveBedForm tenant={tenant} rooms={rooms} fromRoomId={tenant.roomId} saving={busy}
+      onCancel={()=>{setRooms(null);setError('');}} onConfirm={(r,b)=>run(()=>onMove(tenant,r,b))}/> :
+      <Btn variant="secondary" disabled={busy} className="min-h-11 w-full" onClick={()=>run(async()=>{
+        const rows=(await Promise.all(properties.map(async property=>
+          (await fetchRoomsWithOccupants(property.id)).map(r=>({...r,property}))))).flat();
+        if (!rows.some(r=>r.id===tenant.roomId)) throw Error('Refresh to check the current room.');
+        setRooms(rows);
+      })}>Move bed</Btn>}
+  </>;
+}
+
+export default function TenantProfile({ tenant, booking, onMove, properties, onClose, onOpenRent, onEdit, onVacate, onCancelNotice, onScheduleVacate }) {
   const dialog = useRef(null);
   const titleId = useId();
-  const [history, setHistory] = useState(null);
+  const [food,setFood]=useState('Checking meals…');
   const [idPhotoUrl, setIdPhotoUrl] = useState(null);
 
   useEffect(() => {
@@ -37,14 +142,13 @@ export default function TenantProfile({ tenant, properties, onClose, onOpenRent,
     return () => element.close();
   }, []);
 
-  useEffect(() => {
-    let current = true;
-    setHistory(null);
-    fetchTenantPaymentHistory(tenant.id)
-      .then(records => { if (current) setHistory(records); })
-      .catch(() => { if (current) setHistory([]); });
-    return () => { current = false; };
-  }, [tenant.id]);
+  useEffect(()=>{
+    let current=true;
+    mealPlan(tenant.occupancyId).then(included=>{
+      if(current)setFood(included==null?'Meal plan unassigned':included?'Meals included':'Without meals');
+    }).catch(()=>{if(current)setFood('Meal plan unavailable');});
+    return ()=>{current=false;};
+  },[tenant.occupancyId]);
 
   useEffect(() => {
     if (!tenant.id_photo_url) return;
@@ -84,7 +188,7 @@ export default function TenantProfile({ tenant, properties, onClose, onOpenRent,
           {tenant.noticeEndDate && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber/10 p-3">
               <p className="text-sm font-medium">Moving out on {new Date(tenant.noticeEndDate + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</p>
-              <Btn size="sm" className="min-h-11" onClick={() => onCancelNotice(tenant)}>Withdraw notice</Btn>
+              {booking ? <p className="text-sm">Next booking · {booking.expected_join_date}. Move or cancel that booking before withdrawing notice.</p> : <Btn size="sm" className="min-h-11" onClick={() => onCancelNotice(tenant)}>Withdraw notice</Btn>}
             </div>
           )}
 
@@ -93,7 +197,8 @@ export default function TenantProfile({ tenant, properties, onClose, onOpenRent,
               <p className="font-semibold tabular-nums">{fmt(tenant.monthlyRent, 2)} <span className="text-sm font-normal text-slate2">/ month</span></p>
               <TenantRentStatus status={status} />
             </div>
-            {tenant.rentDueDay && <p className="mt-1 text-sm text-slate2">Due on day {tenant.rentDueDay} of each month</p>}
+            <p className="mt-1 text-sm text-slate2">{tenant.rentDueDay && <>Next renewal {nextRenewal(tenant,dateInIndia())} · </>}{food}</p>
+            {tenant.joinDate && <p className="text-sm text-slate2">{Math.max(0,(Date.parse(dateInIndia())-Date.parse(tenant.joinDate))/86400000)} days since joining</p>}
             <Btn variant="primary" className="mt-3 min-h-11 w-full justify-between" onClick={() => onOpenRent(tenant)}>
               View rent
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -117,43 +222,8 @@ export default function TenantProfile({ tenant, properties, onClose, onOpenRent,
             WhatsApp welcome
           </StayMessage>}
 
-          <details className="group overflow-hidden rounded-[18px] border border-border">
-            <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 p-3 text-sm font-semibold text-ink hover:bg-mist group-open:bg-mist [&::-webkit-details-marker]:hidden">
-              <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-tint/10 text-tint"><ReceiptText size={17} aria-hidden="true" /></span>
-              Payment history
-              <ChevronRight size={16} aria-hidden="true" className="ml-auto text-slate2 transition-transform group-open:rotate-90" />
-            </summary>
-            {history === null ? (
-              <div role="status" aria-label="Loading payment history" className="flex justify-center p-3">
-                <Loader2 className="h-4 w-4 animate-spin text-slate2" aria-hidden="true" />
-              </div>
-            ) : history.length === 0 ? (
-              <p className="border-t border-border p-3 text-sm text-slate2">No payment records</p>
-            ) : (
-              <ul className="divide-y divide-border border-t border-border">
-                {history.map((payment, index) => (
-                  <li key={`${payment.month}-${index}`} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-                    <span>
-                      {formatMonth(payment.month)}
-                      {payment.status === 'paid' && payment.paid_at && (
-                        <span className="block text-xs text-slate2">Paid {dateInIndia(new Date(payment.paid_at))}</span>
-                      )}
-                    </span>
-                    <span className="flex flex-wrap items-center gap-2 font-medium tabular-nums">
-                      {fmt(payment.status === 'paid' ? Number(payment.amount_collected ?? payment.amount) + Number(payment.partial_total || 0) : payment.amount, 2)}
-                      <StatusBadge status={payment.status === 'paid' ? 'paid' : 'unpaid'} />
-                    </span>
-                    {payment.installments?.map(entry => <span key={entry.id} className="w-full break-words text-xs text-slate2">
-                      {dateInIndia(new Date(entry.at))} · {fmt(entry.amount,2)} received · {entry.method} {entry.reference}
-                    </span>)}
-                    {payment.status === 'paid' && payment.receipt_method && <span className="w-full break-words text-xs text-slate2">
-                      Final receipt · {fmt(payment.amount_collected,2)} · {payment.receipt_method} {payment.receipt_reference}
-                    </span>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </details>
+          <Payments key={tenant.id} tenant={tenant} active/>
+          {tenant.previousStayId && <PreviousVisit key={tenant.previousStayId} id={tenant.previousStayId} seen={[tenant.occupancyId]}/>}
 
           <details className="group overflow-hidden rounded-[18px] border border-border">
             <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 p-3 text-sm font-semibold text-ink hover:bg-mist group-open:bg-mist [&::-webkit-details-marker]:hidden">
@@ -188,6 +258,7 @@ export default function TenantProfile({ tenant, properties, onClose, onOpenRent,
               )}
             </dl>
           </details>
+          {onMove && <Transfer key={tenant.id} tenant={tenant} properties={properties} onMove={onMove}/>}
           <Btn variant="secondary" className="min-h-11 w-full" onClick={() => onScheduleVacate(tenant)}>{tenant.noticeEndDate ? "Edit vacate notice" : "Schedule vacate"}</Btn>
           <div className="grid grid-cols-2 gap-2">
             <Btn variant="secondary" className="min-h-11" onClick={() => onEdit(tenant)}>Edit tenant</Btn>
