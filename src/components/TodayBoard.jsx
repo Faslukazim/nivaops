@@ -111,7 +111,7 @@ function BedMap({ property, showName, onRooms, onRoom }) {
       )}
       {property.floors.map(([floor, rooms]) => (
         <div key={floor || 'other'} className="grid grid-cols-[1rem_minmax(0,1fr)] items-center gap-1 sm:gap-3">
-          <span className="font-display text-[11px] font-semibold text-slate2">{floor}</span>
+          <span className="font-display text-[11px] font-semibold text-slate2">{property.id === STAYB_PROPERTY ? null : floor}</span>
           <div className="flex flex-wrap gap-x-1 sm:gap-1.5">
             {rooms.map(room => (
               <button key={room.id} type="button" onClick={() => onRoom(room.id)}
