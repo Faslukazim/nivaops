@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, IndianRupee } from 'lucide-react';
+import { CalendarDays, DoorOpen, ChevronRight, IndianRupee } from 'lucide-react';
 import { fmt } from './ui';
 import { fetchRoomsWithOccupants } from '../services/propertyService';
 import { ensurePaymentRecords, fetchPaymentRecords } from '../services/paymentService';
@@ -245,12 +245,16 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent }) 
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 text-sm text-slate2"><span>
           <b className="font-semibold text-ink">{counts.empty} available</b> of {total} beds</span>
         {(counts.book > 0 || notices.length > 0) && (
-          <div className="flex flex-wrap gap-x-3 text-sm font-medium">
-            {counts.book > 0 && <button type="button" className="flex min-h-11 sm:min-h-6 items-center gap-1 text-reservation" onClick={() => setPanel({key:'book'})}>
-              {counts.book} upcoming {counts.book === 1 ? 'booking' : 'bookings'} <ChevronRight size={14}/>
+          <div className="flex flex-wrap gap-x-1 text-xs font-semibold min-[390px]:gap-x-2 min-[390px]:text-[13px]">
+            {counts.book > 0 && <button type="button" className="flex min-h-11 items-center text-reservation" aria-label={counts.book + (counts.book === 1 ? " upcoming booking" : " upcoming bookings")} onClick={() => setPanel({key:'book'})}>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-reservation/10 px-2 min-[390px]:px-2.5 py-1.5">
+                <CalendarDays size={15} aria-hidden="true" /><b className="text-sm tabular-nums">{counts.book}</b> <span><span className="hidden min-[390px]:inline">upcoming </span>{counts.book === 1 ? 'booking' : 'bookings'}</span> <ChevronRight className="hidden min-[390px]:block" size={13} aria-hidden="true"/>
+              </span>
             </button>}
-            {notices.length > 0 && <button type="button" className="flex min-h-11 sm:min-h-6 items-center gap-1 text-departure" onClick={() => setPanel({key:'notice'})}>
-              {notices.length} vacating <ChevronRight size={14}/>
+            {notices.length > 0 && <button type="button" className="flex min-h-11 items-center text-departure" onClick={() => setPanel({key:'notice'})}>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-stone-100 px-2 min-[390px]:px-2.5 py-1.5">
+                <DoorOpen size={15} aria-hidden="true" /><b className="text-sm tabular-nums">{notices.length}</b> vacating <ChevronRight className="hidden min-[390px]:block" size={13} aria-hidden="true"/>
+              </span>
             </button>}
           </div>
         )}
@@ -277,15 +281,15 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent }) 
             <button key={s.key} type="button" onClick={() => setPanel({key:'book'})}
               className="flex min-h-11 items-center gap-1.5 font-semibold text-reservation">
               <i aria-hidden="true" className={`block h-2 w-3 rounded-[2px] ${s.cell}`} />
-              Booked {counts.book}<ChevronRight className="h-4 w-4" aria-hidden="true" />
+              Booked <b className="tabular-nums">{counts.book}</b><ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
           ) : (
             <span key={s.key} className="flex items-center gap-1.5">
               <i className={`block h-2 w-3 rounded-[2px] ${s.cell}`} aria-hidden="true" />{s.label}
-              <b className="font-display font-semibold tabular-nums text-ink">{counts[s.key]}</b>
+              <b className="font-display font-bold tabular-nums text-ink">{counts[s.key]}</b>
             </span>
           ))}
-          {notices.length>0 && <button type="button" onClick={() => setPanel({key:'notice'})} className="flex min-h-11 items-center gap-1.5 font-semibold text-departure"><i className="h-[3px] w-3 rounded bg-departure"/>Vacating <b>{notices.length}</b><ChevronRight size={14}/></button>}
+          {notices.length>0 && <button type="button" onClick={() => setPanel({key:'notice'})} className="flex min-h-11 items-center gap-1.5 font-semibold text-departure"><i className="bed-on-notice block h-[10px] w-[13px] rounded-[3px] bg-stone-200"/>Vacating <b>{notices.length}</b><ChevronRight size={14}/></button>}
         </div>
         {(!many || shown !== 'all') && (
           <button type="button" onClick={() => onRooms(shown === 'all' ? model.props[0]?.id : shown)}
