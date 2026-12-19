@@ -93,7 +93,7 @@ function RoomCard({ room, isSelected, onClick }) {
         <span className="flex flex-wrap gap-1" aria-hidden="true">
           {room.beds.map(bed => (
             <span key={bed.id}
-              className={`h-2.5 w-3.5 rounded-[3px] ${bed.occupancy?.notice_end_date ? 'bed-on-notice' : ''} ${bed.tenant && bed.booking ? 'has-next-booking' : ''} ${bed.tenant ? (bed.rentPayment?.status==='unpaid'?'bg-due':'bg-paid') : bed.booking ? 'border border-dashed border-booked' : 'border border-slate2/40 bg-white'}`} />
+              className={`h-2.5 w-3.5 rounded-[3px] ${bed.occupancy?.notice_end_date ? 'bed-on-notice' : ''} ${bed.tenant && bed.booking ? 'has-next-booking' : ''} ${bed.tenant ? (bed.rentPayment?.status==='unpaid'?'bg-due':'bed-paid') : bed.booking ? 'bed-booked' : 'border border-slate2/40 bg-white'}`} />
           ))}
         </span>
       </div>

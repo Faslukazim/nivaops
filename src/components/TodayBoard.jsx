@@ -7,12 +7,12 @@ import { computeRecordStatus, STATUS } from '../utils/paymentStatus';
 import { kolkataToday } from '../utils/upcomingBills';
 
 const BED_STATES = [
-  { key: 'paid', label: 'Paid', cell: 'bg-paid' },
+  { key: 'paid', label: 'Paid', cell: 'bed-paid' },
   { key: 'due', label: 'Due soon', cell: 'bg-due' },
   { key: 'late', label: 'Overdue', cell: 'bg-late' },
-  { key: 'ok', label: 'Not due yet', cell: 'bg-settled' },
-  { key: 'book', label: 'Booked', cell: 'border-[1.5px] border-dashed border-booked' },
-  { key: 'empty', label: 'Empty', cell: 'border-[1.5px] border-ink/25' },
+  { key: 'ok', label: 'Not due yet', cell: 'bg-[#95a3b4]' },
+  { key: 'book', label: 'Booked', cell: 'bed-booked' },
+  { key: 'empty', label: 'Empty', cell: 'border border-ink/30 bg-white' },
 ];
 const CELL = Object.fromEntries(BED_STATES.map(s => [s.key, s.cell]));
 const FLOOR_ORDER = { FO: 0, T: 1, S: 2, F: 3, G: 4 };
@@ -255,14 +255,6 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent }) 
           </div>
         )}
         </div>
-        {overlap.map(({property, room, bed}) => (
-          <button key={bed.id} type="button" onClick={() => openRoom(room.id)}
-            className="flex min-h-11 items-center gap-2.5 px-1 text-left text-xs text-slate2">
-            <i aria-hidden="true" className={`bed-on-notice has-next-booking h-[10px] w-[13px] shrink-0 rounded-[3px] ${CELL[bed.state]}`} />
-            <span><b className="text-[#164acb]">{property.name} · {room.number} · Bed {bed.number}</b> · On notice and booked</span>
-            <ChevronRight size={14} aria-hidden="true" />
-          </button>
-        ))}
         {panel && <BedDetails key={panel.roomId || panel.key} rows={rows}
           title={panel.roomId ? 'Room ' + (rows[0]?.room.number ?? '') : panel.key === 'book' ? 'Upcoming bookings' : 'Upcoming departures'}
           onRoom={panel.roomId ? null : openRoom} onBooked={onBooked} onClose={() => setPanel(null)} />}
@@ -293,7 +285,7 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent }) 
               <b className="font-display font-semibold tabular-nums text-ink">{counts[s.key]}</b>
             </span>
           ))}
-          {notices.length>0 && <button type="button" onClick={() => setPanel({key:'notice'})} className="flex min-h-11 items-center gap-1.5 font-semibold text-[#7030bb]"><i className="h-[3px] w-3 rounded bg-[#8036d8]"/>Vacating <b>{notices.length}</b><ChevronRight size={14}/></button>}
+          {notices.length>0 && <button type="button" onClick={() => setPanel({key:'notice'})} className="flex min-h-11 items-center gap-1.5 font-semibold text-[#7030bb]"><i className="h-[3px] w-3 rounded bg-[#8053c6]"/>Vacating <b>{notices.length}</b><ChevronRight size={14}/></button>}
         </div>
         {(!many || shown !== 'all') && (
           <button type="button" onClick={() => onRooms(shown === 'all' ? model.props[0]?.id : shown)}
