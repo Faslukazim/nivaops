@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {checkInStatus} from '../src/utils/checkInStatus.js';
+const bed = { status:'reserved', booking:{ id:'incoming' } };
+const today = '2026-12-18';
+const status = (b,date=today) => checkInStatus(b,'incoming',date,today);
+assert.equal(status(bed),'Ready to check in');
+assert.equal(status(bed,'2026-12-19'),'Upcoming');
+assert.equal(status({...bed,occupancy:{}}),'Awaiting checkout');
+assert.equal(status({...bed,status:'occupied'},'2026-12-19'),'Awaiting checkout');
+assert.equal(status({...bed,booking:{id:'other'}}),'Verify reservation');
+assert.equal(status(undefined),'Verify reservation');
