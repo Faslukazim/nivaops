@@ -14,7 +14,8 @@ import {
   BarChart2, BedDouble, Camera, CheckCircle2, ChevronDown, ChevronRight,
   DoorOpen, Home, Loader2, LogOut, MoreHorizontal, MoreVertical, Pencil, Plus, ReceiptText, RotateCcw, Save, Search, ShieldCheck, Sparkles, Trash2, UserPlus, Users, X,
 } from 'lucide-react';
-import { createTenant, deleteTenant, vacateTenant, giveVacateNotice, cancelVacateNotice, undoVacate, fetchTenants, fetchVacatedTenants, fetchMovedOutThisMonth, forfeitDeposit, returnDeposit, updateTenant, fetchDepositSettlementsForMonth } from './services/tenantService';
+import { createTenant, moveTenant, vacateTenant, giveVacateNotice, cancelVacateNotice, undoVacate, fetchTenants, fetchVacatedTenants, fetchMovedOutThisMonth, forfeitDeposit, returnDeposit, updateTenant, fetchDepositSettlementsForMonth } from './services/tenantService';
+import { matchesResident, restoreBlock, nextRenewal, incoming } from './utils/stayReview';
 import { addIncomeRecord, uploadIdPhoto, saveTenantIdPhoto, fetchIncomeRecords } from './services/incomeService';
 import { ensurePaymentRecords, fetchPaymentRecords, fetchRentReceipts } from './services/paymentService';
 import { logActivity, fetchRecentActivity } from './services/activityService';
@@ -33,7 +34,7 @@ import { WorkspaceSearch, DailyAttention } from './components/DailyWorkspace';
 import { TodayBoard } from './components/TodayBoard';
 import FinancePage from './FinancePage';
 import ExpenseBreakdown from './components/ExpenseBreakdown';
-import TenantProfile, { TenantRentStatus } from './TenantProfile';
+import TenantProfile, { TenantRentStatus, StayHistory } from './TenantProfile';
 import { NivaLogo } from './components/NivaLogo';
 import {
   fmt, Label, Card, SectionHeader, Btn, IconBtn,
@@ -571,7 +572,7 @@ function BedSelector({ rooms, loadingRooms, properties, propertyId, roomId, bedI
         const free = r.beds?.filter(isSelectableBed).length ?? 0;
         const leaving = r.beds.filter(b=>isSelectableBed(b) && notice(b)).length;
         return { value: r.id, label: `Room ${r.room_number}${isAcRoom(r.id) ? ' · AC · ₹9,000' : ''} (${free-leaving} free${leaving?' · '+leaving+' on notice':''})`, disabled: free === 0 };
-      }),
+      }).sort((a,b)=>Number(a.disabled)-Number(b.disabled)),
       placeholder: loadingRooms ? 'Loading…' : 'Select room',
     },
     {
@@ -634,6 +635,13 @@ function newDayGuest() {
 
 function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onSubmit, onCancel, saving, onAddDayGuest }) {
   const admissionRequest = useRef(null);
+  const dirty=useRef(false);
+  useEffect(()=>{
+    function warn(e) { if(dirty.current){ e.preventDefault(); e.returnValue=''; } }
+    window.addEventListener('beforeunload',warn);
+    return ()=>window.removeEventListener('beforeunload',warn);
+  },[]);
+  const closeDraft=()=>{ if (!saving && (!dirty.current || window.confirm('Discard unsaved changes?'))) onCancel(); };
   const [form, setForm] = useState(newStay);
   const fullPhone = form.phone;
   const [payment, setPayment] = useState('');
@@ -659,10 +667,12 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   const blocked = !!bookingId && readiness !== 'Ready to check in';
   const bookingMode = !initialTenant && (prefill?.bookingOnly || form.joinDate > dateInIndia()
     || (prefill?.bookingId && !checkIn) || Number(payment) > 0);
-  const lookup = useStayLookup(!initialTenant && hasSupabaseConfig && (propertyId || properties[0]?.id), fullPhone);
+  const checkPhone=!initialTenant || normalizePhone(initialTenant.phone || '')!==normalizePhone(fullPhone || '');
+  const result=useStayLookup(checkPhone && hasSupabaseConfig && (propertyId || properties[0]?.id),fullPhone);
+  const lookup=initialTenant ? {...result,rows:result.rows.filter(r=>r.current_stay && r.stay_id!==initialTenant.occupancyId)} : result;
   const [returning, setReturning] = useState(null);
   const previousStay = lookup.rows.find(row => row.stay_id === returning?.id && !row.current_stay);
-  const admissionIssue = initialTenant || bookingMode ? '' :
+  const admissionIssue = bookingMode ? '' :
     lookup.loading ? 'Checking past stays…' :
     lookup.error ? 'Retry the phone check before admission.' :
     lookup.rows.some(row => row.current_stay) ? 'This phone belongs to a current tenant.' :
@@ -684,7 +694,8 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   useEffect(() => {
     rentEdited.current = false;
     admissionRequest.current = null;
-    setReturning(null);
+    dirty.current=false;
+    setReturning(prefill?.previousStayId ? {id:prefill.previousStayId,name:prefill.prefillName,original:''} : null);
     setPayment('');
     setReceipt({method:'UPI',reference:''});
     setCheckIn(Boolean(prefill?.convert && prefill.joinDate <= dateInIndia()));
@@ -860,7 +871,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
             </h2>
           </div>
         </div>
-        <IconBtn variant="ghost" onClick={onCancel} aria-label="Close form" className="order-2 bg-white shadow-card"><X size={18} /></IconBtn>
+        <IconBtn variant="ghost" onClick={closeDraft} aria-label="Close form" className="order-2 bg-white shadow-card"><X size={18} /></IconBtn>
         {!initialTenant && !prefill?.bookingId && !prefill?.bookingOnly && !prefill?.sourceRequest && (
           <div role="group" aria-label="Stay type" className="order-3 grid w-full grid-cols-2 rounded-[14px] bg-ink/[0.05] p-0.5 sm:order-1 sm:ml-auto sm:w-auto">
             {['Monthly', 'Day guest'].map((label, index) => (
@@ -871,7 +882,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
         )}
       </header>
       {dayGuestMode && !initialTenant ? (
-        <form onSubmit={handleAddDayGuest} className="flex flex-col gap-4 rounded-[18px] bg-white p-4 shadow-card sm:p-5">
+        <form onChangeCapture={()=>{dirty.current=true;}} onSubmit={handleAddDayGuest} className="flex flex-col gap-4 rounded-[18px] bg-white p-4 shadow-card sm:p-5">
           <FormHeading kind="person" compact>Guest details</FormHeading>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block">
@@ -921,20 +932,10 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
           </Btn>
         </form>
       ) : (
-        <form onSubmit={handleSubmit} className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(300px,34%)]">
+        <form onChangeCapture={()=>{dirty.current=true;}} onSubmit={handleSubmit} className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(300px,34%)]">
           <div className="min-w-0 space-y-3">
             <FormSection kind="person" title="Contact details">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="block">
-                  <Label>Name</Label>
-                  <input
-                    required
-                    value={form.name}
-                    onChange={e => set('name', e.target.value)}
-                    className={inputCls}
-                    placeholder="Full name"
-                  />
-                </label>
                 <div>
                   <Label>Phone</Label>
                   <input aria-label="Phone number" type="tel" required={!bookingMode} autoComplete="tel" inputMode="tel"
@@ -950,6 +951,16 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                   <p className="mt-1 text-xs text-slate2">Include the country code for international numbers.</p>
                   {phoneError && <p className="mt-1 text-xs text-coral">{phoneError}</p>}
                 </div>
+                <label className="block">
+                  <Label>Name</Label>
+                  <input
+                    required
+                    value={form.name}
+                    onChange={e => set('name', e.target.value)}
+                    className={inputCls}
+                    placeholder="Full name"
+                  />
+                </label>
               </div>
               <ReturningTenant lookup={lookup} selected={returning?.id} bookingMode={bookingMode}
                 onSelect={row => {
@@ -959,6 +970,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                 }} />
             </FormSection>
             <FormSection kind="room" title="Room assignment">
+              {initialTenant ? <p className="text-sm">Room {initialTenant.roomNumber} · Bed {initialTenant.bedNumber}. Use Move bed in the tenant profile to change the assignment.</p> :
               <BedSelector rooms={rooms} loadingRooms={loadingRooms}
                 bookingMode={bookingMode}
                 joinDate={form.joinDate}
@@ -975,7 +987,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                 onBedChange={v => set('bedId', v)}
                 editingBedId={initialTenant?.bedId}
                 reservedBedId={prefill?.bedId}
-              />
+              />}
             </FormSection>
             <FormSection kind="rent" title="Rent and fees">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1166,17 +1178,18 @@ const tenantRowClass = 'flex min-h-[64px] w-full min-w-0 items-center gap-2 px-3
 function TenantRowName({ tenant }) {
   return (
     <span className="min-w-0 flex-1">
-      <span className="block truncate text-sm font-semibold text-ink">{tenant.name}</span>
-      <span className="mt-0.5 block truncate text-xs text-slate2">
-        {tenant.propertyName && `${tenant.propertyName} · `}Room {tenant.roomNumber} · Bed {tenant.bedNumber}{tenant.noticeEndDate ? ' · On notice' : ''}
+      <span className="block line-clamp-2 break-words text-sm font-semibold text-ink">{tenant.name}</span>
+      <span className="mt-0.5 block break-words text-xs text-slate2">
+        {tenant.propertyName && `${tenant.propertyName} · `}Room {tenant.roomNumber} · Bed {tenant.bedNumber}{tenant.noticeEndDate && !tenant.endDate ? ' · On notice until '+tenant.noticeEndDate : ''}
         {tenant.previousStayId && <span className="font-semibold text-tint"> · Re-admitted</span>}
       </span>
+      <span className="block text-xs text-slate2">{tenant.endDate ? 'Left '+tenant.endDate : tenant.rentDueDay ? 'Renewal '+nextRenewal(tenant,dateInIndia()) : ''}</span>
     </span>
   );
 }
 
-function VacatedTenantRow({ tenant, onReturnDeposit, onForfeitDeposit, onDelete, onUndo, canDelete }) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
+function VacatedTenantRow({ tenant, onReturnDeposit, onForfeitDeposit, onReadmit, onUndo }) {
+  const blocked=restoreBlock(tenant);
   const [busy, setBusy] = useState(false);
   const [refundReceipt,setRefundReceipt]=useState(null);
   const depositLabel = tenant.depositStatus==='adjusted' ? 'Adjusted against rent' : tenant.depositStatus === 'returned' ? 'Returned'
@@ -1199,7 +1212,9 @@ function VacatedTenantRow({ tenant, onReturnDeposit, onForfeitDeposit, onDelete,
         <ChevronDown className="h-4 w-4 shrink-0 text-slate2 group-open/past:rotate-180" aria-hidden="true" />
       </summary>
       <div className="space-y-3 border-t border-border bg-mist p-4 text-sm">
-        <p className="text-slate2">{tenant.phone} · {fmt(tenant.monthlyRent, 2)} monthly rent</p>
+        <p className="text-slate2">{tenant.phone && <a className="font-semibold text-tint" href={'tel:'+tenant.phone}>{tenant.phone} · </a>}{fmt(tenant.monthlyRent,2)} monthly rent</p>
+        <StayHistory tenant={tenant}/>
+        {tenant.checkout && <p>Checkout · {tenant.checkout.days || 0} extra days · Deposit applied {fmt(tenant.checkout.credit || 0)} · Net {fmt(tenant.checkout.net || 0)}</p>}
         <p className="text-xs text-slate2">
           {tenant.joinDate && <span>Joined {tenant.joinDate}</span>}
           {tenant.endDate && <span>{tenant.joinDate ? ' · ' : ''}Left {tenant.endDate}</span>}
@@ -1207,7 +1222,7 @@ function VacatedTenantRow({ tenant, onReturnDeposit, onForfeitDeposit, onDelete,
         {tenant.depositAmount > 0 && (
           <div className="space-y-2 rounded-xl border border-border bg-white p-3">
             <p className="font-medium text-ink">Deposit {fmt(tenant.depositAmount, 2)} <span className="text-slate2">· {depositLabel}</span></p>
-            {depositLabel === 'Pending' && (
+            {tenant.depositStatus === 'held' && (
               <div className="flex flex-wrap gap-2">
                 <Btn size="sm" variant="secondary" disabled={busy} onClick={() => setRefundReceipt({method:'UPI',reference:''})}>Record refund</Btn>
                 {refundReceipt && <div className="w-full space-y-2">
@@ -1215,26 +1230,18 @@ function VacatedTenantRow({ tenant, onReturnDeposit, onForfeitDeposit, onDelete,
                   <Btn disabled={busy} onClick={()=>run(t=>onReturnDeposit({...t,refundReceipt}))}>Confirm {fmt(tenant.depositAmount)} paid today</Btn>
                   <Btn variant="secondary" onClick={()=>setRefundReceipt(null)}>Cancel</Btn>
                 </div>}
-                <Btn size="sm" variant="danger" disabled={busy} onClick={() => run(onForfeitDeposit)}>Not refundable</Btn>
+                <Btn size="sm" variant="danger" disabled={busy} onClick={() => { if(window.confirm('Mark '+fmt(tenant.depositAmount)+' for '+tenant.name+' as not refundable?')) run(onForfeitDeposit); }}>Not refundable</Btn>
               </div>
             )}
           </div>
         )}
         <div className="flex flex-wrap gap-2">
-          <Btn size="sm" variant="secondary" disabled={busy} onClick={() => run(onUndo)}>
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> Undo move-out
-          </Btn>
-          {canDelete && (
-            <Btn size="sm" variant="danger" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete tenant</Btn>
-          )}
+          {!tenant.linked && tenant.phone && <Btn size="sm" disabled={busy} onClick={()=>onReadmit(tenant)}>Re-admit</Btn>}
+          {!blocked && <Btn size="sm" variant="secondary" disabled={busy} onClick={() => {
+            if(window.confirm('Restore '+tenant.name+' to room '+tenant.roomNumber+', bed '+tenant.bedNumber+'?')) run(onUndo);
+          }}>Undo move-out</Btn>}
         </div>
-        {confirmDelete && (
-          <ConfirmInline
-            message={`Delete ${tenant.name}'s record?`}
-            onConfirm={() => { setConfirmDelete(false); run(onDelete); }}
-            onCancel={() => setConfirmDelete(false)}
-          />
-        )}
+        {blocked && <p className="text-xs text-slate2">Undo unavailable · {blocked}</p>}
       </div>
     </details>
   );
@@ -2055,7 +2062,7 @@ function ListingSettings({ property }) {
 
 function TenantsPage({
   tenants, properties, selectedPropertyId, editingTenant, saving, roomPrefill, onViewTenant,
-  onAddBooking, onAddTenant, onUpdateTenant, onCancelEdit, onDelete, onReturnDeposit, onForfeitDeposit,
+  onAddBooking, onAddTenant, onUpdateTenant, onCancelEdit, onReadmit, onReturnDeposit, onForfeitDeposit,
   onAddDayGuest, onUndoVacate, canDelete,
 }) {
   const [query, setQuery] = useState('');
@@ -2106,23 +2113,22 @@ function TenantsPage({
 
   async function removeVacated(tenant, action) {
     if (await action(tenant)) {
-      setVacated(rows => rows.filter(row => row.id !== tenant.id));
+      setVacated(rows => rows.filter(row => row.occupancyId !== tenant.occupancyId));
     }
   }
 
   const search = query.trim().toLowerCase();
-  const phoneSearch = /^[+()\d\s-]+$/.test(search) ? search.replace(/\D/g, '') : '';
-  const visibleTenants = (showPast ? vacated : tenants).map(tenant => ({
+  const [scope,setScope]=useState('');
+  const [deposit,setDeposit]=useState('');
+  const directory=showPast?vacated:tenants;
+  const visibleTenants = directory.map(tenant => ({
     ...tenant, propertyName: properties.find(property => property.id === tenant.propertyId)?.name,
   })).filter(tenant => {
-    const matches = !search
-      || `${tenant.name} ${tenant.propertyName ?? ''} ${tenant.roomNumber}`.toLowerCase().includes(search)
-      || (phoneSearch && String(tenant.phone ?? '').replace(/\D/g, '').includes(phoneSearch));
-    if (!matches || showPast) return matches;
-    if (statusFilter === 'notice') return Boolean(tenant.noticeEndDate);
-    if (statusFilter === 'all') return true;
-    const isPaid = computeTenantStatus(tenant) === STATUS.PAID;
-    return statusFilter === 'paid' ? isPaid : !isPaid;
+    if ((scope && tenant.propertyId!==scope) || !matchesResident(tenant,search)) return false;
+    if (showPast) return !deposit || (tenant.depositAmount>0 && tenant.depositStatus===deposit);
+    if (statusFilter==='notice') return Boolean(tenant.noticeEndDate);
+    const status=computeTenantStatus(tenant);
+    return statusFilter==='all' || (statusFilter==='unpaid'?status!==STATUS.PAID:status===statusFilter);
   });
   if (!showPast) visibleTenants.sort((a, b) => a.name.localeCompare(b.name));
 
@@ -2167,6 +2173,7 @@ function TenantsPage({
             ) : (
               <>
                 <span className="font-display text-[40px] font-bold leading-none tracking-tight tabular-nums text-ink">{visibleTenants.length}</span>
+                {visibleTenants.length!==directory.length && <span>of {directory.length}</span>}
                 <span className="font-medium">{showPast ? 'past' : 'current'} {visibleTenants.length === 1 ? 'tenant' : 'tenants'}</span>
               </>
             )}
@@ -2203,13 +2210,21 @@ function TenantsPage({
               <button type="button" aria-pressed={showPast} className="min-h-11 rounded-xl px-4 text-[13px] font-semibold text-slate2 transition-colors hover:text-ink focus-visible:outline-tint aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-card"
                 onClick={() => setShowPast(true)}>Past</button>
             </div>
-            {!showPast && (
+            <select aria-label="Filter by property" className="max-w-full min-h-11 rounded-xl border border-border bg-white px-3" value={scope} onChange={e=>setScope(e.target.value)}>
+              <option value="">All properties</option>{properties.map(prop=><option key={prop.id} value={prop.id}>{prop.name}</option>)}
+            </select>
+            {showPast ? <select aria-label="Filter deposits" className="min-h-11 rounded-xl border border-border bg-white px-3" value={deposit} onChange={e=>setDeposit(e.target.value)}>
+              <option value="">All deposits</option><option value="held">Pending refund</option><option value="returned">Returned</option>
+              <option value="adjusted">Adjusted</option><option value="forfeited">Not refundable</option>
+            </select> : (
               <select aria-label="Filter tenants by rent status" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}
                 className="min-h-11 rounded-xl border border-border bg-white px-3 text-base text-ink">
                 <option value="all">All statuses</option>
                 <option value="unpaid">Unpaid</option>
                 <option value="paid">Paid</option>
                 <option value="notice">On notice</option>
+                <option value="overdue">Overdue</option><option value="due_today">Due today</option>
+                <option value="due_soon">Due soon</option><option value="upcoming">Upcoming</option>
               </select>
             )}
           </div>
@@ -2229,15 +2244,14 @@ function TenantsPage({
               {visibleTenants.map(tenant => (
                 <li key={tenant.occupancyId ?? tenant.id}>
                   {showPast ? (
-                    <VacatedTenantRow tenant={tenant} canDelete={canDelete}
+                    <VacatedTenantRow tenant={tenant} onReadmit={onReadmit}
                       onReturnDeposit={tenant => settleDeposit(tenant, 'returned', onReturnDeposit)}
                       onForfeitDeposit={tenant => settleDeposit(tenant, 'forfeited', onForfeitDeposit)}
-                      onDelete={tenant => removeVacated(tenant, onDelete)}
                       onUndo={tenant => removeVacated(tenant, onUndoVacate)} />
                   ) : (
                     <button type="button" className={tenantRowClass} onClick={() => onViewTenant(tenant.id)}>
                       <TenantRowName tenant={tenant} />
-                      {tenant.noticeEndDate ? <StatusBadge status="pending" label="On notice" /> : <TenantRentStatus status={computeTenantStatus(tenant)} />}
+                      <TenantRentStatus status={computeTenantStatus(tenant)} />
                       <ChevronRight className="h-4 w-4 shrink-0 text-slate2" aria-hidden="true" />
                     </button>
                   )}
@@ -2786,6 +2800,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   }
 
   async function handleCancelVacateNotice(tenant) {
+    if (incoming(pendingBookings,tenant)) return toast.error('Move or cancel the incoming booking first.');
     try {
       await cancelVacateNotice(tenant.id);
       setTenants(cur => cur.map(t => t.id === tenant.id ? { ...t, noticeEndDate: null, extensionFrom:null, extensionNoFood:false, noticeDepositAction: null } : t));
@@ -2796,7 +2811,8 @@ export default function App({ session, organizationName, organizationId: orgIdPr
 
   async function handleUndoVacate(tenant) {
     try {
-      await undoVacate(tenant.id);
+      await undoVacate(tenant);
+      loadBusinessMoveOuts().then(setMovedOutThisMonth).catch(e=>toast.error(e.message));
       const refreshed = await loadBusinessTenants();
       setTenants(refreshed);
       setRoomsVersion(v => v + 1);
@@ -2805,21 +2821,6 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       toast.success(`${tenant.name} restored`);
       return true;
     } catch (e) { toast.error(e.message); return false; }
-  }
-
-  async function handleDelete(tenant) {
-    setError('');
-    try {
-      await deleteTenant(tenant.id);
-      setTenants(cur => cur.filter(t => t.id !== tenant.id));
-      if (editingTenant?.id === tenant.id) setEditingTenant(null);
-      setRoomsVersion(v => v + 1);
-      toast.success(`${tenant.name} deleted`);
-      return true;
-    } catch (e) {
-      toast.error(e.message);
-      return false;
-    }
   }
 
   async function handleReturnDeposit(tenant) {
@@ -3103,7 +3104,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   onAddTenant={async t => { await handleAdd(t); setRoomPrefill(null); }}
                   onUpdateTenant={handleUpdate}
                   onCancelEdit={() => { setEditingTenant(null); setRoomPrefill(null); }}
-                  onDelete={handleDelete}
+                  onReadmit={t=>{setEditingTenant(null);setRoomPrefill({propertyId:t.propertyId,prefillName:t.name,prefillPhone:t.phone,previousStayId:t.occupancyId});}}
                   onReturnDeposit={handleReturnDeposit}
                   onForfeitDeposit={handleForfeitDeposit}
                   onAddDayGuest={handleAddDayGuestRecord}
@@ -3157,6 +3158,15 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       {viewingTenant && (
         <TenantProfile
           tenant={viewingTenant}
+          booking={incoming(pendingBookings,viewingTenant)}
+          onMove={async (t,room,bed)=>{
+            await moveTenant(t.id,{stayId:t.occupancyId,fromBedId:t.bedId,propertyId:room.property.id,roomId:room.id,bedId:bed.id});
+            setViewingTenantId(null);
+            setRoomsVersion(v=>v+1);
+            logActivity(t.propertyId,room.property.organization_id,'tenant_moved',t.name+' moved to '+room.property.name+' · '+room.room_number+' · '+bed.bed_number);
+            toast.success(t.name+' moved');
+            loadBusinessTenants().then(setTenants).catch(()=>toast.error('Move saved. Refresh tenants.'));
+          }}
           properties={properties}
           onClose={() => setViewingTenantId(null)}
           onOpenRent={tenant => { setViewingTenantId(null); openFinanceTab('rent', 'check', tenant); }}
@@ -3176,6 +3186,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       {vacatingTenant && (
         <VacateModal
           tenant={vacatingTenant}
+          booking={incoming(pendingBookings,vacatingTenant)}
           saving={vacatingSaving}
           scheduleOnly={Boolean(vacateShortcut)}
           initialDate={vacateShortcut?.dueDate}

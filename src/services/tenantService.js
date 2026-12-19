@@ -1,3 +1,4 @@
+import { allRows } from './pages';
 import {askReason} from './financialControls';
 import { addExpense } from './financeService';
 import { dateInIndia } from '../utils/receiptDate';
@@ -116,10 +117,6 @@ async function fetchOccupancyByTenantId(tenantId) {
   return data;
 }
 
-async function setBedStatus(bedId, status) {
-  const { error } = await supabase.from('beds').update({ status }).eq('id', bedId);
-  if (error) throw error;
-}
 
 // Advance notice does not end occupancy; checkout must be explicitly confirmed.
 export async function giveVacateNotice(id, { endDate, renewal=null, noFood=false, depositAction = 'later' } = {}) {
@@ -139,7 +136,7 @@ export async function cancelVacateNotice(id) {
   const { error } = await supabase
     .from('occupancies')
     .update({ notice_end_date: null, notice_deposit_action: null, extension_from:null, extension_no_food:false })
-    .eq('id', occupancy.id);
+    .eq('id', occupancy.id).eq('status','active').select('id').single();
   if (error) throw error;
   return id;
 }
@@ -229,25 +226,13 @@ export async function updateTenant(id, patch) {
 
   if(['monthly_rent','admission_fee','deposit_amount'].some(key=>occupancyPatch[key]!=null && Number(occupancyPatch[key])!==Number(currentOccupancy[key])))
     occupancyPatch.correction_reason=askReason('Change rent or admission charges');
-  if (patch.bedId && patch.bedId !== currentOccupancy.bed_id) {
-    occupancyPatch.room_id = patch.roomId;
-    occupancyPatch.bed_id = patch.bedId;
-    await setBedStatus(currentOccupancy.bed_id, 'available');
-    await setBedStatus(patch.bedId, 'occupied');
-  }
-
-  if (Object.keys(tenantPatch).length > 0) {
-    const { error } = await supabase.from('tenants').update(tenantPatch).eq('id', id);
-    if (error) throw error;
-  }
-
-  if (Object.keys(occupancyPatch).length > 0) {
-    const { error } = await supabase
-      .from('occupancies')
-      .update(occupancyPatch)
-      .eq('id', currentOccupancy.id);
-    if (error) throw error;
-  }
+  if (patch.bedId !== currentOccupancy.bed_id || patch.propertyId !== currentOccupancy.property_id ||
+      patch.roomId !== currentOccupancy.room_id) throw new Error('Assignment changed. Refresh and use Move bed.');
+  const { error } = await supabase.rpc('edit_current_stay', {
+    p_stay: currentOccupancy.id, p_tenant: id, p_bed: patch.bedId,
+    p_person: tenantPatch, p_terms: occupancyPatch,
+  });
+  if (error) throw error;
 
   return toUiTenant(await fetchOccupancyByTenantId(id));
 }
@@ -281,17 +266,23 @@ export async function fetchVacatedTenants(propertyId) {
       *,
       tenant:tenants!inner(*),
       room:rooms(room_number),
-      bed:beds(bed_number)
+      bed:beds(bed_number,status)
     `)
     .eq('status', 'ended')
     .neq('tenant.status', 'deleted')
     .order('end_date', { ascending: false })
-    .limit(50);
+    .order('id');
   if (propertyId) query.eq('property_id', propertyId);
-  const { data, error } = await query;
-  if (error) throw error;
+  const data = await allRows(query);
+  const linked = new Set();
+  for (let i=0; i<data.length; i+=100) {
+    const {data: children,error} = await supabase.from('occupancies').select('previous_stay_id')
+      .in('previous_stay_id',data.slice(i,i+100).map(o=>o.id));
+    if (error) throw error;
+    children.forEach(c=>linked.add(c.previous_stay_id));
+  }
   return data.map(o => ({
-    ...toUiTenant(o),
+    ...toUiTenant(o), checkout:o.checkout_summary, linked:linked.has(o.id), bedStatus:o.bed?.status,
     endDate: o.end_date ?? null,
     status: 'vacated',
   }));
@@ -308,10 +299,9 @@ export async function fetchPendingDeposits(propertyId) {
     .gt('deposit_amount', 0)
     .neq('tenant.status', 'deleted')
     .order('end_date', { ascending: false })
-    .limit(20);
+    .order('id');
   if (propertyId) query.eq('property_id', propertyId);
-  const { data, error } = await query;
-  if (error) throw error;
+  const data = await allRows(query);
   return data.map(o => ({ ...toUiTenant(o), endDate: o.end_date ?? null, status: 'vacated' }));
 }
 
@@ -373,69 +363,23 @@ export async function vacateTenant(id, options) {
   return id;
 }
 
-// Reverses a vacate: reactivates the tenant's most recently ended occupancy
-// and reclaims the bed, as long as nobody else has since moved into it.
-// Deposit status from the vacate (returned/forfeited) is left as-is — the
-// operator settles that manually if it needs correcting.
-export async function undoVacate(id) {
-  if (!hasSupabaseConfig) return id;
-  const { data: occupancy, error: occFetchErr } = await supabase
-    .from('occupancies')
-    .select('id, bed_id, checkout_summary, deposit_status')
-    .eq('tenant_id', id)
-    .eq('status', 'ended')
-    .order('end_date', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (occFetchErr) throw occFetchErr;
-  if (!occupancy) throw new Error('No vacated occupancy found for this tenant.');
-
-  if (occupancy.checkout_summary && (occupancy.checkout_summary.previous_bills || occupancy.checkout_summary.days || ['returned','adjusted','forfeited'].includes(occupancy.deposit_status))) throw new Error('Review the financial settlement before reopening this stay.');
-  const { data: bed, error: bedFetchErr } = await supabase.from('beds').select('status').eq('id', occupancy.bed_id).single();
-  if (bedFetchErr) throw bedFetchErr;
-  if (bed.status !== 'available') throw new Error('That bed is occupied by another tenant now — move them first.');
-
-  const { error: occErr } = await supabase
-    .from('occupancies')
-    .update({ status: 'active', end_date: null, notice_end_date: null, notice_deposit_action: null })
-    .eq('id', occupancy.id);
-  if (occErr) throw occErr;
-  const { error: tenErr } = await supabase.from('tenants').update({ status: 'active' }).eq('id', id);
-  if (tenErr) throw tenErr;
-  await setBedStatus(occupancy.bed_id, 'occupied');
-  return id;
+export async function undoVacate(tenant) {
+  if (!hasSupabaseConfig) throw new Error('Connect to restore a stay.');
+  const {error} = await supabase.rpc('restore_ended_stay',{p_stay:tenant.occupancyId,p_tenant:tenant.id});
+  if (error) throw error;
 }
 
-export async function deleteTenant(id) {
-  if (!hasSupabaseConfig) {
-    writeLocalTenants(readLocalTenants().filter((t) => t.id !== id));
-    return id;
-  }
+export async function earlierStay(id) {
+  const {data,error} = await supabase.from('occupancies')
+    .select('*,tenant:tenants(*),room:rooms(room_number),bed:beds(bed_number)')
+    .eq('id',id).eq('status','ended').single();
+  if (error) throw error;
+  return {...toUiTenant(data),endDate:data.end_date};
+}
 
-  // For ex-tenants the occupancy is already ended — just archive the tenant record.
-  // For active tenants end the occupancy and free the bed first.
-  const { data: activeOcc } = await supabase
-    .from('occupancies')
-    .select('id, bed_id')
-    .eq('tenant_id', id)
-    .eq('status', 'active')
-    .maybeSingle();
-
-  if (activeOcc) {
-    const today = dateInIndia();
-    const { error: occupancyError } = await supabase
-      .from('occupancies')
-      .update({ status: 'ended', end_date: today })
-      .eq('id', activeOcc.id);
-    if (occupancyError) throw occupancyError;
-    await setBedStatus(activeOcc.bed_id, 'available');
-  }
-
-  const { error: tenantError } = await supabase
-    .from('tenants')
-    .update({ status: 'deleted' })
-    .eq('id', id);
-  if (tenantError) throw tenantError;
-
-  return id;
+export async function mealPlan(id) {
+  if (!id || !hasSupabaseConfig) return null;
+  const {data,error}=await supabase.rpc('current_stay_meals',{p_stay:id});
+  if (error) throw error;
+  return data ?? null;
 }

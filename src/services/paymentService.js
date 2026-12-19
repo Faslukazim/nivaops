@@ -1,3 +1,4 @@
+import { allRows } from './pages';
 import {askReason} from './financialControls';
 import { canGenerateRent, validateCollection } from '../utils/rentPolicy';
 import { hasSupabaseConfig, supabase } from '../lib/supabase';
@@ -192,16 +193,14 @@ export async function markRecordUnpaid(record) {
   if(error)throw error;
 }
 
-export async function fetchTenantPaymentHistory(tenantId, limit = 12) {
+export async function fetchTenantPaymentHistory(tenantId) {
   if (!hasSupabaseConfig) return [];
-  const { data, error } = await supabase
+  return allRows(supabase
     .from('payment_records')
     .select('month, amount, amount_collected, deduction_reason, status, paid_at, due_day, installments, partial_total, receipt_method, receipt_reference')
     .eq('tenant_id', tenantId)
     .order('month', { ascending: false })
-    .limit(limit);
-  if (error) return [];
-  return data;
+    .order('id'));
 }
 
 // Resolves the current month's payment_records row for a tenant, creating

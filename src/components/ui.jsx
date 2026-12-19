@@ -160,10 +160,9 @@ export function IconBtn({ children, className = '', variant = 'ghost', title, ..
 // Shared vacate/advance-notice dialog — used from Tenants tab, tenant profile,
 // and Rooms tab so every "Vacate" action goes through the same date + deposit
 // flow instead of each surface having its own (possibly immediate-only) path.
-
-export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly = false, initialDate }) {
+export function VacateModal({ tenant, booking, onConfirm, onCancel, saving, scheduleOnly = false, initialDate }) {
   const today = dateInIndia();
-  const [endDate, setEndDate] = useState(() => scheduleOnly ? (initialDate && initialDate >= today ? initialDate : today) : today);
+  const [endDate, setEndDate] = useState(() => scheduleOnly ? (initialDate && initialDate >= today ? initialDate : today) : (tenant.noticeEndDate && tenant.noticeEndDate<=today ? tenant.noticeEndDate : today));
   const [extended,setExtended]=useState(Boolean(tenant.extensionFrom && tenant.extensionFrom<endDate));
   const noRenewal=endDate && tenant.joinDate && endDate.slice(0,7)>tenant.joinDate.slice(0,7)
     && Number(endDate.slice(8))<=Number(tenant.rentDueDay || 1);
@@ -176,6 +175,19 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly 
   const credit=decision==='adjusted'?Number(tenant.depositAmount):0;
   const quote=extensionQuote(tenant.monthlyRent,renewal,endDate,noFood,credit);
   const hasDeposit = tenant.depositAmount > 0;
+  const conflict=booking && endDate>booking.expected_join_date;
+  const [bills,setBills]=useState(null);
+  useEffect(()=>{setConfirmed(false);},[bills,decision,rentReceipt,refundReceipt,renewal,noFood,extended,endDate,booking?.expected_join_date]);
+  useEffect(()=>{
+    if(scheduleOnly)return;
+    let current=true;
+    import('../services/paymentService').then(m=>m.fetchTenantPaymentHistory(tenant.id))
+      .then(rows=>{if(current)setBills(rows);}).catch(()=>{if(current)setBills(false);});
+    return ()=>{current=false;};
+  },[tenant.id,scheduleOnly]);
+  const previous=Array.isArray(bills)?bills.filter(p=>p.status==='unpaid' && p.month<endDate.slice(0,7)):[];
+  const monthBill=Array.isArray(bills) && bills.find(p=>p.month===endDate.slice(0,7) && p.status==='unpaid');
+  const untouched=monthBill && !monthBill.paid_at && monthBill.amount_collected==null && !Number(monthBill.partial_total) && !monthBill.installments?.length;
   const depositAlreadySettled = hasDeposit && (tenant.depositStatus === 'returned' || tenant.depositStatus === 'forfeited');
   const depositHeld = hasDeposit && tenant.depositStatus === 'held';
 
@@ -222,7 +234,15 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly 
             />
             {(scheduleOnly || endDate > today) && <p className="mt-1 text-xs text-amber">Bed stays occupied until you confirm checkout. Existing payments and deposits are unchanged.</p>}
           </label>
-
+          {booking && <p className="text-sm font-medium">Next booking · {booking.expected_join_date}{conflict && <span className="block text-coral" role="alert">Move-out must be on or before the next arrival.</span>}</p>}
+          {!scheduleOnly && <div className="rounded-xl bg-mist p-3 text-sm">
+            <p>Monthly rent {fmt(tenant.monthlyRent)} · Renewal day {tenant.rentDueDay || '—'}</p>
+            {bills===false ? <p role="alert">Couldn’t check earlier bills. Review rent before checkout.</p> :
+              bills===null ? 'Checking earlier bills…' : <p>Earlier months outstanding · {fmt(previous.reduce((s,p)=>s+Number(p.amount),0),2)}</p>}
+            {previous.map(p=><p key={p.month}>{p.month} · {fmt(p.amount,2)} due</p>)}
+            {monthBill && !extended && <p>{monthBill.month} · {untouched && endDate.slice(0,7)>tenant.joinDate?.slice(0,7) && Number(endDate.slice(8))<=Number(monthBill.due_day || tenant.rentDueDay || 1) ? 'Untouched renewal will close' : fmt(monthBill.amount,2)+' still due'}</p>}
+            {depositHeld && <p>Deposit held · {fmt(tenant.depositAmount)}</p>}
+          </div>}
           {/* Deposit settlement */}
           {depositAlreadySettled && (
             <div className="rounded-lg bg-mist px-3 py-2.5 text-sm text-slate2">
@@ -262,7 +282,7 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly 
                 Use the actual move-out date. Checkout on or before renewal cancels the untouched renewal bill. Earlier dues and recorded payments stay unchanged.</p>}
               {extended && quote.due>0 && <><p>Rent received today</p><ReceiptFields value={rentReceipt} onChange={setRentReceipt}/></>}
               {decision==='returned' && <><p>Refund paid today</p><ReceiptFields value={refundReceipt} onChange={setRefundReceipt}/></>}
-              <label className="flex gap-2"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>
+              <label className="flex gap-2"><input type="checkbox" disabled={bills===null} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>
                 I confirm the checkout date, deposit choice and any payments shown above.
               </label>
             </>}
@@ -282,7 +302,7 @@ export function VacateModal({ tenant, onConfirm, onCancel, saving, scheduleOnly 
             <Btn
               variant={scheduleOnly ? 'primary' : 'danger'}
               className="flex-1 justify-center"
-              disabled={saving || (!scheduleOnly && !confirmed) || (extended && (!quote.valid || renewal<=tenant.joinDate || renewal!==latestRenewal(endDate,tenant.rentDueDay))) || !endDate || (scheduleOnly && endDate < today) || (!scheduleOnly && (endDate > today || (tenant.joinDate && endDate < tenant.joinDate)))}
+              disabled={saving || conflict || (!scheduleOnly && (!confirmed || bills===null)) || (extended && (!quote.valid || renewal<=tenant.joinDate || renewal!==latestRenewal(endDate,tenant.rentDueDay))) || !endDate || (scheduleOnly && endDate < today) || (!scheduleOnly && (endDate > today || (tenant.joinDate && endDate < tenant.joinDate)))}
               onClick={() => onConfirm({ endDate, depositAction:decision, stay:tenant.occupancyId, renewal:extended?renewal:null, noFood:extended&&noFood, confirmed:extended?quote.due:0, rentReceipt, refundReceipt, expectedRent:tenant.monthlyRent, expectedDeposit:tenant.depositAmount || 0 })}
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserMinus className="h-4 w-4" />}
