@@ -871,7 +871,7 @@ function AddRoomSheet({ onSave, onCancel, rooms, properties, defaultPropertyId }
 
 // ─── Rooms page ───────────────────────────────────────────────────────────────
 
-export default function RoomsPage({ selectedPropertyId, properties, onAssignBed, onViewTenant, onConvertBooking, roomsVersion, onBookingsChange, active, onOccupancyChange }) {
+export default function RoomsPage({ selectedPropertyId, properties, onAssignBed, onViewTenant, onConvertBooking, roomsVersion, onBookingsChange, active, onOccupancyChange, roomOpenRequest, onRoomRequestHandled }) {
   const toast = useToast();
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -925,6 +925,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
         if (current) {
           const refreshed = data.find(room => room.id === current.id);
           if (refreshed) return refreshed;
+          if (current.fromToday) return null;
         }
         return window.innerWidth < 640 ? null : data[0] ?? null;
       });
@@ -943,6 +944,15 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   useEffect(() => {
     if (active && window.innerWidth < 640) { setBedFocus(null); setRequestedRoom(null); }
   }, [active]);
+
+  useEffect(() => {
+    if (!active || !roomOpenRequest?.id) return;
+    setRoomFilter('all');
+    setRoomQuery('');
+    setBedFocus(null);
+    setRequestedRoom({ id: roomOpenRequest.id, fromToday: true });
+    onRoomRequestHandled?.();
+  }, [active, roomOpenRequest, onRoomRequestHandled]);
 
   async function refreshAfterRoomChange(reason) {
     await load();
