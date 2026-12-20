@@ -29,37 +29,45 @@ function roomFloor(propertyId, number) {
 const floorRank = floor => FLOOR_ORDER[floor] ?? (floor ? 50 + floor.charCodeAt(0) : 99);
 const roomRank = roomNumber => parseInt(String(roomNumber).replace(/^\D+/, ''), 10) || 0;
 
-function useTodayData({ properties, active, refreshKey, roomsVersion }) {
+// Start the scoped room read in App as soon as properties are known. It does
+// not wait for the tenant directory or re-fetch when rent snapshots change.
+export function useTodayRooms({ properties, active, roomsVersion }) {
   const [snapshot, setSnapshot] = useState(null);
   const [retry, setRetry] = useState(0);
-  const ym = kolkataToday().slice(0, 7);
   const ids = properties.map(p => p.id).join(',');
   useEffect(() => {
     if (!active || !ids) return;
     let current = true;
-    const propertyIds = ids.split(',');
-    setSnapshot(previous => previous?.ids === ids && previous.ym === ym && !previous.error
-      ? { ...previous, rentStatus: 'loading' } : null);
-    Promise.all(propertyIds.map(async id => ({
+    setSnapshot(previous => previous?.ids === ids && !previous.error ? previous : null);
+    Promise.all(ids.split(',').map(async id => ({
       id, rooms: await fetchRoomsWithOccupants(id, { includePayments: false }), records: [],
-    }))).then(async rooms => {
-      if (!current) return;
-      // Beds and bookings are useful before any rent generation or rent totals.
-      setSnapshot({ ids, ym, groups: rooms, rentStatus: 'loading' });
-      try {
-        const groups = await Promise.all(rooms.map(async group => {
-          await ensurePaymentRecords(group.id, ym);
-          return { ...group, records: await fetchPaymentRecords(group.id, ym) };
-        }));
-        if (current) setSnapshot({ ids, ym, groups, rentStatus: 'ready' });
-      } catch {
-        if (current) setSnapshot({ ids, ym, groups: rooms, rentStatus: 'error' });
-      }
-    }).catch(() => { if (current) setSnapshot({ ids, ym, error: true }); });
+    }))).then(groups => {
+      if (current) setSnapshot({ ids, groups });
+    }).catch(() => { if (current) setSnapshot({ ids, error: true }); });
     return () => { current = false; };
-  }, [active, ids, ym, refreshKey, roomsVersion, retry]);
-  const data = snapshot?.ids === ids && snapshot?.ym === ym ? snapshot : null;
-  return { data, ym, retry: () => setRetry(v => v + 1) };
+  }, [active, ids, roomsVersion, retry]);
+  return { snapshot: snapshot?.ids === ids ? snapshot : null, retry: () => setRetry(n => n + 1) };
+}
+
+function useTodayRent({ rooms, active, refreshKey, ym }) {
+  const [snapshot, setSnapshot] = useState(null);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!active || !rooms?.groups) return;
+    let current = true;
+    Promise.all(rooms.groups.map(async group => {
+      await ensurePaymentRecords(group.id, ym);
+      return { ...group, records: await fetchPaymentRecords(group.id, ym) };
+    })).then(groups => {
+      if (current) setSnapshot({ rooms, refreshKey, ym, groups, retry, status: 'ready' });
+    }).catch(() => {
+      if (current) setSnapshot({ rooms, refreshKey, ym, retry, status: 'error' });
+    });
+    return () => { current = false; };
+  }, [active, rooms, refreshKey, ym, retry]);
+  const value = snapshot?.rooms === rooms && snapshot?.refreshKey === refreshKey
+    && snapshot?.ym === ym && snapshot?.retry === retry ? snapshot : null;
+  return { value, retry: () => setRetry(n => n + 1) };
 }
 
 export function buildModel(data, tenants, properties, ym) {
@@ -175,24 +183,33 @@ function RentMeter({ model, month, onOpenRent }) {
   );
 }
 
-export function TodayBoard({ properties, tenants, active, refreshKey, roomsVersion, onRooms, onBooked, onOpenRent, afterGrid }) {
-  const { data, ym, retry } = useTodayData({ properties, active, refreshKey, roomsVersion });
+export function TodayBoard({ properties, tenants, active, refreshKey, roomRead, onRooms, onBooked, onOpenRent, afterGrid }) {
+  const ym = kolkataToday().slice(0, 7);
+  const rooms = roomRead.snapshot;
+  const rent = useTodayRent({ rooms, active, refreshKey, ym });
   if (!properties.length) return afterGrid ?? null;
-  if (!data || data.error) {
+  if (!rooms || rooms.error) {
     return (
       <>
       <section className="today-deck rounded-[22px] p-5">
-        {data?.error
-          ? <p role="alert" className="text-sm text-slate2">Could not load beds. <button type="button" onClick={retry} className="font-semibold text-tint underline">Retry</button></p>
-          : <p role="status" className="text-sm text-slate2">Loading beds…</p>}
+        {rooms?.error
+          ? <p role="alert" className="text-sm text-slate2">Could not load beds. <button type="button" onClick={roomRead.retry} className="font-semibold text-tint underline">Retry</button></p>
+          : <div role="status" className="space-y-3 text-sm text-slate2">
+              <p>Loading room grid…</p>
+              <div aria-hidden="true" className="grid max-w-52 grid-cols-5 gap-2">
+                {Array.from({ length: 10 }, (_, i) => <span key={i} className="h-6 rounded-md bg-ink/[0.06]" />)}
+              </div>
+            </div>}
       </section>
       {afterGrid}
       </>
     );
   }
   const month = new Date(ym + '-02').toLocaleDateString('en-IN', { month: 'long' });
+  const rentStatus = rent.value?.status ?? 'loading';
+  const data = { groups: rent.value?.groups ?? rooms.groups, rentStatus };
   return <TodayBoardView model={buildModel(data, tenants, properties, ym)} month={month} onBooked={onBooked} onRooms={onRooms}
-    onOpenRent={onOpenRent} afterGrid={afterGrid} rentStatus={data.rentStatus} onRentRetry={retry} />;
+    onOpenRent={onOpenRent} afterGrid={afterGrid} rentStatus={rentStatus} onRentRetry={rent.retry} />;
 }
 
 const shortDate = value => value && new Date(value + 'T12:00:00').toLocaleDateString('en-GB', {

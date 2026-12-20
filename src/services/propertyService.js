@@ -163,9 +163,13 @@ async function fetchRoomsWithBedsInternal(propertyId) {
 
 export async function fetchRoomsWithOccupants(propertyId, { includePayments = true } = {}) {
   const month = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
+  const todayFields = `
+    id, room_number, status,
+    beds (id, bed_number, status, occupancies (id, status, notice_end_date, tenant:tenants(id, name, status)))
+  `;
   const roomQuery = supabase
     .from('rooms')
-    .select(`
+    .select(includePayments ? `
       id,
       room_number,
       capacity,
@@ -197,10 +201,11 @@ export async function fetchRoomsWithOccupants(propertyId, { includePayments = tr
           )
         )
       )
-    `)
+    ` : todayFields)
     .eq('property_id', propertyId)
     .eq('status', 'active')
     .order('room_number');
+  if (!includePayments) roomQuery.eq('beds.occupancies.status', 'active');
   const bookingQuery = supabase
     .from('bookings')
     .select('*')

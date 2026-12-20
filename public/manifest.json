@@ -5,8 +5,8 @@
   "description": "The operating system for modern rental properties.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FFFFFF",
-  "theme_color": "#16A34A",
+  "background_color": "#F8FAFC",
+  "theme_color": "#F8FAFC",
   "orientation": "portrait",
   "categories": ["business", "finance", "productivity"],
   "icons": [

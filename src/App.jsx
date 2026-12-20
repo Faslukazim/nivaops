@@ -32,7 +32,7 @@ import { isAcRoom, defaultMonthlyRent } from './utils/roomPricing';
 import { calculateMoveInFinancials, isBusinessExpense } from './utils/financialEngine';
 import RoomsPage from './RoomsPage';
 import { WorkspaceSearch, DailyAttention } from './components/DailyWorkspace';
-import { TodayBoard } from './components/TodayBoard';
+import { TodayBoard, useTodayRooms } from './components/TodayBoard';
 import FinancePage from './FinancePage';
 import ExpenseBreakdown from './components/ExpenseBreakdown';
 import TenantProfile, { TenantRentStatus, StayHistory } from './TenantProfile';
@@ -1542,7 +1542,7 @@ function DashboardExpenses({ properties, active, onOpenExpenses }) {
   </Card>;
 }
 
-function DashboardPage({ tenants, allTenants, properties, active, revision, roomsVersion, hasRooms, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onRoomsFor, onViewTenant, onOpenFinanceTab, onAddTenant, onAddBooking, onConvertBooking, onEditNotice, onCheckout, onEnquiryMatches }) {
+function DashboardPage({ tenants, allTenants, properties, active, revision, roomsVersion, todayRoomRead, hasRooms, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onRoomsFor, onViewTenant, onOpenFinanceTab, onAddTenant, onAddBooking, onConvertBooking, onEditNotice, onCheckout, onEnquiryMatches }) {
   const [showDetails, setShowDetails] = useState(false);
   const roomSummary = [
     `${tenants.length} occupied`,
@@ -1564,7 +1564,7 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, room
       </header>
       <DailyAttention properties={properties} tenants={tenants} active={active} revision={revision} roomsVersion={roomsVersion}
         onFinance={onOpenFinanceTab} onCheckout={onCheckout} onEnquiryMatches={onEnquiryMatches} upiId={upiId} onTenant={onViewTenant}
-        renderBoard={shortcuts => <TodayBoard properties={properties} tenants={allTenants ?? tenants} active={active} refreshKey={revision} roomsVersion={roomsVersion}
+        renderBoard={shortcuts => <TodayBoard properties={properties} tenants={allTenants ?? tenants} active={active} refreshKey={revision} roomRead={todayRoomRead}
           onBooked={onConvertBooking} afterGrid={shortcuts}
           onRooms={onRoomsFor} onOpenRent={() => onOpenFinanceTab('rent', 'check')} />} />
       <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
@@ -2514,6 +2514,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     property.organization_id === activeProperty?.organization_id
     && Boolean(property.is_demo) === Boolean(activeProperty?.is_demo)
   ), [properties, activeProperty?.organization_id, activeProperty?.is_demo]);
+  const todayRoomRead = useTodayRooms({ properties: businessProperties, active: page === 'dashboard', roomsVersion });
   const loadBusinessTenants = useCallback(async () => (
     await Promise.all((businessProperties.length ? businessProperties : [{ id: null }])
       .map(property => fetchTenants(property.id)))
@@ -2944,6 +2945,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     if (pullY >= PULL_THRESHOLD - 4 && !refreshing) {
       setRefreshing(true);
       setPullY(0);
+      setRoomsVersion(v => v + 1);
       try {
         await Promise.all([
           loadBusinessTenants().then(setTenants),
@@ -3080,6 +3082,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   active={page === 'dashboard'}
                   revision={tenants}
                   roomsVersion={roomsVersion}
+                  todayRoomRead={todayRoomRead}
                   hasRooms={hasRooms}
                   upiId={upiId}
                   onRoomsFor={(id, roomId) => id ? openPropertyRooms(id, roomId) : navigateTo('rooms')}
