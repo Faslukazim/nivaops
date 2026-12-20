@@ -11,6 +11,7 @@ const BED_STATES = [
   { key: 'due', label: 'Due soon', cell: 'bg-due' },
   { key: 'late', label: 'Overdue', cell: 'bg-late' },
   { key: 'ok', label: 'Not due yet', cell: 'bg-settled' },
+  { key: 'pending', label: 'Rent status not loaded', cell: 'bg-settled' },
   { key: 'book', label: 'Booked', cell: 'bed-booked' },
   { key: 'empty', label: 'Empty', cell: 'border border-ink/30 bg-white' },
 ];
@@ -36,13 +37,25 @@ function useTodayData({ properties, active, refreshKey, roomsVersion }) {
   useEffect(() => {
     if (!active || !ids) return;
     let current = true;
-    Promise.all(ids.split(',').map(async id => {
-      await ensurePaymentRecords(id, ym);
-      const [rooms, records] = await Promise.all([fetchRoomsWithOccupants(id), fetchPaymentRecords(id, ym)]);
-      return { id, rooms, records };
-    }))
-      .then(groups => { if (current) setSnapshot({ ids, ym, groups }); })
-      .catch(() => { if (current) setSnapshot({ ids, ym, error: true }); });
+    const propertyIds = ids.split(',');
+    setSnapshot(previous => previous?.ids === ids && previous.ym === ym && !previous.error
+      ? { ...previous, rentStatus: 'loading' } : null);
+    Promise.all(propertyIds.map(async id => ({
+      id, rooms: await fetchRoomsWithOccupants(id, { includePayments: false }), records: [],
+    }))).then(async rooms => {
+      if (!current) return;
+      // Beds and bookings are useful before any rent generation or rent totals.
+      setSnapshot({ ids, ym, groups: rooms, rentStatus: 'loading' });
+      try {
+        const groups = await Promise.all(rooms.map(async group => {
+          await ensurePaymentRecords(group.id, ym);
+          return { ...group, records: await fetchPaymentRecords(group.id, ym) };
+        }));
+        if (current) setSnapshot({ ids, ym, groups, rentStatus: 'ready' });
+      } catch {
+        if (current) setSnapshot({ ids, ym, groups: rooms, rentStatus: 'error' });
+      }
+    }).catch(() => { if (current) setSnapshot({ ids, ym, error: true }); });
     return () => { current = false; };
   }, [active, ids, ym, refreshKey, roomsVersion, retry]);
   const data = snapshot?.ids === ids && snapshot?.ym === ym ? snapshot : null;
@@ -55,8 +68,10 @@ export function buildModel(data, tenants, properties, ym) {
   const recordByTenant = new Map(records.map(r => [r.tenantId, r]));
   const stateOf = bed => {
     const tenant = tenantByBed.get(bed.id);
-    if (!tenant) return bed.status === 'reserved' ? 'book' : bed.status === 'occupied' ? 'ok' : 'empty';
-    const record = recordByTenant.get(tenant.id);
+    const tenantId = tenant?.id ?? bed.occupancy?.tenant?.id;
+    if (!tenantId && bed.status !== 'occupied') return bed.status === 'reserved' ? 'book' : 'empty';
+    if (data.rentStatus && data.rentStatus !== 'ready') return 'pending';
+    const record = recordByTenant.get(tenantId);
     if (!record) return 'ok';
     const status = computeRecordStatus(record, ym);
     if (status === STATUS.PAID) return 'paid';
@@ -173,7 +188,8 @@ export function TodayBoard({ properties, tenants, active, refreshKey, roomsVersi
     );
   }
   const month = new Date(ym + '-02').toLocaleDateString('en-IN', { month: 'long' });
-  return <TodayBoardView model={buildModel(data, tenants, properties, ym)} month={month} onBooked={onBooked} onRooms={onRooms} onOpenRent={onOpenRent} />;
+  return <TodayBoardView model={buildModel(data, tenants, properties, ym)} month={month} onBooked={onBooked} onRooms={onRooms}
+    onOpenRent={onOpenRent} rentStatus={data.rentStatus} onRentRetry={retry} />;
 }
 
 const shortDate = value => value && new Date(value + 'T12:00:00').toLocaleDateString('en-GB', {
@@ -216,7 +232,7 @@ function BedDetails({ title, rows, onClose, onBooked, onRoom }) {
   );
 }
 
-export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent }) {
+export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent, rentStatus = 'ready', onRentRetry }) {
   const [shown, setShown] = useState('all');
   const visible = shown === 'all' ? model.props : model.props.filter(p => p.id === shown);
   const counts = countStates(visible);
@@ -233,7 +249,7 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent }) 
     ? beds.filter(x => x.room.id === panel.roomId)
     : beds.filter(x => panel.key === 'book' ? x.bed.booking : x.bed.notice)
       .sort((a, b) => (dateFor(a) || '').localeCompare(dateFor(b) || ''));
-  const staying = counts.paid + counts.due + counts.late + counts.ok;
+  const staying = counts.paid + counts.due + counts.late + counts.ok + counts.pending;
   const many = model.props.length > 1;
   return (
     <>
@@ -298,7 +314,13 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent }) 
           </button>
         )}
       </section>
-      <RentMeter model={model} month={month} onOpenRent={onOpenRent} />
+      {rentStatus === 'ready' ? <RentMeter model={model} month={month} onOpenRent={onOpenRent} /> :
+        <section className="rounded-[18px] bg-white p-4 text-sm text-slate2 shadow-card">
+          <p role={rentStatus === 'error' ? 'alert' : 'status'}>
+            {rentStatus === 'error' ? <>Could not refresh rent totals. <button type="button" onClick={onRentRetry} className="font-semibold text-tint underline">Retry</button></>
+              : 'Checking rent totals…'}
+          </p>
+        </section>}
     </>
   );
 }
