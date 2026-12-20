@@ -7,6 +7,9 @@ const one=async q=>(await db.query(q)).rows[0];
 const renewal='2026-12-10',end='2026-12-23';
 assert.equal(extensionQuote(9000,renewal,end,true,500).due,2533);
 assert.equal(extensionQuote(9000,renewal,end,false,500).due,3400);
+assert.equal(extensionQuote(7500,'2026-12-20','2026-12-23',true,0,350).due,1050);
+assert.equal(extensionQuote(7500,'2026-12-20','2026-12-23',false,0,450).due,1350);
+assert.equal(extensionQuote(7500,'2026-12-20','2026-12-23',false,500,450).due,850);
 assert.equal(latestRenewal('2027-03-02',31),'2027-02-28');
 assert.equal(extensionQuote(7500,renewal,'2026-12-11',false,500).valid,false);
 try {
@@ -34,6 +37,8 @@ await db.exec(sql.replaceAll("(now() at time zone 'Asia/Kolkata')::date","date '
 await db.exec(`alter table payment_records add column installments jsonb not null default '[]';
  create function finance_allowed(uuid,text) returns boolean language sql as 'select true';`);
 await db.exec(readFileSync('supabase/migrations/20261217001000_checkout_renewal_guard.sql','utf8'));
+const dailySql=readFileSync('supabase/migrations/20261220123000_vacate_daily_extension_rates.sql','utf8');
+await db.exec(dailySql.replaceAll("(now() at time zone 'Asia/Kolkata')::date","date '2026-12-23'"));
 const fixture=async()=>{
  const id=crypto.randomUUID();
  await db.exec(`
@@ -66,6 +71,21 @@ const c=await fixture();
 await db.exec(`update payment_records set partial_total=100 where occupancy_id='${c}'`);
 await assert.rejects(checkout(c,'adjusted',true),/Renewal/);
 assert.equal((await one(`select status from beds where id='${c}'`)).status,'occupied');
+for (const rate of [350,450]) {
+ const stay=await fixture();
+ await assert.rejects(db.exec(`update occupancies set extension_daily_rate=400 where id='${stay}'`),/check constraint/);
+ await db.exec(`update occupancies set notice_end_date='2026-12-23',extension_from='2026-12-10',
+   extension_no_food=${rate===350},extension_daily_rate=${rate} where id='${stay}'`);
+ assert.equal((await one(`select status from beds where id='${stay}'`)).status,'occupied');
+ assert.equal(Number((await one(`select amount from payment_records where occupancy_id='${stay}'`)).amount),9000);
+ await assert.rejects(checkout(stay,'adjusted',true),/Confirm the actual extension payment/);
+ const total=13*rate;
+ await one(`select checkout_stay('${stay}','${stay}','2026-12-23','later','2026-12-10',
+   ${rate===450},${total},'UPI',null,'Cash',null,9000,500)`);
+ assert.equal(Number((await one(`select amount_collected from payment_records where occupancy_id='${stay}'`)).amount_collected),total);
+ assert.equal((await one(`select extension_no_food from occupancies where id='${stay}'`)).extension_no_food,rate===350);
+ assert.equal((await one(`select status from beds where id='${stay}'`)).status,'available');
+}
 const bill=async id=>one(`select * from payment_records where occupancy_id='${id}' and month='2026-12'`);
 for(const day of [9,10,11]){
  const stay=await fixture();

@@ -2795,7 +2795,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     try {
       if (isAdvanceNotice) {
         await giveVacateNotice(tenant.id, { endDate, depositAction, ...settlement });
-        setTenants(cur => cur.map(t => t.id === tenant.id ? { ...t, noticeEndDate: endDate, extensionFrom:settlement.renewal, extensionNoFood:settlement.noFood, noticeDepositAction: depositAction } : t));
+        setTenants(cur => cur.map(t => t.id === tenant.id ? { ...t, noticeEndDate: endDate, extensionFrom:settlement.renewal, extensionNoFood:settlement.noFood, extensionDailyRate:settlement.dailyRate, noticeDepositAction: depositAction } : t));
         setRoomsVersion(v => v + 1);
         const orgId = properties.find(p=>p.id===tenant.propertyId)?.organization_id;
         logActivity(tenant.propertyId, orgId, 'tenant_vacate_notice', `${tenant.name} gave notice to vacate Room ${tenant.roomNumber} Bed ${tenant.bedNumber} on ${endDate}`);
@@ -2819,7 +2819,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     if (incoming(pendingBookings,tenant)) return toast.error('Move or cancel the incoming booking first.');
     try {
       await cancelVacateNotice(tenant.id);
-      setTenants(cur => cur.map(t => t.id === tenant.id ? { ...t, noticeEndDate: null, extensionFrom:null, extensionNoFood:false, noticeDepositAction: null } : t));
+      setTenants(cur => cur.map(t => t.id === tenant.id ? { ...t, noticeEndDate: null, extensionFrom:null, extensionNoFood:false, extensionDailyRate:null, noticeDepositAction: null } : t));
       setRoomsVersion(v => v + 1);
       toast.success(`Vacate notice cancelled for ${tenant.name}`);
     } catch (e) { toast.error(e.message); }

@@ -1,4 +1,4 @@
-import { extensionQuote, latestRenewal } from '../utils/extension';
+import { EXTENSION_DAY_RATES, extensionQuote, latestRenewal } from '../utils/extension';
 // ─── NivaOps shared primitives ───────────────────────────────────────────────
 // Single source of truth for all reusable UI elements.
 // Import from here, never redefine inline.
@@ -167,17 +167,19 @@ export function VacateModal({ tenant, booking, onConfirm, onCancel, saving, sche
   const noRenewal=endDate && tenant.joinDate && endDate.slice(0,7)>tenant.joinDate.slice(0,7)
     && Number(endDate.slice(8))<=Number(tenant.rentDueDay || 1);
   const [renewal,setRenewal]=useState(tenant.extensionFrom || latestRenewal(endDate,tenant.rentDueDay));
-  const [noFood,setNoFood]=useState(Boolean(tenant.extensionNoFood));
+  const [proratedNoFood,setProratedNoFood]=useState(Boolean(tenant.extensionDailyRate == null && tenant.extensionNoFood));
+  const [dailyRate,setDailyRate]=useState(tenant.noticeEndDate && tenant.extensionFrom ? tenant.extensionDailyRate ?? null : null);
+  const noFood=dailyRate === null ? proratedNoFood : dailyRate===EXTENSION_DAY_RATES.bedOnly;
   const [decision,setDecision]=useState('later');
   const [confirmed,setConfirmed]=useState(false);
   const [rentReceipt,setRentReceipt]=useState({method:'UPI',reference:''});
   const [refundReceipt,setRefundReceipt]=useState({method:'UPI',reference:''});
   const credit=decision==='adjusted'?Number(tenant.depositAmount):0;
-  const quote=extensionQuote(tenant.monthlyRent,renewal,endDate,noFood,credit);
+  const quote=extensionQuote(tenant.monthlyRent,renewal,endDate,noFood,credit,dailyRate);
   const hasDeposit = tenant.depositAmount > 0;
   const conflict=booking && endDate>booking.expected_join_date;
   const [bills,setBills]=useState(null);
-  useEffect(()=>{setConfirmed(false);},[bills,decision,rentReceipt,refundReceipt,renewal,noFood,extended,endDate,booking?.expected_join_date]);
+  useEffect(()=>{setConfirmed(false);},[bills,decision,rentReceipt,refundReceipt,renewal,noFood,dailyRate,extended,endDate,booking?.expected_join_date]);
   useEffect(()=>{
     if(scheduleOnly)return;
     let current=true;
@@ -191,7 +193,7 @@ export function VacateModal({ tenant, booking, onConfirm, onCancel, saving, sche
   const depositAlreadySettled = hasDeposit && (tenant.depositStatus === 'returned' || tenant.depositStatus === 'forfeited');
   const depositHeld = hasDeposit && tenant.depositStatus === 'held';
 
-  const inputCls = 'w-full rounded-lg border border-border px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ink/20 focus:border-ink bg-white';
+  const inputCls = 'block box-border w-full min-w-0 max-w-full rounded-lg border border-border px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ink/20 focus:border-ink bg-white';
 
   // Rendered via portal into document.body — this modal can be triggered from
   // inside a swipe-to-reveal wrapper with a permanent CSS transform on it.
@@ -261,10 +263,18 @@ export function VacateModal({ tenant, booking, onConfirm, onCancel, saving, sche
                 <input className={inputCls} type="date" min={tenant.joinDate} max={endDate} value={renewal}
                   onChange={e=>{setRenewal(e.target.value);setConfirmed(false);}} />
               </label>
-              <label className="flex gap-2"><input type="checkbox" checked={noFood} onChange={e=>{setNoFood(e.target.checked);setConfirmed(false);}} />Without food · ₹2,000 per 30 days</label>
+              {scheduleOnly ? <label className="block">Extension rate
+                <select className={inputCls} value={dailyRate ?? ''} onChange={e=>setDailyRate(e.target.value ? Number(e.target.value) : null)}>
+                  <option value="">Prorated monthly rent</option>
+                  <option value={EXTENSION_DAY_RATES.bedOnly}>₹350/day · Without food</option>
+                  <option value={EXTENSION_DAY_RATES.withFood}>₹450/day · With food</option>
+                </select>
+              </label> : dailyRate !== null && <p>Saved rate · {fmt(dailyRate)}/day · {noFood ? 'Without food' : 'With food'}</p>}
+              {dailyRate === null && <label className="flex gap-2"><input type="checkbox" checked={proratedNoFood}
+                onChange={e=>{setProratedNoFood(e.target.checked);setConfirmed(false);}} />Without food · ₹2,000 per 30 days</label>}
               {quote.valid && renewal>tenant.joinDate && renewal===latestRenewal(endDate,tenant.rentDueDay) ? <div className="space-y-1 tabular-nums">
-                <p>{quote.days} days · {fmt(tenant.monthlyRent)} ÷ 30 × {quote.days} = {fmt(quote.gross,2)}</p>
-                {noFood && <p>Food deduction −{fmt(quote.food,2)}</p>}
+                <p>{quote.days} days · {dailyRate === null ? fmt(tenant.monthlyRent)+' ÷ 30' : fmt(dailyRate)+'/day'} × {quote.days} = {fmt(quote.gross,2)}</p>
+                {quote.food>0 && <p>Food deduction −{fmt(quote.food,2)}</p>}
                 {credit>0 && <p>Deposit credit −{fmt(credit)}</p>}
                 <p className="text-lg font-bold text-leaf">Collect {fmt(quote.due)}</p>
               </div> : <p role="alert">Use the last renewal after admission and 1–31 extra days. If the deposit exceeds rent, leave it pending.</p>}
@@ -303,7 +313,7 @@ export function VacateModal({ tenant, booking, onConfirm, onCancel, saving, sche
               variant={scheduleOnly ? 'primary' : 'danger'}
               className="flex-1 justify-center"
               disabled={saving || conflict || (!scheduleOnly && (!confirmed || bills===null)) || (extended && (!quote.valid || renewal<=tenant.joinDate || renewal!==latestRenewal(endDate,tenant.rentDueDay))) || !endDate || (scheduleOnly && endDate < today) || (!scheduleOnly && (endDate > today || (tenant.joinDate && endDate < tenant.joinDate)))}
-              onClick={() => onConfirm({ endDate, depositAction:decision, stay:tenant.occupancyId, renewal:extended?renewal:null, noFood:extended&&noFood, confirmed:extended?quote.due:0, rentReceipt, refundReceipt, expectedRent:tenant.monthlyRent, expectedDeposit:tenant.depositAmount || 0 })}
+              onClick={() => onConfirm({ endDate, depositAction:decision, stay:tenant.occupancyId, renewal:extended?renewal:null, noFood:extended&&noFood, dailyRate:extended?dailyRate:null, confirmed:extended?quote.due:0, rentReceipt, refundReceipt, expectedRent:tenant.monthlyRent, expectedDeposit:tenant.depositAmount || 0 })}
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserMinus className="h-4 w-4" />}
               {scheduleOnly || endDate > today ? 'Save Notice' : 'Confirm Vacate'}

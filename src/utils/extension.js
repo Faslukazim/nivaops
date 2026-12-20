@@ -1,8 +1,10 @@
-export function extensionQuote(rent, renewal, end, withoutFood, credit) {
+export const EXTENSION_DAY_RATES = { bedOnly: 350, withFood: 450 };
+
+export function extensionQuote(rent, renewal, end, withoutFood, credit, dailyRate = null) {
   const days=(Date.parse(end)-Date.parse(renewal))/86400000;
-  const gross=Number(rent)*days/30;
-  const food=withoutFood ? 2000*days/30 : 0;
-  const due=Math.round((Number(rent)-(withoutFood?2000:0))*days/30-credit);
+  const gross=dailyRate === null ? Number(rent)*days/30 : dailyRate*days;
+  const food=dailyRate === null && withoutFood ? 2000*days/30 : 0;
+  const due=Math.round(dailyRate === null ? (Number(rent)-(withoutFood?2000:0))*days/30-credit : gross-credit);
   return {days,gross,food,due,valid:Number.isInteger(days)&&days>0&&days<=31&&due>=0};
 }
 

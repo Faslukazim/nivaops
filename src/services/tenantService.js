@@ -95,7 +95,7 @@ function toUiTenant(occupancy) {
     bookingAdvance: fin.bookingAdvance,
     bookingId: occupancy.booking_id ?? null,
     id_photo_url: occupancy.tenant.id_photo_url ?? null,
-    extensionFrom:occupancy.extension_from, extensionNoFood:occupancy.extension_no_food,
+    extensionFrom:occupancy.extension_from, extensionNoFood:occupancy.extension_no_food, extensionDailyRate:occupancy.extension_daily_rate ?? null,
     noticeEndDate: occupancy.notice_end_date ?? null,
     noticeDepositAction: occupancy.notice_deposit_action ?? null,
   };
@@ -119,12 +119,12 @@ async function fetchOccupancyByTenantId(tenantId) {
 
 
 // Advance notice does not end occupancy; checkout must be explicitly confirmed.
-export async function giveVacateNotice(id, { endDate, renewal=null, noFood=false, depositAction = 'later' } = {}) {
+export async function giveVacateNotice(id, { endDate, renewal=null, noFood=false, dailyRate=null, depositAction = 'later' } = {}) {
   if (!hasSupabaseConfig) return id;
   const occupancy = await fetchOccupancyByTenantId(id);
   const { error } = await supabase
     .from('occupancies')
-    .update({ notice_end_date: endDate, notice_deposit_action: depositAction, extension_from:renewal, extension_no_food:noFood })
+    .update({ notice_end_date: endDate, notice_deposit_action: depositAction, extension_from:renewal, extension_no_food:noFood, extension_daily_rate:dailyRate })
     .eq('id', occupancy.id).eq('status', 'active').select('id').single();
   if (error) throw error;
   return id;
@@ -135,7 +135,7 @@ export async function cancelVacateNotice(id) {
   const occupancy = await fetchOccupancyByTenantId(id);
   const { error } = await supabase
     .from('occupancies')
-    .update({ notice_end_date: null, notice_deposit_action: null, extension_from:null, extension_no_food:false })
+    .update({ notice_end_date: null, notice_deposit_action: null, extension_from:null, extension_no_food:false, extension_daily_rate:null })
     .eq('id', occupancy.id).eq('status','active').select('id').single();
   if (error) throw error;
   return id;
