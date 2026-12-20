@@ -476,7 +476,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
             depositStatus: occ.deposit_status ?? 'none',
             noticeEndDate: occ.notice_end_date,
             joinDate: occ.start_date, occupancyId:occ.id, monthlyRent:Number(occ.monthly_rent), rentDueDay:occ.rent_due_day,
-            extensionFrom:occ.extension_from, extensionNoFood:occ.extension_no_food,
+            extensionFrom:occ.extension_from, extensionNoFood:occ.extension_no_food, extensionDailyRate:occ.extension_daily_rate ?? null,
           }}
           saving={vacateSaving}
           scheduleOnly={scheduleOnly}
