@@ -26,12 +26,24 @@ export async function updateRoomNumber(roomId, roomNumber) {
   if (error) throw error;
 }
 
-export async function deleteProperty(propertyId) {
-  const { error } = await supabase
+export async function fetchPropertyArchiveCounts(propertyId) {
+  const [tenants, rooms] = await Promise.all([
+    supabase.from('occupancies').select('id', { count: 'exact', head: true }).eq('property_id', propertyId).eq('status', 'active'),
+    supabase.from('rooms').select('id', { count: 'exact', head: true }).eq('property_id', propertyId).eq('status', 'active'),
+  ]);
+  if (tenants.error || rooms.error) throw tenants.error || rooms.error;
+  if (tenants.count == null || rooms.count == null) throw new Error('Could not verify property counts.');
+  return { tenants: tenants.count, rooms: rooms.count };
+}
+
+export async function archiveProperty(propertyId) {
+  const { error, count } = await supabase
     .from('properties')
-    .update({ status: 'inactive' })
-    .eq('id', propertyId);
+    .update({ status: 'inactive' }, { count: 'exact' })
+    .eq('id', propertyId)
+    .eq('status', 'active');
   if (error) throw error;
+  if (count !== 1) throw new Error('Property was not archived. Refresh and try again.');
 }
 
 export async function createProperty(organizationId, name) {

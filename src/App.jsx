@@ -19,7 +19,7 @@ import { matchesResident, restoreBlock, nextRenewal, incoming } from './utils/st
 import { addIncomeRecord, uploadIdPhoto, saveTenantIdPhoto, fetchIncomeRecords } from './services/incomeService';
 import { ensurePaymentRecords, fetchPaymentRecords, fetchRentReceipts } from './services/paymentService';
 import { logActivity, fetchRecentActivity } from './services/activityService';
-import { fetchProperties, fetchRoomsWithBeds, fetchRoomsWithOccupants, updatePropertyUpiId, updatePropertyName, createProperty, deleteProperty } from './services/propertyService';
+import { fetchProperties, fetchRoomsWithBeds, fetchRoomsWithOccupants, updatePropertyUpiId, updatePropertyName, createProperty, archiveProperty, fetchPropertyArchiveCounts } from './services/propertyService';
 import { fetchExpenses, fetchCommonExpenses } from './services/financeService';
 import { seedSampleWorkspace, clearSampleWorkspace } from './services/seedService';
 import { dateInIndia } from './utils/receiptDate';
@@ -44,35 +44,38 @@ import {
 
 
 
-function DeletePropertyModal({ propertyName, tenantCount, roomCount, onConfirm, onClose, busy }) {
-  const hasContent = tenantCount > 0 || roomCount > 0;
+export function ArchivePropertyModal({ property, onConfirm, onClose, busy, countProperty = fetchPropertyArchiveCounts }) {
+  const [counts, setCounts] = useState(null);
+  const [name, setName] = useState('');
+  useEffect(() => {
+    let current = true;
+    countProperty(property.id)
+      .then(result => { if (current) setCounts(result); })
+      .catch(() => { if (current) setCounts(false); });
+    return () => { current = false; };
+  }, [countProperty, property.id]);
+  const canArchive = !busy && Boolean(counts) && name.trim() === property.name;
+  const close = () => { if (!busy) onClose(); };
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/30 "
-      onClick={onClose}>
-      <div className="w-full max-w-xs rounded-2xl bg-white border border-black/[0.08] shadow-2xl p-6"
-        onClick={e => e.stopPropagation()}>
-        <div className="flex items-center gap-3 mb-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-coral/10">
-            <Trash2 className="h-4 w-4 text-coral" />
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/30 p-4" onClick={close}
+      onKeyDown={e => { if (e.key === 'Escape') close(); }}>
+      <div role="dialog" aria-modal="true" aria-labelledby="archive-title"
+        className="w-full max-w-xs rounded-2xl border border-border bg-white p-6" onClick={e => e.stopPropagation()}>
+        <h2 id="archive-title" className="break-words text-lg font-bold text-ink">Archive {property.name}?</h2>
+        <p className="mt-2 text-sm text-slate2">This removes the property from active views. Its records are kept.</p>
+        <p className="mt-2 text-sm" role="status">{counts === false ? 'Could not verify the counts. Close this dialog and try again.'
+          : counts ? `${counts.tenants} active ${counts.tenants === 1 ? 'tenant' : 'tenants'} · ${counts.rooms} ${counts.rooms === 1 ? 'room' : 'rooms'}`
+          : 'Checking this property…'}</p>
+        <form className="mt-4 space-y-4" onSubmit={e => { e.preventDefault(); if (canArchive) onConfirm(); }}>
+          <label className="block break-words text-sm text-ink">Type <strong>{property.name}</strong> to confirm
+            <input className="mt-2 block w-full rounded-xl border border-border p-2.5" value={name}
+              onChange={e => setName(e.target.value)} autoComplete="off" spellCheck={false} disabled={busy} />
+          </label>
+          <div className="flex gap-2">
+            <Btn type="button" variant="secondary" className="min-h-11 flex-1" autoFocus disabled={busy} onClick={close}>Cancel</Btn>
+            <Btn type="submit" variant="destructive" className="min-h-11 flex-1" disabled={!canArchive}>{busy ? 'Archiving…' : 'Archive'}</Btn>
           </div>
-          <h2 className="text-sm font-bold text-ink">Delete "{propertyName}"?</h2>
-        </div>
-        {hasContent && (
-          <div className="rounded-xl bg-coral/5 border border-coral/20 px-3 py-2.5 mb-4 text-sm text-coral">
-            ⚠️ This property has <strong>{tenantCount} active tenant{tenantCount !== 1 ? 's' : ''}</strong> and <strong>{roomCount} room{roomCount !== 1 ? 's' : ''}</strong>. All data will be archived.
-          </div>
-        )}
-        <p className="text-sm text-slate2 mb-5">All rooms, beds, tenants, and payments will be hidden. This is difficult to undo — contact support if needed.</p>
-        <div className="flex gap-2">
-          <button onClick={onClose} className="flex-1 rounded-xl border border-black/[0.08] py-2.5 text-sm font-semibold text-slate2 hover:bg-[#F5F5F7] transition-colors">
-            Cancel
-          </button>
-          <button onClick={onConfirm} disabled={busy}
-            className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-coral text-white py-2.5 text-sm font-bold hover:bg-coral/90 shadow-sm transition-colors disabled:opacity-50">
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-            {hasContent ? 'Delete Anyway' : 'Delete'}
-          </button>
-        </div>
+        </form>
       </div>
     </div>,
     document.body
@@ -119,7 +122,7 @@ function RenamePropertyModal({ currentName, onSave, onClose }) {
   );
 }
 
-function PropertyPill({ properties, selectedId, onChange, loading, canAddProperty, onAddProperty, onDeleteProperty, onRenameProperty, fullWidth, compact = false, isOwner = true }) {
+function PropertyPill({ properties, selectedId, onChange, loading, canAddProperty, onAddProperty, onArchiveProperty, onRenameProperty, fullWidth, compact = false, isOwner = true }) {
   const [showRename, setShowRename] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const menuRef = useRef(null);
@@ -188,7 +191,7 @@ function PropertyPill({ properties, selectedId, onChange, loading, canAddPropert
               <p className="today-deck break-words px-4 py-3 font-display font-bold text-ink">{selectedProperty?.name}</p>
               <div className="p-2">
                 <MenuAction icon={Pencil} onClick={() => { setShowRename(true); setShowMenu(false); }}>Rename</MenuAction>
-                <MenuAction icon={Trash2} danger onClick={() => { setShowMenu(false); onDeleteProperty(); }}>Delete property</MenuAction>
+                <MenuAction icon={Trash2} danger onClick={() => { setShowMenu(false); onArchiveProperty(selectedProperty); }}>Archive property</MenuAction>
               </div>
             </div>
           )}
@@ -326,7 +329,7 @@ function UpdateAppButton({ className = '' } = {}) {
   return (
     <Btn variant="secondary" size="sm" className={`min-h-11 shrink-0 ${className}`} disabled={updating} onClick={updateApp}>
       {updating ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
-      {updating ? 'Updating…' : updatePending ? 'Update pending' : 'Update app'}
+      {updating ? 'Updating…' : updatePending ? 'Update available' : 'Reload app'}
     </Btn>
   );
 }
@@ -336,7 +339,7 @@ function orgInitials(name) {
   return (caps.length >= 2 ? caps : String(name || 'N').replace(/\s+/g, '')).slice(0, 2).toUpperCase();
 }
 
-function Header({ organizationName, properties, selectedPropertyId, onPropertyChange, loadingProperties, onSignOut, isAdmin, onOpenAdmin, canAddProperty, onAddProperty, onDeleteProperty, onRenameProperty, onGoHome, showProperty = true, isOwner = true, search, pageTitle, scrolled }) {
+export function Header({ organizationName, properties, selectedPropertyId, onPropertyChange, onOpenPropertyRooms, loadingProperties, onSignOut, isAdmin, onOpenAdmin, canAddProperty, onAddProperty, onArchiveProperty, onRenameProperty, onGoHome, showProperty = true, isOwner = true, search, pageTitle, scrolled }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
@@ -364,7 +367,7 @@ function Header({ organizationName, properties, selectedPropertyId, onPropertyCh
         loading={loadingProperties}
         canAddProperty={canAddProperty}
         onAddProperty={onAddProperty}
-        onDeleteProperty={onDeleteProperty}
+        onArchiveProperty={onArchiveProperty}
         onRenameProperty={onRenameProperty}
         isOwner={isOwner}
       />}
@@ -438,26 +441,32 @@ function Header({ organizationName, properties, selectedPropertyId, onPropertyCh
             </header>
             <div className="space-y-4 px-4 pt-4">
               <section>
-                <h3 className="mb-2 px-1 text-[13px] font-semibold text-slate2">Properties</h3>
+                <h3 className="mb-2 px-1 text-[13px] font-semibold text-slate2">Open Rooms</h3>
                 <div className="space-y-1 rounded-[18px] bg-white p-2 shadow-card">
                   {loadingProperties ? <p className="p-3 text-sm text-slate2">Loading properties…</p> : properties.map(p => (
-                    <button key={p.id} type="button" aria-pressed={p.id === selectedPropertyId} onClick={() => runMenuAction(() => onPropertyChange(p.id))}
-                      className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-mist aria-pressed:bg-tint/10 aria-pressed:text-tint">
+                    <button key={p.id} type="button" aria-label={`Open Rooms for ${p.name}`} onClick={() => runMenuAction(() => onOpenPropertyRooms(p.id))}
+                      className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-mist">
                       <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-tint/[0.08] text-tint"><BedDouble size={17} /></span>
                       <span className="min-w-0 flex-1 break-words text-sm font-semibold">{p.name}</span>
-                      {p.id === selectedPropertyId && <CheckCircle2 size={18} aria-hidden="true" />}
+                      <ChevronRight size={16} className="shrink-0 text-slate2" aria-hidden="true" />
                     </button>
                   ))}
-                  {isOwner && canAddProperty && <MenuAction icon={Plus} onClick={() => runMenuAction(onAddProperty)}>Add property</MenuAction>}
                 </div>
               </section>
-              {isOwner && selected && <section>
-                <h3 className="mb-2 break-words px-1 text-[13px] font-semibold text-slate2">Manage {selected.name}</h3>
-                <div className="rounded-[18px] bg-white p-2 shadow-card">
-                  <MenuAction icon={Pencil} onClick={() => runMenuAction(() => setRenameOpen(true))}>Rename property</MenuAction>
-                  <MenuAction icon={Trash2} danger onClick={() => runMenuAction(onDeleteProperty)}>Delete property</MenuAction>
+              {isOwner && (selected || canAddProperty) && <details className="group rounded-[18px] bg-white px-2 py-1 shadow-card">
+                <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+                  Property settings
+                  <ChevronDown size={16} className="text-slate2 group-open:rotate-180" aria-hidden="true" />
+                </summary>
+                <div className="pb-1">
+                  {canAddProperty && <MenuAction icon={Plus} onClick={() => runMenuAction(onAddProperty)}>Add property</MenuAction>}
+                  {selected && <>
+                    <p className="break-words px-2 pt-2 text-xs font-semibold text-slate2">{selected.name}</p>
+                    <MenuAction icon={Pencil} onClick={() => runMenuAction(() => setRenameOpen(true))}>Rename property</MenuAction>
+                    <MenuAction icon={Trash2} danger onClick={() => runMenuAction(() => onArchiveProperty(selected))}>Archive property</MenuAction>
+                  </>}
                 </div>
-              </section>}
+              </details>}
               <section>
                 <h3 className="mb-2 px-1 text-[13px] font-semibold text-slate2">App & account</h3>
                 <div className="rounded-[18px] bg-white p-2 shadow-card">
@@ -2455,7 +2464,6 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   const [financeOpenRequest, setFinanceOpenRequest] = useState(null);
   const financeSettings = useRef(null);
   const [hasRooms, setHasRooms] = useState(false);
-  const [roomCount, setRoomCount] = useState(0);
   const [viewingTenantId, setViewingTenantId] = useState(null);
   const [whatsappDraft, setWhatsappDraft] = useState(null);
   const [addedTenant, setAddedTenant] = useState(null);
@@ -2467,7 +2475,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   const [movedOutThisMonth, setMovedOutThisMonth] = useState([]);
   const [pendingBookings, setPendingBookings] = useState([]);
   const [showAddProperty, setShowAddProperty] = useState(false);
-  const [showDeleteProperty, setShowDeleteProperty] = useState(false);
+  const [archiveTarget, setArchiveTarget] = useState(null);
   const [deletingProperty, setDeletingProperty] = useState(false);
 
   const canAddProperty = plan === 'pro' || properties.length === 0;
@@ -2572,6 +2580,13 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     setMountedPages(m => { const n = new Set(m); n.add(newPage); return n; });
   }
 
+  function openPropertyRooms(propertyId, roomId = null) {
+    changeProperty(propertyId);
+    setRoomOpenRequest({ propertyId, id: roomId });
+    window.scrollTo(0, 0);
+    navigateTo('rooms');
+  }
+
   function openFinanceTab(tab, action, tenant) {
     setFinanceOpenRequest({ tab, action, tenant });
     window.scrollTo(0, 0);
@@ -2603,7 +2618,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   useEffect(() => {
     if (!selectedPropertyId || !hasSupabaseConfig) return;
     fetchRoomsWithBeds(selectedPropertyId)
-      .then(rooms => { setHasRooms(rooms.length > 0); setRoomCount(rooms.length); })
+      .then(rooms => { setHasRooms(rooms.length > 0); })
       .catch(() => {});
   }, [selectedPropertyId, roomsVersion]);
 
@@ -2963,19 +2978,19 @@ export default function App({ session, organizationName, organizationId: orgIdPr
           </div>
         </div>
       )}
-      {showDeleteProperty && (
-        <DeletePropertyModal
-          propertyName={properties.find(p => p.id === selectedPropertyId)?.name ?? 'this property'}
-          tenantCount={tenants.length}
-          roomCount={roomCount}
+      {archiveTarget && (
+        <ArchivePropertyModal
+          key={archiveTarget.id}
+          property={archiveTarget}
           busy={deletingProperty}
-          onClose={() => setShowDeleteProperty(false)}
+          onClose={() => setArchiveTarget(null)}
           onConfirm={async () => {
             setDeletingProperty(true);
             try {
-              await deleteProperty(selectedPropertyId);
-              setShowDeleteProperty(false);
+              await archiveProperty(archiveTarget.id);
+              setArchiveTarget(null);
               await loadProperties();
+              toast.success(`${archiveTarget.name} archived`);
             } catch (e) {
               toast.error(e.message);
             } finally {
@@ -2986,7 +3001,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       )}
       {showAddProperty && (
         <AddPropertyModal
-          organizationId={properties[0]?.organization_id ?? orgIdProp ?? null}
+          organizationId={activeProperty?.organization_id ?? properties[0]?.organization_id ?? orgIdProp ?? null}
           onCreated={prop => {
             setShowAddProperty(false);
             loadProperties().then(() => setSelectedPropertyId(prop.id));
@@ -2999,14 +3014,15 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         showProperty={page === "rooms" || businessProperties.length <= 1}
         properties={properties}
         selectedPropertyId={selectedPropertyId}
-        onPropertyChange={changeProperty}
+        onPropertyChange={page === 'rooms' ? openPropertyRooms : changeProperty}
+        onOpenPropertyRooms={openPropertyRooms}
         loadingProperties={loadingProperties}
         onSignOut={onSignOut}
         isAdmin={isAdmin}
         onOpenAdmin={onOpenAdmin}
         canAddProperty={canAddProperty}
         onAddProperty={() => setShowAddProperty(true)}
-        onDeleteProperty={() => setShowDeleteProperty(true)}
+        onArchiveProperty={setArchiveTarget}
         onRenameProperty={handleRenameProperty}
         onGoHome={() => navigateTo('dashboard')}
         isOwner={isOwner}
@@ -3064,11 +3080,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   roomsVersion={roomsVersion}
                   hasRooms={hasRooms}
                   upiId={upiId}
-                  onRoomsFor={(id, roomId) => {
-                    if (id) changeProperty(id);
-                    setRoomOpenRequest(roomId ? { id: roomId } : null);
-                    navigateTo('rooms');
-                  }}
+                  onRoomsFor={(id, roomId) => id ? openPropertyRooms(id, roomId) : navigateTo('rooms')}
                   onViewTenant={setViewingTenantId}
                   movedOutThisMonth={movedOutThisMonth}
                   pendingBookings={pendingBookings}

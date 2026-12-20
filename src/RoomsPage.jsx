@@ -879,6 +879,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   const [requestedRoom, setRequestedRoom] = useState(null);
   const [error, setError] = useState('');
   const [addingRoom, setAddingRoom] = useState(false);
+  const [propertyScope, setPropertyScope] = useState(roomOpenRequest?.propertyId ?? null);
   const [roomQuery, setRoomQuery] = useState('');
   const [roomFilter, setRoomFilter] = useState('all');
   const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 639px)').matches);
@@ -889,7 +890,10 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
     return () => media.removeEventListener('change', update);
   }, []);
   const search = roomQuery.trim().toLowerCase();
-  const visibleRooms = rooms.filter(room =>
+  const scopedProperty = properties.find(property => property.id === propertyScope);
+  const scopedProperties = useMemo(() => scopedProperty ? [scopedProperty] : properties, [scopedProperty, properties]);
+  const scopedRooms = useMemo(() => scopedProperty ? rooms.filter(room => room.property.id === scopedProperty.id) : rooms, [scopedProperty, rooms]);
+  const visibleRooms = scopedRooms.filter(room =>
     (`${room.property.name} room ${room.room_number}`.toLowerCase().includes(search) || room.beds.some(bed => [bed.tenant,bed.booking].some(person=>person?.name?.toLowerCase().includes(search)))) &&
     (roomFilter === 'all' || (roomFilter === 'vacant' && room.beds.some(b => !b.tenant && !b.booking && b.status === 'available')) || (roomFilter === 'notice' && room.beds.some(b => b.tenant && b.occupancy?.notice_end_date)))
   );
@@ -897,7 +901,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   // Never render actions for a room excluded by the current search or filter.
   const selectedRoom = visibleRooms.find(room => room.id === requestedRoom?.id) ?? null;
 
-  const roomSections = properties.map(property => {
+  const roomSections = scopedProperties.map(property => {
     const matches = visibleRooms.filter(room => room.property.id === property.id);
     return matches.length > 0 && (
       <section key={property.id} className="space-y-1">
@@ -946,11 +950,12 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   }, [active]);
 
   useEffect(() => {
-    if (!active || !roomOpenRequest?.id) return;
+    if (!active || !roomOpenRequest) return;
+    setPropertyScope(roomOpenRequest.propertyId ?? null);
     setRoomFilter('all');
     setRoomQuery('');
     setBedFocus(null);
-    setRequestedRoom({ id: roomOpenRequest.id, fromToday: true });
+    setRequestedRoom(roomOpenRequest.id ? { id: roomOpenRequest.id, fromToday: true } : null);
     onRoomRequestHandled?.();
   }, [active, roomOpenRequest, onRoomRequestHandled]);
 
@@ -960,19 +965,19 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   }
 
   const stats = useMemo(() => {
-    const totalBeds = properties.reduce((sum, property) => {
-      const recordedBeds = rooms.filter(room => room.property.id === property.id)
+    const totalBeds = scopedProperties.reduce((sum, property) => {
+      const recordedBeds = scopedRooms.filter(room => room.property.id === property.id)
         .reduce((count, room) => count + room.beds.length, 0);
       return sum + (property.total_beds || recordedBeds);
     }, 0);
-    const occupied = rooms.reduce((s, r) => s + r.beds.filter(b => b.tenant).length, 0);
-    const { available, expected } = getAvailability(rooms, dateInIndia());
+    const occupied = scopedRooms.reduce((s, r) => s + r.beds.filter(b => b.tenant).length, 0);
+    const { available, expected } = getAvailability(scopedRooms, dateInIndia());
     return { totalBeds, occupied, vacant: available.length, notices: expected.length };
-  }, [rooms, properties]);
+  }, [scopedRooms, scopedProperties]);
 
   const allBookedBeds = useMemo(() => {
     const list = [];
-    for (const r of rooms) {
+    for (const r of scopedRooms) {
       for (const b of r.beds) {
           if (b.booking) {
           list.push({ room: r, bed: b, booking: b.booking });
@@ -980,7 +985,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
       }
     }
     return list;
-  }, [rooms]);
+  }, [scopedRooms]);
 
   function handleAssign(room) {
     const availableBed = room.beds.find(b => !b.tenant && !b.booking && b.status === 'available');
@@ -1032,13 +1037,18 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
         </Btn>
       </header>
       <section aria-label="Room availability" className="today-deck rounded-[22px] p-4 sm:p-5">
+        {properties.length > 1 && <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2">
+          <span className="text-xs font-semibold text-slate2">{scopedProperty?.name ?? 'All properties'}</span>
+          {scopedProperty && <button type="button" className="min-h-11 text-xs font-semibold text-tint"
+            onClick={() => { setPropertyScope(null); setRoomFilter('all'); setRoomQuery(''); setRequestedRoom(null); setBedFocus(null); }}>Show all properties</button>}
+        </div>}
         <div className="flex flex-wrap items-baseline gap-x-2">
           <span className="font-display text-[40px] font-bold leading-none tracking-tight tabular-nums text-ink">{stats.vacant}</span>
           <span className="font-medium text-slate2">{stats.vacant === 1 ? 'bed' : 'beds'} available now</span>
         </div>
         <p className="mt-2 text-[13px] text-slate2">
           <strong className="font-semibold text-ink">{occupancy}% occupied</strong>
-          {' · '}{stats.totalBeds} {stats.totalBeds === 1 ? 'bed' : 'beds'} across {rooms.length} {rooms.length === 1 ? 'room' : 'rooms'}
+          {' · '}{stats.totalBeds} {stats.totalBeds === 1 ? 'bed' : 'beds'} across {scopedRooms.length} {scopedRooms.length === 1 ? 'room' : 'rooms'}
         </p>
         <div aria-hidden="true" className="mt-4 grid h-3 grid-cols-[repeat(24,minmax(0,1fr))] gap-[3px]">
           {Array.from({ length: 24 }, (_, i) => (
@@ -1165,7 +1175,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
             </button>
           ))}
         </div>
-        {rooms.length > 0 && (
+        {scopedRooms.length > 0 && (
           <label className="flex items-center gap-2 rounded-[14px] border border-border bg-white px-3 focus-within:border-tint md:w-2/5">
             <Search className="h-4 w-4 text-slate2" aria-hidden="true" />
             <input type="search" aria-label="Find a room or tenant" placeholder="Find a room or tenant"
@@ -1176,7 +1186,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
       </div>
       <div className="hidden sm:grid sm:grid-cols-[minmax(220px,1fr)_minmax(0,1.85fr)] items-start gap-4">
         <div className="flex max-h-[65vh] min-w-0 flex-col gap-1 overflow-y-auto rounded-[18px] bg-white p-2 shadow-card">
-          {rooms.length === 0 ? (
+          {scopedRooms.length === 0 ? (
             <Card>
               <div className="flex flex-col items-center gap-3 py-8 px-4 text-center">
                 <BedDouble className="h-10 w-10 text-slate2/40" />
@@ -1220,7 +1230,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
       </div>
 
       <div className="sm:hidden flex flex-col gap-2">
-        {rooms.length === 0 ? (
+        {scopedRooms.length === 0 ? (
           <Card>
             <div className="flex flex-col items-center gap-3 py-10 px-4 text-center">
               <BedDouble className="h-10 w-10 text-slate2/40" />
