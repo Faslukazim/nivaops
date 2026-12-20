@@ -53,6 +53,8 @@ export function StayHistory({tenant,seen=[]}) {
 }
 
 function Payments({tenant,active=false}) {
+  const [open,setOpen]=useState(!active);
+  const panelId=useId();
   const [history,setHistory]=useState(null);
   const [attempt,retry]=useState(0);
   const [failed,setFailed]=useState(false);
@@ -67,13 +69,17 @@ function Payments({tenant,active=false}) {
   const unpaid=history?.filter(p=>p.status==='unpaid' && p.month<=dateInIndia().slice(0,7));
   return <>
     {active && history?.length>0 && unpaid && <p className="text-sm font-semibold">Outstanding through this month · {fmt(unpaid.reduce((sum,p)=>sum+Number(p.amount),0),2)}</p>}
-          <details open={!active} className="group overflow-hidden rounded-[18px] border border-border">
-            <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 p-3 text-sm font-semibold text-ink hover:bg-mist group-open:bg-mist [&::-webkit-details-marker]:hidden">
-              <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-tint/10 text-tint"><ReceiptText size={17} aria-hidden="true" /></span>
+          <section className="overflow-hidden rounded-[18px] border border-border">
+            <button type="button" aria-expanded={open} aria-controls={panelId}
+              className={`flex min-h-12 w-full items-center gap-3 p-3 text-left text-sm font-semibold text-ink hover:bg-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-tint ${open ? 'bg-mist' : 'bg-white'}`}
+              onClick={()=>setOpen(value=>!value)}>
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-tint/10 text-tint"><ReceiptText size={17} aria-hidden="true" /></span>
               Payment history
-              <ChevronRight size={16} aria-hidden="true" className="ml-auto text-slate2 transition-transform group-open:rotate-90" />
-            </summary>
-            {failed ? <button className="min-h-11 px-3 text-coral" onClick={()=>retry(n=>n+1)}>Couldn’t load payments · Retry</button> : history === null ? (
+              <ChevronRight size={16} aria-hidden="true" className={`ml-auto shrink-0 text-slate2 transition-transform ${open ? 'rotate-90' : ''}`} />
+            </button>
+            <div id={panelId} hidden={!open}>
+            {open && (
+            failed ? <button type="button" className="min-h-11 px-3 text-coral" onClick={()=>retry(n=>n+1)}>Couldn’t load payments · Retry</button> : history === null ? (
               <div role="status" aria-label="Loading payment history" className="flex justify-center p-3">
                 <Loader2 className="h-4 w-4 animate-spin text-slate2" aria-hidden="true" />
               </div>
@@ -104,8 +110,9 @@ function Payments({tenant,active=false}) {
                   </li>
                 ))}
               </ul>
-            )}
-          </details>
+            ))}
+            </div>
+          </section>
   </>;
 }
 
