@@ -48,7 +48,7 @@ export function StayHistory({tenant,seen=[]}) {
   const [open,setOpen]=useState(false);
   return <>
     {open ? <Payments tenant={tenant}/> : <button className="min-h-11 text-sm font-semibold text-tint" onClick={()=>setOpen(true)}>Load payment history</button>}
-    {tenant.previousStayId && <PreviousVisit key={tenant.previousStayId} id={tenant.previousStayId} seen={[...seen,tenant.occupancyId]}/>}
+    {tenant.previousStayId && <PreviousVisit key={'previous-stay:'+tenant.previousStayId} id={tenant.previousStayId} seen={[...seen,tenant.occupancyId]}/>}
   </>;
 }
 
@@ -66,9 +66,9 @@ function Payments({tenant,active=false}) {
       .catch(()=>{if(current)setFailed(true);});
     return ()=>{current=false;};
   },[tenant.id,attempt]);
-  const unpaid=history?.filter(p=>p.status==='unpaid' && p.month<=dateInIndia().slice(0,7));
+  const outstanding=(history??[]).filter(p=>p.status==='unpaid' && p.month<=dateInIndia().slice(0,7)).reduce((sum,p)=>sum+Number(p.amount),0);
   return <>
-    {active && history?.length>0 && unpaid && <p className="text-sm font-semibold">Outstanding through this month · {fmt(unpaid.reduce((sum,p)=>sum+Number(p.amount),0),2)}</p>}
+    {active && outstanding>0 && <p className="text-sm font-semibold">Outstanding through this month · {fmt(outstanding,2)}</p>}
           <section className="overflow-hidden rounded-[18px] border border-border">
             <button type="button" aria-expanded={open} aria-controls={panelId}
               className={`flex min-h-12 w-full items-center gap-3 p-3 text-left text-sm font-semibold text-ink hover:bg-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-tint ${open ? 'bg-mist' : 'bg-white'}`}
@@ -229,8 +229,8 @@ export default function TenantProfile({ tenant, booking, onMove, properties, onC
             WhatsApp welcome
           </StayMessage>}
 
-          <Payments key={tenant.id} tenant={tenant} active/>
-          {tenant.previousStayId && <PreviousVisit key={tenant.previousStayId} id={tenant.previousStayId} seen={[tenant.occupancyId]}/>}
+          <Payments key={'payments:'+tenant.id} tenant={tenant} active/>
+          {tenant.previousStayId && <PreviousVisit key={'previous-stay:'+tenant.previousStayId} id={tenant.previousStayId} seen={[tenant.occupancyId]}/>}
 
           <details className="group overflow-hidden rounded-[18px] border border-border">
             <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 p-3 text-sm font-semibold text-ink hover:bg-mist group-open:bg-mist [&::-webkit-details-marker]:hidden">
@@ -265,7 +265,7 @@ export default function TenantProfile({ tenant, booking, onMove, properties, onC
               )}
             </dl>
           </details>
-          {onMove && <Transfer key={tenant.id} tenant={tenant} properties={properties} onMove={onMove}/>}
+          {onMove && <Transfer key={'transfer:'+(tenant.occupancyId??tenant.id)} tenant={tenant} properties={properties} onMove={onMove}/>}
           <Btn variant="secondary" className="min-h-11 w-full" onClick={() => onScheduleVacate(tenant)}>{tenant.noticeEndDate ? "Edit vacate notice" : "Schedule vacate"}</Btn>
           <div className="grid grid-cols-2 gap-2">
             <Btn variant="secondary" className="min-h-11" onClick={() => onEdit(tenant)}>Edit tenant</Btn>
