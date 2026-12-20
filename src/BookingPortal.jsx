@@ -115,15 +115,15 @@ function ShareBooking({standard}){
     'After your visit, you can reserve a bed or move in, subject to availability.',
   ].join('\n')
 
-  return <div className="mt-4 flex flex-wrap items-center gap-2">
+  return <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
     {standard ? <span className="text-sm font-medium">StayB · Non-AC</span> :
       <select aria-label="Room type to share" value={selection} onChange={e=>setSelection(e.target.value)}
         className="min-h-11 rounded-xl border bg-white px-3 text-base">
         {['ac','elite'].map(key=><option key={key} value={key}>StayB Elite · {plans[key][1]}</option>)}
       </select>}
     <a href={'https://wa.me/?text=' + encodeURIComponent(message)} target="_blank" rel="noopener noreferrer"
-      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#087743] px-4 py-3 text-sm font-semibold text-white hover:bg-[#065e36]">
-      <MessageCircle size={18} aria-hidden="true"/>Share booking on WhatsApp
+      className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold underline underline-offset-4">
+      <MessageCircle size={18} aria-hidden="true"/>Share booking link
     </a>
   </div>
 }
@@ -133,6 +133,7 @@ export function Requests({propertyId,onOpen,canDelete}){
   const [message,notify]=useState('')
   const [deleting,setDeleting]=useState(null)
   const [followRequest,setFollowRequest]=useState(null)
+  const [expanded,setExpanded]=useState(false)
   async function removeRequest(r){
     if(deleting || !window.confirm('Delete the request from '+r.full_name+' for '+r.arrival+'? This cannot be undone.'))return
     setDeleting(r.id)
@@ -149,8 +150,9 @@ export function Requests({propertyId,onOpen,canDelete}){
   const [version,reload]=useState(0)
   const standard=propertyId==='ab8a2c26-c6fd-436d-8c10-6fa3a826743c'
   const enabled=standard||propertyId==='d9aae7c5-b59a-4281-9a7b-ccf8e3f9afd4'
+  const refreshRequests=()=>{notify('');reload(v=>v+1)}
   useEffect(()=>{
-    if(!enabled||!supabase)return
+    if(!enabled||!expanded||!supabase)return
     let active=true
     supabase.from('stayb_requests').select('*').in('property_id',['ab8a2c26-c6fd-436d-8c10-6fa3a826743c','d9aae7c5-b59a-4281-9a7b-ccf8e3f9afd4']).eq('closed',false).order('created_at',{ascending:false}).then(({data,error})=>{
       if(!active)return
@@ -158,31 +160,39 @@ export function Requests({propertyId,onOpen,canDelete}){
       else setRows(data)
     })
     return ()=>{active=false}
-  },[propertyId,version,enabled])
+  },[propertyId,version,enabled,expanded])
   if(!enabled)return null
-  return <details className="rounded-2xl border bg-white p-4">
-    <summary className="cursor-pointer font-semibold">Enquiries &amp; follow-ups</summary>
-    {canDelete&&<FollowUpQueue websiteRequest={followRequest} clearWebsiteRequest={()=>setFollowRequest(null)}/>}
-    <h3 className="mt-4 text-sm font-semibold">Website requests · {rows.length}</h3>
-    <p className="mt-2 text-sm text-slate2">Both properties · After the visit, reserve a bed or admit the resident.</p>
-    <div className="mt-3 flex flex-wrap gap-3 text-sm text-[#065e36]">
-      <button onClick={()=>{notify('');reload(version+1)}}>Refresh</button>
-    </div>
-    <ShareBooking standard={standard}/>
-    <p role="status">{message}</p>
-    {rows.map(r=><details className="mt-3 break-words border-t pt-3" key={r.id}>
-      <summary className="cursor-pointer">{r.full_name} · {r.arrival} · {plans[r.plan][1]}</summary>
-      <p>{r.phone}</p>
-      <ReplyToRequest request={r} type={plans[r.plan][1]}/>
-      {fields.slice(2).map(f=>r.details[f] && <p key={f}>{f} · {String(r.details[f])}</p>)}
-      <div className="mt-3 flex flex-wrap gap-3">
-        <button type="button" className={button} disabled={deleting===r.id} onClick={()=>onOpen(r,'booking')}>Create booking</button>
-        <button type="button" className="rounded-xl border border-[#087743] px-4 py-3 font-semibold text-[#065e36]" disabled={deleting===r.id} onClick={()=>onOpen(r,'tenant')}>Add tenant</button>
-        {canDelete && <button type="button" className="rounded-xl border border-border px-3 py-2 font-semibold" onClick={()=>setFollowRequest({...r})}>Track follow-up</button>}
-        {canDelete && <button type="button" className="rounded-xl border border-red-200 px-4 py-3 font-semibold text-coral disabled:opacity-50" disabled={!!deleting} onClick={()=>removeRequest(r)}>
-          {deleting===r.id?'Deleting…':'Delete request'}
-        </button>}
+  return <details className="rounded-2xl border bg-white px-4" onToggle={e=>setExpanded(e.currentTarget.open)}>
+    <summary className="cursor-pointer py-4 font-semibold">Enquiries &amp; follow-ups</summary>
+    {canDelete&&<FollowUpQueue active={expanded} websiteRequest={followRequest} clearWebsiteRequest={()=>setFollowRequest(null)} refreshRequests={refreshRequests}/>}
+    {!canDelete&&rows.length>0&&<button type="button" className="min-h-11 text-sm underline" onClick={refreshRequests}>Refresh requests</button>}
+    {message&&<p className="pb-2 text-sm text-slate2" role="status">{message}</p>}
+    {rows.length>0&&<details className="min-w-0 border-t border-border">
+      <summary className="cursor-pointer py-3 text-sm font-semibold">Booking requests · {rows.length}</summary>
+      <ul className="divide-y divide-border">
+        {rows.map(r=><li className="min-w-0" key={r.id}><details className="break-words text-sm">
+          <summary className="cursor-pointer py-3"><strong>{r.full_name}</strong> · {plans[r.plan]?.[1]} · {pretty(r.arrival)}</summary>
+          <div className="space-y-1 pb-3">
+            <p className="text-slate2">{r.phone}</p>
+            {fields.slice(2).map(f=>r.details?.[f] && <p key={f} className="text-slate2">{f} · {String(r.details[f])}</p>)}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <ReplyToRequest request={r} type={plans[r.plan]?.[1]}/>
+              {canDelete&&<button type="button" className="min-h-11 underline underline-offset-4" onClick={()=>setFollowRequest({...r})}>Track follow-up</button>}
+              <button type="button" className="min-h-11 underline underline-offset-4" disabled={deleting===r.id} onClick={()=>onOpen(r,'booking')}>Create booking</button>
+              <button type="button" className="min-h-11 underline underline-offset-4" disabled={deleting===r.id} onClick={()=>onOpen(r,'tenant')}>Add tenant</button>
+              {canDelete&&<button type="button" className="min-h-11 text-coral underline underline-offset-4 disabled:opacity-50" disabled={!!deleting} onClick={()=>removeRequest(r)}>
+                {deleting===r.id?'Deleting…':'Delete request'}
+              </button>}
+            </div>
+          </div>
+        </details></li>)}
+      </ul>
+    </details>}
+    <details className="border-t border-border">
+      <summary className="cursor-pointer py-3 text-sm text-slate2">Booking tools</summary>
+      <div className="pb-3"><ShareBooking standard={standard}/>
+        {!canDelete&&rows.length===0&&<button type="button" className="min-h-11 text-sm underline" onClick={refreshRequests}>Refresh requests</button>}
       </div>
-    </details>)}
+    </details>
   </details>
 }

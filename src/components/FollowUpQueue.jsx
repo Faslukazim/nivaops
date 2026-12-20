@@ -1,37 +1,58 @@
 import { useEffect, useRef, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Btn, normalizePhone } from './ui';
 import { dateInIndia } from '../utils/receiptDate';
 import { whatsapp } from '../utils/staybMessage';
 
 const ORG='d58a3cb8-9b68-4947-b743-0da9f0e27a41';
-const field='min-h-11 w-full min-w-0 rounded-xl border border-border bg-white px-2 text-sm text-ink';
+const field='min-h-11 block w-full min-w-0 max-w-full rounded-xl border border-border bg-white px-2 text-sm text-ink';
 const day=d=>new Date(d+'T12:00Z').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Kolkata'});
-const type={ac:'AC',nonac:'Non-AC',any:'Any'};
-const status={waiting:'Waiting',offered:'Offered',booked:'Booked elsewhere in NivaOps',closed:'Closed'};
+const shortDay=d=>new Date(d+'T12:00Z').toLocaleDateString('en-IN',{day:'numeric',month:'short',...(d.slice(0,4)!==dateInIndia().slice(0,4)?{year:'numeric'}:{}),timeZone:'Asia/Kolkata'});
+const type={ac:'AC',nonac:'Non-AC',any:''};
+const status={waiting:'Waiting',offered:'Offered',booked:'Booked',closed:'Closed'};
 
-export function FollowUpQueue({ websiteRequest, clearWebsiteRequest }) {
+function FollowUpEditor({row,busy,save,close}){
+ const [draft,setDraft]=useState(()=>({follow_on:row.follow_on,status:row.status,split_rooms:row.split_rooms}));
+ const changes=Object.fromEntries(Object.entries(draft).filter(([key,value])=>row[key]!==value));
+ const change=(key,value)=>setDraft(prev=>({...prev,[key]:value}));
+ return <form className="mt-2 grid min-w-0 gap-2 border-t border-border pt-3 sm:grid-cols-2" onSubmit={e=>{e.preventDefault();if(Object.keys(changes).length)save(changes);}}>
+   <label className="block min-w-0">Follow-up date<input aria-label={'Follow-up date for '+row.contact_name} className={field}
+     type="date" required value={draft.follow_on} disabled={busy} onChange={e=>change('follow_on',e.target.value)}/></label>
+   <label className="block min-w-0">Status<select aria-label={'Status for '+row.contact_name} className={field} value={draft.status}
+     disabled={busy} onChange={e=>change('status',e.target.value)}>{Object.entries(status).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+   {row.beds>1&&<label className="flex items-center gap-2 sm:col-span-2"><input type="checkbox" checked={draft.split_rooms}
+     disabled={busy} onChange={e=>change('split_rooms',e.target.checked)}/>Separate rooms OK</label>}
+   {draft.status==='booked'&&<p className="text-xs text-slate2 sm:col-span-2">Use only if the booking already exists.</p>}
+   <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+     <Btn type="submit" variant="secondary" disabled={busy||!Object.keys(changes).length}>Save</Btn>
+     <button type="button" className="min-h-11 underline underline-offset-4" disabled={busy} onClick={close}>Cancel</button>
+   </div>
+ </form>;
+}
+
+export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, refreshRequests }) {
  const [items,setItems]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- const [token,reload]=useState(0),[version,bump]=useState(0),[limit,setLimit]=useState(8);
+ const [token,reload]=useState(0),[limit,setLimit]=useState(8);
  const [filter,setFilter]=useState('attention');
  const [date,setDate]=useState(dateInIndia);
- const [open,setOpen]=useState(false),[links,setLinks]=useState({});
+ const [editing,setEditing]=useState(null),[links,setLinks]=useState({});
  const heading=useRef(null);
  useEffect(()=>{
   if(!websiteRequest)return;
-  setOpen(true);setDate(dateInIndia());setError('');
+  setEditing(null);setDate(dateInIndia());setError('');
   heading.current?.scrollIntoView({block:'nearest'});
- },[websiteRequest,version]);
+ },[websiteRequest]);
  useEffect(()=>{
-  if(!open||!supabase)return;
-  let active=true;
+  if(!active||!supabase)return;
+  let current=true;
   supabase.rpc('stayb_followup_queue',{p_due_only:false}).then(({data,error:err})=>{
-   if(!active)return;
+   if(!current)return;
    if(err||!Array.isArray(data)){setError('Could not load follow-ups. Refresh and try again.');return;}
    setItems(data);
-  }).catch(()=>{if(active)setError('Could not load follow-ups. Refresh and try again.');});
-  return ()=>{active=false;};
- },[open,token]);
+  }).catch(()=>{if(current)setError('Could not load follow-ups. Refresh and try again.');});
+  return ()=>{current=false;};
+ },[active,token]);
  const reset=()=>reload(n=>n+1);
  function fail(msg){setError(msg);}
  async function addWebsite(e){
@@ -53,7 +74,7 @@ export function FollowUpQueue({ websiteRequest, clearWebsiteRequest }) {
   try{
    const {data,error:err}=await supabase.from('stayb_followups').update(changes).eq('id',id).in('status',['waiting','offered']).select('id').maybeSingle();
    if(err||!data)throw Error('Could not update this follow-up. Refresh and try again.');
-   setLinks(x=>({...x,[id]:null}));reset();
+   setLinks(x=>({...x,[id]:null}));setEditing(null);reset();
   }catch(err){fail(err.message);}finally{setBusy(false);}
  }
  async function prepare(row){
@@ -69,50 +90,47 @@ export function FollowUpQueue({ websiteRequest, clearWebsiteRequest }) {
   }catch(err){fail(err.message);}finally{setBusy(false);}
  }
  const all=items??[];
- const due=all.filter(x=>x.due),possible=all.filter(x=>x.possible);
- const visible=filter==='attention'?all.filter(x=>x.due||x.possible):all;
- return <details ref={heading} id="stayb-enquiry-queue" className="mt-3 rounded-xl border border-border p-3"
-  open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
-   <summary className="cursor-pointer font-semibold text-ink">Follow-up queue{items&&due.length>0?' · '+due.length+' due':''}</summary>
-   <p className="mt-2 text-sm text-slate2">Website enquiries and WhatsApp follow-ups. Possible matches are based on beds free now and not held for a booking. Verify the date before offering.</p>
-   {websiteRequest&&<form onSubmit={addWebsite} className="mt-3 space-y-2 border-t border-border pt-3">
-     <p className="text-sm font-semibold">Track {websiteRequest.full_name} · {day(websiteRequest.arrival)}</p>
-     <label className="block text-sm">Follow-up date<input className={field} type="date" min={dateInIndia()} value={date} required onChange={e=>setDate(e.target.value)}/></label>
-     <div className="flex flex-wrap gap-2"><Btn type="submit" variant="secondary" disabled={busy}>Save follow-up</Btn>
-       <Btn type="button" onClick={()=>{clearWebsiteRequest();bump(x=>x+1);}}>Cancel</Btn></div>
+ const attention=all.filter(x=>x.due||x.possible);
+ const visible=filter==='attention'?attention:all;
+ const choose=next=>{setFilter(next);setLimit(8);setEditing(null);};
+ return <section ref={heading} id="stayb-enquiry-queue" aria-label="Follow-ups" className="mt-2 min-w-0">
+   {websiteRequest&&<form onSubmit={addWebsite} className="grid min-w-0 gap-2 border-b border-border py-3">
+     <p className="break-words text-sm font-semibold">Track {websiteRequest.full_name} · {shortDay(websiteRequest.arrival)}</p>
+     <label className="block min-w-0 text-sm">Follow-up date<input className={field} type="date" min={dateInIndia()} value={date} required onChange={e=>setDate(e.target.value)}/></label>
+     <div className="flex flex-wrap items-center gap-3"><Btn type="submit" variant="secondary" disabled={busy}>Save follow-up</Btn>
+       <button type="button" className="min-h-11 text-sm underline underline-offset-4" disabled={busy} onClick={()=>{clearWebsiteRequest();setError('');}}>Cancel</button></div>
    </form>}
-   <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
-     <button type="button" aria-pressed={filter==='attention'} onClick={()=>{setFilter('attention');setLimit(8);}}>Needs attention</button>
-     <button type="button" aria-pressed={filter==='all'} onClick={()=>{setFilter('all');setLimit(8);}}>All open</button>
-     <button type="button" className="underline" disabled={busy} onClick={()=>{setError('');reset();}}>Refresh</button>
+   <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border">
+     <div className="flex min-w-0 flex-wrap gap-x-4 text-sm" role="group" aria-label="Filter follow-ups">
+       <button type="button" aria-pressed={filter==='attention'} className="min-h-11 text-slate2 aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:underline underline-offset-4"
+         onClick={()=>choose('attention')}>To do{items?' '+attention.length:''}</button>
+       <button type="button" aria-pressed={filter==='all'} className="min-h-11 text-slate2 aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:underline underline-offset-4"
+         onClick={()=>choose('all')}>All{items?' '+all.length:''}</button>
+     </div>
+     <button type="button" aria-label="Refresh enquiries" title="Refresh" className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center" disabled={busy}
+       onClick={()=>{setError('');reset();refreshRequests?.();}}><RefreshCw size={16} aria-hidden="true"/></button>
    </div>
    {error&&<p className="mt-2 text-sm text-coral" role="alert">{error}</p>}
-   {items==null&&!error?<p className="mt-2 text-sm text-slate2">Loading…</p>:<p className="mt-2 text-sm text-slate2">{due.length} due · {possible.length} possible</p>}
-   {items&&visible.length===0&&<p className="mt-2 text-sm text-slate2">{filter==='attention'?'Nothing needs attention right now.':'No open follow-ups.'}</p>}
-   <ul className="mt-2 divide-y divide-border">
-   {visible.slice(0,limit).map(row=><li className="py-3 text-sm" key={row.id}>
-     <div className="flex flex-wrap items-start justify-between gap-2"><strong className="break-words">{row.contact_name}</strong>
-       <span className="text-slate2">{row.possible?'Possible fit':status[row.status]}</span></div>
-     <p className="mt-1 text-slate2">{row.kind==='shift'?'Room shift · ':''}{row.beds} {type[row.room_type]} {row.beds===1?'bed':'beds'} · Wants {day(row.target_date)}</p>
-     <p className="text-slate2">{row.due?'Due · ':''}Follow up {day(row.follow_on)}{row.beds>1?(row.split_rooms?' · Separate rooms OK':' · Same room unless confirmed') : ''}</p>
-     <div className="mt-2 flex flex-wrap gap-2">
-       {links[row.id]?<a href={links[row.id]} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center font-semibold text-ink underline">Open WhatsApp draft</a>:
-         <Btn type="button" variant="secondary" disabled={busy} onClick={()=>prepare(row)}>Prepare reply</Btn>}
-       <details className="min-w-[7rem] max-w-full">
-         <summary className="flex min-h-11 cursor-pointer items-center px-2">Update</summary>
-         <div className="space-y-2 pb-1">
-           <label className="block">Next follow-up<input aria-label={'Follow-up date for '+row.contact_name} className={field} type="date" disabled={busy}
-             defaultValue={row.follow_on} onBlur={e=>{if(e.target.value&&e.target.value!==row.follow_on)update(row.id,{follow_on:e.target.value});}}/></label>
-           <label className="block">Status<select aria-label={'Status for '+row.contact_name} className={field} value={row.status} disabled={busy}
-             onChange={e=>update(row.id,{status:e.target.value})}>{Object.entries(status).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-           {row.beds>1&&<label className="flex items-center gap-2"><input type="checkbox" checked={row.split_rooms} disabled={busy}
-             onChange={e=>update(row.id,{split_rooms:e.target.checked})}/>Separate rooms accepted</label>}
-           <p className="text-xs text-slate2">These changes track the enquiry only. Create any booking separately.</p>
-         </div>
-       </details>
+   {items==null&&!error&&<p className="py-3 text-sm text-slate2" role="status">Loading…</p>}
+   {items&&visible.length===0&&<p className="py-3 text-sm text-slate2">{filter==='attention'?'Nothing to do.':'No open follow-ups.'}</p>}
+   <ul className="divide-y divide-border">
+   {visible.slice(0,limit).map(row=><li className="min-w-0 py-3 text-sm" key={row.id}>
+     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+       <strong className="min-w-0 break-words">{row.contact_name}</strong>
+       <span className="text-xs text-slate2">{[row.due?'Due':null,row.possible?'Possible fit':null,row.status==='offered'||(!row.due&&!row.possible)?status[row.status]:null].filter(Boolean).join(' · ')}</span>
      </div>
+     <p className="mt-1 text-slate2">{row.kind==='shift'?'Room shift · ':''}{row.beds}{type[row.room_type]?' '+type[row.room_type]:''} {row.beds===1?'bed':'beds'} · {shortDay(row.target_date)}</p>
+     <p className="mt-0.5 text-xs text-slate2">Follow up {shortDay(row.follow_on)}{row.beds>1?(row.split_rooms?' · Separate rooms OK':' · Same room') : ''}</p>
+     <div className="flex flex-wrap gap-x-4">
+       {links[row.id]?<a href={links[row.id]} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">Open WhatsApp</a>:
+         <button type="button" className="min-h-11 font-semibold underline underline-offset-4" disabled={busy} onClick={()=>prepare(row)}>Reply</button>}
+       <button type="button" aria-expanded={editing===row.id} className="min-h-11 text-slate2 underline underline-offset-4" disabled={busy}
+         onClick={()=>{setError('');setEditing(editing===row.id?null:row.id);}}>Update</button>
+     </div>
+     {editing===row.id&&<FollowUpEditor row={row} busy={busy} save={changes=>update(row.id,changes)} close={()=>setEditing(null)}/>}
    </li>)}
    </ul>
-   {limit<visible.length&&<button className="text-sm underline" type="button" onClick={()=>setLimit(n=>n+8)}>Show more</button>}
- </details>;
+   {visible.slice(0,limit).some(row=>row.possible)&&<p className="pb-2 text-xs text-slate2">Possible fits use beds free now. Verify before offering.</p>}
+   {limit<visible.length&&<button className="min-h-11 text-sm underline" type="button" onClick={()=>setLimit(n=>n+8)}>Show more</button>}
+ </section>;
 }
