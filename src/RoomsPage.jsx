@@ -1049,10 +1049,12 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
     </div>
   );
   const bookedBedsSection = allBookedBeds.length > 0 && (
-    <section className="mb-4 rounded-[18px] bg-white px-4 py-1 shadow-card">
-      <h2 className="flex items-center gap-2 py-2 text-sm font-semibold text-ink">
-        <Bookmark size={16} className="text-booked" /> Booked beds ({allBookedBeds.length})
-      </h2>
+    <details className="group mb-3 rounded-[18px] border border-border bg-white px-4">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 py-2 text-sm font-semibold text-ink [&::-webkit-details-marker]:hidden">
+        <Bookmark size={16} className="text-booked" aria-hidden="true" />
+        Booked beds ({allBookedBeds.length})
+        <ChevronDown size={16} className="ml-auto shrink-0 text-slate2 transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
       {allBookedBeds.map(({ room, bed, booking }) => {
         const place = `${room.property.name} · Room ${room.room_number} · Bed ${bed.bed_number}`;
         const date = booking.expected_join_date;
@@ -1102,7 +1104,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
           </div>
         );
       })}
-    </section>
+    </details>
   );
 
   if (selectedRoom && isMobile) {
