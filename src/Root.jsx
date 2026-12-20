@@ -10,6 +10,7 @@ const WaitlistPage = lazy(() => import('./WaitlistPage.jsx'));
 const AdminPage = lazy(() => import('./AdminPage.jsx'));
 const ListingPage = lazy(() => import('./ListingPage.jsx'));
 import TenantIdLinkPage, { linkedTenantId } from './TenantIdLinkPage.jsx';
+import RentDraftPage, { linkedRentDraft } from './RentDraftPage.jsx';
 
 function InstallBanner() {
   const [state, setState] = useState(null); // 'android' | 'ios' | null
@@ -124,6 +125,7 @@ export default function Root() {
 function RootContent() {
   const pgCity = usePgListingRoute();
   const tenantId = linkedTenantId();
+  const rentDraft = linkedRentDraft();
   const [session, setSession] = useState(undefined);
   const authUserId = useRef(null);
   const [memberships, setMemberships] = useState(undefined);
@@ -220,6 +222,7 @@ function RootContent() {
 
   const signOut = () => { authUserId.current = null; setSession(null); setMemberships(undefined); setShowAuth(true); setAdminMode(false); };
 
+  if (rentDraft) return <RentDraftPage key={session.user.id + rentDraft} id={rentDraft} />;
   if (tenantId) return <TenantIdLinkPage key={session.user.id + tenantId} tenantId={tenantId} userId={session.user.id} />;
 
   // ── Admin (check before org — admin has no org membership) ────────────────
