@@ -5,6 +5,8 @@ export function kolkataToday() {
   return [pick('year'), pick('month'), pick('day')].join('-');
 }
 
+const compareBillDates = (a, b) => a.due.localeCompare(b.due) || a.label.localeCompare(b.label);
+
 export function billsForMonth(bills, ym, property) {
   const [year, month] = ym.split('-').map(Number);
   const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -18,7 +20,7 @@ export function billsForMonth(bills, ym, property) {
     const remaining=Math.max(0,Math.round(Number(bill.amount)*100)-paid)/100;
     const latest=payments.map(p=>p.paid_on).sort().at(-1);
     return [{...bill,due,remaining,paid:paid/100,payment:remaining?null:{amount:paid/100,paid_on:latest}}];
-  }).sort((a, b) => a.due.localeCompare(b.due) || a.label.localeCompare(b.label));
+  }).sort(compareBillDates);
 }
 
 export function unpaidTotal(bills) {
@@ -53,5 +55,5 @@ export function earlierUnpaid(bills,month,propertyFilter) {
       cursor=new Date(Date.UTC(year,m,1)).toISOString().slice(0,7);
     }
     return rows;
-  });
+  }).sort(compareBillDates);
 }
