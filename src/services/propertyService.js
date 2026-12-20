@@ -149,7 +149,7 @@ async function fetchRoomsWithBedsInternal(propertyId) {
   return data;
 }
 
-export async function fetchRoomsWithOccupants(propertyId) {
+export async function fetchRoomsWithOccupants(propertyId, { includePayments = true } = {}) {
   const month = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
   const roomQuery = supabase
     .from('rooms')
@@ -194,11 +194,11 @@ export async function fetchRoomsWithOccupants(propertyId) {
     .select('*')
     .eq('property_id', propertyId)
     .eq('status', 'pending');
-  const paymentQuery = supabase
+  const paymentQuery = includePayments ? supabase
     .from('payment_records')
     .select('id, occupancy_id, month, status, amount, partial_total, amount_collected, deduction_reason, occupancy:occupancies!inner(property_id)')
     .eq('occupancy.property_id', propertyId)
-    .eq('month', month);
+    .eq('month', month) : Promise.resolve({ data: [], error: null });
   const [{ data, error }, { data: bookings, error: bookingsError }, { data: payments, error: paymentError }] = await Promise.all([roomQuery, bookingQuery, paymentQuery]);
   if (error) throw error;
 
