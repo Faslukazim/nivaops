@@ -12,10 +12,22 @@ const shortDay=d=>new Date(d+'T12:00Z').toLocaleDateString('en-IN',{day:'numeric
 const type={ac:'AC',nonac:'Non-AC',any:''};
 const status={waiting:'Waiting',offered:'Offered',booked:'Booked',closed:'Closed'};
 
-function FollowUpEditor({row,busy,save,close}){
+function FollowUpEditor({row,busy,save,close,remove}){
  const [draft,setDraft]=useState(()=>({follow_on:row.follow_on,status:row.status,split_rooms:row.split_rooms}));
+ const [confirmDelete,setConfirmDelete]=useState(false);
  const changes=Object.fromEntries(Object.entries(draft).filter(([key,value])=>row[key]!==value));
  const change=(key,value)=>setDraft(prev=>({...prev,[key]:value}));
+ const noun=row.kind==='shift'?'room-shift request':'enquiry';
+ if(confirmDelete)return <div role="group" aria-label={'Confirm deletion for '+row.contact_name} className="mt-2 space-y-2 border-t border-border pt-3">
+   <p className="break-words font-semibold">Delete {row.contact_name}’s {noun}?</p>
+   <p className="text-xs text-slate2">This only removes the follow-up. It can’t be undone.</p>
+   <div className="flex flex-wrap items-center gap-x-4">
+     <button type="button" className="min-h-11 font-semibold text-coral underline underline-offset-4 disabled:opacity-50" disabled={busy} onClick={remove}>
+       {busy?'Deleting…':'Confirm delete'}
+     </button>
+     <button type="button" className="min-h-11 underline underline-offset-4" disabled={busy} onClick={()=>setConfirmDelete(false)}>Cancel</button>
+   </div>
+ </div>;
  return <form className="mt-2 grid min-w-0 gap-2 border-t border-border pt-3 sm:grid-cols-2" onSubmit={e=>{e.preventDefault();if(Object.keys(changes).length)save(changes);}}>
    <label className="block min-w-0">Follow-up date<input aria-label={'Follow-up date for '+row.contact_name} className={field}
      type="date" required value={draft.follow_on} disabled={busy} onChange={e=>change('follow_on',e.target.value)}/></label>
@@ -27,6 +39,7 @@ function FollowUpEditor({row,busy,save,close}){
    <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
      <Btn type="submit" variant="secondary" disabled={busy||!Object.keys(changes).length}>Save</Btn>
      <button type="button" className="min-h-11 underline underline-offset-4" disabled={busy} onClick={close}>Cancel</button>
+     <button type="button" className="min-h-11 text-coral underline underline-offset-4" disabled={busy} onClick={()=>setConfirmDelete(true)}>Delete</button>
    </div>
  </form>;
 }
@@ -75,6 +88,18 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
    const {data,error:err}=await supabase.from('stayb_followups').update(changes).eq('id',id).in('status',['waiting','offered']).select('id').maybeSingle();
    if(err||!data)throw Error('Could not update this follow-up. Refresh and try again.');
    setLinks(x=>({...x,[id]:null}));setEditing(null);reset();
+  }catch(err){fail(err.message);}finally{setBusy(false);}
+ }
+ async function remove(id){
+  if(busy)return;
+  setBusy(true);setError('');
+  try{
+   const {data,error:err}=await supabase.rpc('stayb_delete_followup',{p_followup_id:id});
+   if(err)throw Error('Could not delete this follow-up. Try again.');
+   if(data!==true){setEditing(null);reset();throw Error('This follow-up is no longer open.');}
+   setItems(current=>current?.filter(row=>row.id!==id)??null);
+   setLinks(current=>({...current,[id]:null}));
+   setEditing(null);reset();
   }catch(err){fail(err.message);}finally{setBusy(false);}
  }
  async function prepare(row){
@@ -127,7 +152,7 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
        <button type="button" aria-expanded={editing===row.id} className="min-h-11 text-slate2 underline underline-offset-4" disabled={busy}
          onClick={()=>{setError('');setEditing(editing===row.id?null:row.id);}}>Update</button>
      </div>
-     {editing===row.id&&<FollowUpEditor row={row} busy={busy} save={changes=>update(row.id,changes)} close={()=>setEditing(null)}/>}
+     {editing===row.id&&<FollowUpEditor row={row} busy={busy} save={changes=>update(row.id,changes)} remove={()=>remove(row.id)} close={()=>setEditing(null)}/>}
    </li>)}
    </ul>
    {visible.slice(0,limit).some(row=>row.possible)&&<p className="pb-2 text-xs text-slate2">Possible fits use beds free now. Verify before offering.</p>}
