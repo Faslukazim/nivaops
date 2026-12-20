@@ -114,6 +114,7 @@ export async function fetchPaymentRecords(propertyId, yearMonth, { includeFormer
   return active.map(r => ({
     id: r.id,
     tenantId: r.tenant_id,
+    occupancyId: r.occupancy_id,
     name: r.tenant?.name ?? '—',
     phone: r.tenant?.phone ?? '',
     roomNumber: r.occupancy?.room?.room_number ?? '—',

@@ -182,3 +182,18 @@ dialog {
   outline: 1px dashed theme('colors.reservation');
   outline-offset: 1px;
 }
+
+/* Keep native date fields inside the iOS checkout sheet, without shrinking the text. */
+.vacate-sheet input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: 44px;
+}
+.vacate-sheet input[type="date"]::-webkit-date-and-time-value {
+  min-inline-size: 0;
+  text-align: left;
+}
