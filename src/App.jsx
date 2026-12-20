@@ -24,6 +24,7 @@ import { fetchExpenses, fetchCommonExpenses } from './services/financeService';
 import { seedSampleWorkspace, clearSampleWorkspace } from './services/seedService';
 import { dateInIndia } from './utils/receiptDate';
 import { Requests } from './BookingPortal'
+import { supportsStayBEnquiries } from './utils/enquiryMatches';
 import { fetchBookings, saveFutureBooking } from './services/bookingService';
 import { hasSupabaseConfig } from './lib/supabase';
 import { STATUS, computeRecordStatus, computeTenantStatus } from './utils/paymentStatus';
@@ -1541,7 +1542,7 @@ function DashboardExpenses({ properties, active, onOpenExpenses }) {
   </Card>;
 }
 
-function DashboardPage({ tenants, allTenants, properties, active, revision, roomsVersion, hasRooms, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onRoomsFor, onViewTenant, onOpenFinanceTab, onAddTenant, onAddBooking, onConvertBooking, onEditNotice }) {
+function DashboardPage({ tenants, allTenants, properties, active, revision, roomsVersion, hasRooms, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onRoomsFor, onViewTenant, onOpenFinanceTab, onAddTenant, onAddBooking, onConvertBooking, onEditNotice, onCheckout, onEnquiryMatches }) {
   const [showDetails, setShowDetails] = useState(false);
   const roomSummary = [
     `${tenants.length} occupied`,
@@ -1561,10 +1562,12 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, room
         <p className="text-[13px] font-semibold text-slate2">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })}</p>
         <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink">Today</h1>
       </header>
-      <TodayBoard properties={properties} tenants={allTenants ?? tenants} active={active} refreshKey={revision} roomsVersion={roomsVersion}
-        onBooked={onConvertBooking}
-        onRooms={onRoomsFor} onOpenRent={() => onOpenFinanceTab('rent', 'check')} />
-      <DailyAttention properties={properties} tenants={tenants} active={active} revision={revision} onFinance={onOpenFinanceTab} onRooms={onGoToRooms} upiId={upiId} onTenant={onViewTenant}/>
+      <DailyAttention properties={properties} tenants={tenants} active={active} revision={revision} roomsVersion={roomsVersion}
+        onFinance={onOpenFinanceTab} onCheckout={onCheckout} onEnquiryMatches={onEnquiryMatches} upiId={upiId} onTenant={onViewTenant}>
+        <TodayBoard properties={properties} tenants={allTenants ?? tenants} active={active} refreshKey={revision} roomsVersion={roomsVersion}
+          onBooked={onConvertBooking}
+          onRooms={onRoomsFor} onOpenRent={() => onOpenFinanceTab('rent', 'check')} />
+      </DailyAttention>
       <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
       <section className="min-w-0 overflow-hidden rounded-[18px] bg-white shadow-card">
         <h2 className="px-4 pt-4 font-display text-[17px] font-semibold text-ink">Quick actions</h2>
@@ -2085,7 +2088,7 @@ function ListingSettings({ property }) {
 function TenantsPage({
   tenants, properties, selectedPropertyId, editingTenant, saving, roomPrefill, onViewTenant,
   onAddBooking, onAddTenant, onUpdateTenant, onCancelEdit, onReadmit, onReturnDeposit, onForfeitDeposit,
-  onAddDayGuest, onUndoVacate, canDelete,
+  onAddDayGuest, onUndoVacate, canDelete, enquiryOpenRequest,
 }) {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -2187,7 +2190,7 @@ function TenantsPage({
       <div className="flex min-w-0 flex-col gap-3">
         <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink px-0.5 pt-1">Tenants</h1>
         {!showForm && <MealAdmin key={selectedPropertyId} propertyId={selectedPropertyId}/>}
-        {!showForm && <Requests canDelete={canDelete} key={selectedPropertyId} propertyId={selectedPropertyId} onOpen={onAddBooking}/>}
+        {(!showForm || enquiryOpenRequest) && <Requests canDelete={canDelete} key={selectedPropertyId} propertyId={selectedPropertyId} onOpen={onAddBooking} openMatchesRequest={enquiryOpenRequest}/>}
         <section aria-label="Tenant directory" className="today-deck space-y-4 rounded-[22px] p-4 sm:p-5">
           <div aria-live="polite" className="flex flex-wrap items-baseline gap-x-2 text-slate2">
             {showPast && (loadingVacated || vacatedError) ? (
@@ -2462,6 +2465,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   const [enteringPage, setEnteringPage] = useState(page);
   const [roomsVersion, setRoomsVersion] = useState(0);
   const [financeOpenRequest, setFinanceOpenRequest] = useState(null);
+  const [enquiryOpenRequest, setEnquiryOpenRequest] = useState(null);
   const financeSettings = useRef(null);
   const [hasRooms, setHasRooms] = useState(false);
   const [viewingTenantId, setViewingTenantId] = useState(null);
@@ -2569,6 +2573,8 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   }, [enteringPage]);
 
   const navHistory = useRef([page]);
+
+  useEffect(() => { if (page !== 'tenants') setEnquiryOpenRequest(null); }, [page]);
 
   function navigateTo(newPage) {
     if (newPage === page) return;
@@ -3086,6 +3092,11 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   pendingBookings={pendingBookings}
                   onGoToRooms={() => navigateTo('rooms')}
                   onOpenFinanceTab={openFinanceTab}
+                  onCheckout={tenant => { setVacateShortcut(null); setVacatingTenant(tenant); }}
+                  onEnquiryMatches={canDelete && supportsStayBEnquiries(selectedPropertyId) ? () => {
+                    setEnquiryOpenRequest({});
+                    navigateTo('tenants');
+                  } : undefined}
                   onEditNotice={tenant => { setVacateShortcut({ dueDate: tenant.noticeEndDate }); setVacatingTenant(tenant); }}
                   onConvertBooking={handleConvertBooking}
                   onAddBooking={handleNewBooking}
@@ -3133,6 +3144,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   editingTenant={editingTenant}
                   saving={saving}
                   roomPrefill={roomPrefill}
+                  enquiryOpenRequest={page === 'tenants' ? enquiryOpenRequest : null}
                   onViewTenant={setViewingTenantId}
                   onAddBooking={handleNewBooking}
                   onAddTenant={async t => { await handleAdd(t); setRoomPrefill(null); }}

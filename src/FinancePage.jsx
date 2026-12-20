@@ -1160,6 +1160,7 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
   useEffect(() => {
     if (!openTabRequest) return;
     setTab(openTabRequest.tab);
+    if (openTabRequest.tab === 'rent' && openTabRequest.action === 'due') setScope('all');
     setAddRequest(openTabRequest.action === 'add' ? openTabRequest : null);
   }, [openTabRequest]);
 
@@ -1191,7 +1192,7 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
           )}
         </div>
       )}
-      {tab === 'rent' && <RentTab organizationId={organizationId} rentProperties={rentProperties} tenants={tenants} rentRevision={rentRevision} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} onScheduleVacate={onScheduleVacate} onConfirmVacate={onConfirmVacate} onCancelVacateNotice={onCancelVacateNotice} checkRequest={openTabRequest?.action === 'check' ? openTabRequest : null} />}
+      {tab === 'rent' && <RentTab organizationId={organizationId} rentProperties={rentProperties} tenants={tenants} rentRevision={rentRevision} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} onScheduleVacate={onScheduleVacate} onConfirmVacate={onConfirmVacate} onCancelVacateNotice={onCancelVacateNotice} checkRequest={['check', 'due'].includes(openTabRequest?.action) ? openTabRequest : null} />}
       {tab === 'expenses'  && <ExpensesTab key={entryId} organizationId={organizationId} properties={properties} financeIds={financeIds} selectedPropertyId={entryId} propertyName={scope === "all" && buildings.length > 1 ? "All StayB" : buildings.find(p => p.id === entryId)?.name ?? propertyName} addRequest={addRequest} canDelete={access.rights.includes('adjust')} includeShared={scope === 'all'} />}
       {tab === 'income' && <IncomeTab canReverse={access.rights.includes('adjust')} key={entryId} financeIds={financeIds} selectedPropertyId={entryId} organizationId={organizationId} tenants={tenants} />}
       {tab === 'upcoming' && <UpcomingPayments key={organizationId} organizationId={organizationId} buildings={buildings} propertyFilter={scope === 'all' ? null : entryId} canManage={access.rights.includes('bills')} />}

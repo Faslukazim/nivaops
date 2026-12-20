@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { Btn, normalizePhone } from './ui';
 import { dateInIndia } from '../utils/receiptDate';
 import { whatsapp } from '../utils/staybMessage';
+import { isVacancyMatch } from '../utils/enquiryMatches';
 
 const ORG='d58a3cb8-9b68-4947-b743-0da9f0e27a41';
 const field='min-h-11 block w-full min-w-0 max-w-full rounded-xl border border-border bg-white px-2 text-sm text-ink';
@@ -42,13 +43,17 @@ function FollowUpEditor({row,busy,save,close,remove}){
  </form>;
 }
 
-export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, refreshRequests }) {
+export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, refreshRequests, openMatchesRequest }) {
  const [items,setItems]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [loadFailed,setLoadFailed]=useState(false);
  const [token,reload]=useState(0),[limit,setLimit]=useState(8);
  const [filter,setFilter]=useState('attention');
  const [editing,setEditing]=useState(null),[links,setLinks]=useState({});
  const heading=useRef(null);
+ useEffect(()=>{
+  if(!openMatchesRequest)return;
+  setFilter('attention');setEditing(null);setLimit(8);reload(n=>n+1);
+ },[openMatchesRequest]);
  useEffect(()=>{
   if(!websiteRequest)return;
   setEditing(null);setError('');
@@ -120,7 +125,7 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
   }catch(err){fail(err.message);}finally{setBusy(false);}
  }
  const all=items??[];
- const attention=all.filter(x=>x.match_kind==='free'||x.match_kind==='notice');
+ const attention=all.filter(isVacancyMatch);
  const visible=filter==='attention'?attention:all;
  const choose=next=>{setFilter(next);setLimit(8);setEditing(null);};
  return <section ref={heading} id="stayb-enquiry-queue" aria-label="Follow-ups" className="mt-2 min-w-0">
