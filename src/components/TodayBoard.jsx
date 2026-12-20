@@ -132,13 +132,14 @@ function BedMap({ property, showName, onRooms, onRoom }) {
               <button key={room.id} type="button" onClick={() => onRoom(room.id)}
                 aria-label={property.name + ' room ' + room.number + ', view beds'}
                 title={room.beds.map(b => b.title).join('\n')}
-                className="flex min-h-11 w-10 items-center justify-center rounded-lg focus-visible:outline-tint sm:min-h-0">
+                className="flex min-h-12 w-11 flex-col items-center justify-center gap-0.5 rounded-lg py-0.5 focus-visible:outline-tint">
                 <span className="grid grid-cols-2 gap-1 rounded-[7px] border border-ink/[0.07] bg-ink/[0.03] p-1 hover:border-tint/50">
                   {room.beds.map(bed => (
                     <i key={bed.id} aria-hidden="true" title={bed.title}
                       className={`today-bed block h-[10px] w-[13px] rounded-[3px] ${CELL[bed.state]} ${bed.notice ? 'bed-on-notice' : ''} ${bed.future ? 'has-next-booking' : ''}`} />
                   ))}
                 </span>
+                <span aria-hidden="true" className="max-w-full break-all text-[11px] font-semibold leading-none text-slate2">{room.number}</span>
               </button>
             ))}
           </div>
@@ -287,7 +288,7 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent, re
           onOpenRoom={panel.roomId && rows[0] && onRooms ? () => onRooms(rows[0].property.id, panel.roomId) : undefined}
           onBooked={onBooked} onClose={() => setPanel(null)} />}
         {many && (
-          <div className="mt-4 flex gap-0.5 rounded-[10px] bg-ink/[0.06] p-0.5" role="group" aria-label="Show property">
+          <div className="mt-4 flex gap-0.5 rounded-[10px] bg-ink/[0.06] p-0.5" role="group" aria-label="Filter the room map by property">
             {[{ id: 'all', name: 'All' }, ...model.props].map(p => (
               <button key={p.id} type="button" aria-pressed={shown === p.id} onClick={() => setShown(p.id)}
                 className={`min-h-9 flex-1 truncate rounded-lg px-2 text-sm font-semibold transition-colors ${shown === p.id ? 'bg-white text-ink shadow-sm' : 'text-slate2 hover:text-ink'}`}>

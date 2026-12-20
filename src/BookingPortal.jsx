@@ -1,6 +1,7 @@
 import { ReplyToRequest } from './BookingWhatsApp'
 import { FollowUpQueue } from './components/FollowUpQueue'
-import { useEffect, useState } from 'react'
+import { supportsStayBEnquiries } from './utils/enquiryMatches'
+import { useEffect, useRef, useState } from 'react'
 import { MessageCircle, Check, ArrowRight, Snowflake, Fan } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import { dateInIndia } from './utils/receiptDate'
@@ -128,7 +129,7 @@ function ShareBooking({standard}){
   </div>
 }
 
-export function Requests({propertyId,onOpen,canDelete}){
+export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
   const [rows,setRows]=useState([])
   const [message,notify]=useState('')
   const [deleting,setDeleting]=useState(null)
@@ -149,7 +150,19 @@ export function Requests({propertyId,onOpen,canDelete}){
   }
   const [version,reload]=useState(0)
   const standard=propertyId==='ab8a2c26-c6fd-436d-8c10-6fa3a826743c'
-  const enabled=standard||propertyId==='d9aae7c5-b59a-4281-9a7b-ccf8e3f9afd4'
+  const enabled=supportsStayBEnquiries(propertyId)
+  const details=useRef(null)
+  const summary=useRef(null)
+  useEffect(()=>{
+    if(!openMatchesRequest||!canDelete||!enabled)return
+    details.current.open=true
+    setExpanded(true)
+    const frame=requestAnimationFrame(()=>{
+      summary.current?.focus({preventScroll:true})
+      details.current?.scrollIntoView({block:'start'})
+    })
+    return ()=>cancelAnimationFrame(frame)
+  },[openMatchesRequest,canDelete,enabled])
   const refreshRequests=()=>{notify('');reload(v=>v+1)}
   useEffect(()=>{
     if(!enabled||!expanded||!supabase)return
@@ -162,9 +175,9 @@ export function Requests({propertyId,onOpen,canDelete}){
     return ()=>{active=false}
   },[propertyId,version,enabled,expanded])
   if(!enabled)return null
-  return <details className="rounded-2xl border bg-white px-4" onToggle={e=>setExpanded(e.currentTarget.open)}>
-    <summary className="cursor-pointer py-4 font-semibold">Enquiries &amp; follow-ups</summary>
-    {canDelete&&<FollowUpQueue active={expanded} websiteRequest={followRequest} clearWebsiteRequest={()=>setFollowRequest(null)} refreshRequests={refreshRequests}/>}
+  return <details ref={details} className="scroll-mt-24 rounded-2xl border bg-white px-4" onToggle={e=>setExpanded(e.currentTarget.open)}>
+    <summary ref={summary} className="cursor-pointer py-4 font-semibold">Enquiries &amp; follow-ups</summary>
+    {canDelete&&<FollowUpQueue active={expanded} openMatchesRequest={openMatchesRequest} websiteRequest={followRequest} clearWebsiteRequest={()=>setFollowRequest(null)} refreshRequests={refreshRequests}/>}
     {!canDelete&&rows.length>0&&<button type="button" className="min-h-11 text-sm underline" onClick={refreshRequests}>Refresh requests</button>}
     {message&&<p className="pb-2 text-sm text-slate2" role="status">{message}</p>}
     {rows.length>0&&<details className="min-w-0 border-t border-border">
