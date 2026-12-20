@@ -132,14 +132,13 @@ function BedMap({ property, showName, onRooms, onRoom }) {
               <button key={room.id} type="button" onClick={() => onRoom(room.id)}
                 aria-label={property.name + ' room ' + room.number + ', view beds'}
                 title={room.beds.map(b => b.title).join('\n')}
-                className="flex min-h-12 w-11 flex-col items-center justify-center gap-0.5 rounded-lg py-0.5 focus-visible:outline-tint">
+                className="flex min-h-11 w-10 items-center justify-center rounded-lg focus-visible:outline-tint sm:min-h-0">
                 <span className="grid grid-cols-2 gap-1 rounded-[7px] border border-ink/[0.07] bg-ink/[0.03] p-1 hover:border-tint/50">
                   {room.beds.map(bed => (
                     <i key={bed.id} aria-hidden="true" title={bed.title}
                       className={`today-bed block h-[10px] w-[13px] rounded-[3px] ${CELL[bed.state]} ${bed.notice ? 'bed-on-notice' : ''} ${bed.future ? 'has-next-booking' : ''}`} />
                   ))}
                 </span>
-                <span aria-hidden="true" className="max-w-full break-all text-[11px] font-semibold leading-none text-slate2">{room.number}</span>
               </button>
             ))}
           </div>
@@ -176,21 +175,24 @@ function RentMeter({ model, month, onOpenRent }) {
   );
 }
 
-export function TodayBoard({ properties, tenants, active, refreshKey, roomsVersion, onRooms, onBooked, onOpenRent }) {
+export function TodayBoard({ properties, tenants, active, refreshKey, roomsVersion, onRooms, onBooked, onOpenRent, afterGrid }) {
   const { data, ym, retry } = useTodayData({ properties, active, refreshKey, roomsVersion });
-  if (!properties.length) return null;
+  if (!properties.length) return afterGrid ?? null;
   if (!data || data.error) {
     return (
+      <>
       <section className="today-deck rounded-[22px] p-5">
         {data?.error
           ? <p role="alert" className="text-sm text-slate2">Could not load beds. <button type="button" onClick={retry} className="font-semibold text-tint underline">Retry</button></p>
           : <p role="status" className="text-sm text-slate2">Loading beds…</p>}
       </section>
+      {afterGrid}
+      </>
     );
   }
   const month = new Date(ym + '-02').toLocaleDateString('en-IN', { month: 'long' });
   return <TodayBoardView model={buildModel(data, tenants, properties, ym)} month={month} onBooked={onBooked} onRooms={onRooms}
-    onOpenRent={onOpenRent} rentStatus={data.rentStatus} onRentRetry={retry} />;
+    onOpenRent={onOpenRent} afterGrid={afterGrid} rentStatus={data.rentStatus} onRentRetry={retry} />;
 }
 
 const shortDate = value => value && new Date(value + 'T12:00:00').toLocaleDateString('en-GB', {
@@ -239,7 +241,7 @@ function BedDetails({ title, rows, onClose, onBooked, onRoom, onOpenRoom }) {
   );
 }
 
-export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent, rentStatus = 'ready', onRentRetry }) {
+export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent, rentStatus = 'ready', onRentRetry, afterGrid }) {
   const [shown, setShown] = useState('all');
   const visible = shown === 'all' ? model.props : model.props.filter(p => p.id === shown);
   const counts = countStates(visible);
@@ -323,6 +325,7 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent, re
           </button>
         )}
       </section>
+      {afterGrid}
       {rentStatus === 'ready' ? <RentMeter model={model} month={month} onOpenRent={onOpenRent} /> :
         <section className="rounded-[18px] bg-white p-4 text-sm text-slate2 shadow-card">
           <p role={rentStatus === 'error' ? 'alert' : 'status'}>

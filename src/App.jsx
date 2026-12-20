@@ -1563,11 +1563,10 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, room
         <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink">Today</h1>
       </header>
       <DailyAttention properties={properties} tenants={tenants} active={active} revision={revision} roomsVersion={roomsVersion}
-        onFinance={onOpenFinanceTab} onCheckout={onCheckout} onEnquiryMatches={onEnquiryMatches} upiId={upiId} onTenant={onViewTenant}>
-        <TodayBoard properties={properties} tenants={allTenants ?? tenants} active={active} refreshKey={revision} roomsVersion={roomsVersion}
-          onBooked={onConvertBooking}
-          onRooms={onRoomsFor} onOpenRent={() => onOpenFinanceTab('rent', 'check')} />
-      </DailyAttention>
+        onFinance={onOpenFinanceTab} onCheckout={onCheckout} onEnquiryMatches={onEnquiryMatches} upiId={upiId} onTenant={onViewTenant}
+        renderBoard={shortcuts => <TodayBoard properties={properties} tenants={allTenants ?? tenants} active={active} refreshKey={revision} roomsVersion={roomsVersion}
+          onBooked={onConvertBooking} afterGrid={shortcuts}
+          onRooms={onRoomsFor} onOpenRent={() => onOpenFinanceTab('rent', 'check')} />} />
       <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
       <section className="min-w-0 overflow-hidden rounded-[18px] bg-white shadow-card">
         <h2 className="px-4 pt-4 font-display text-[17px] font-semibold text-ink">Quick actions</h2>

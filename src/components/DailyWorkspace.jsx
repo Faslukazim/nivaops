@@ -28,7 +28,7 @@ export function WorkspaceSearch({tenants,properties,onTenant,onNavigate,onFinanc
   return <><button ref={trigger} type="button" onClick={()=>setOpen(true)} aria-label="Search tenants, rooms and actions" className="inline-flex h-11 w-11 shrink-0 items-center justify-center gap-2 rounded-full bg-ink/[0.05] text-sm text-slate2 transition-colors hover:bg-ink/[0.09] hover:text-ink sm:w-auto sm:px-4"><Search className="h-[18px] w-[18px]"/><span className="hidden sm:inline">Search</span><kbd className="hidden rounded border border-border bg-white px-1.5 py-0.5 text-xs lg:block">Ctrl / ⌘ K</kbd></button>{open&&createPortal(<dialog ref={dialog} onCancel={e=>{e.preventDefault();close();}} onClick={e=>{if(e.target===dialog.current)close();}} aria-label="Search workspace" className="fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-border bg-white p-0 text-ink shadow-lift backdrop:bg-ink/40"><div className="flex items-center gap-2 border-b border-border p-3"><Search className="h-5 w-5 text-slate2"/><input autoFocus type="search" value={query} onChange={e=>setQuery(e.target.value)} aria-label="Search" placeholder="Name, phone, room or action" className="min-h-11 min-w-0 flex-1 bg-transparent text-base"/><IconBtn title="Close search" onClick={close}><X className="h-5 w-5"/></IconBtn></div><div className="max-h-[60dvh] overflow-y-auto p-2">{matches.map(t=><button key={t.id} onClick={()=>run(()=>onTenant(t.id))} className="flex min-h-12 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left hover:bg-mist"><span><span className="block text-sm font-semibold">{t.name}</span><span className="text-xs text-slate2">{properties.find(p=>p.id===t.propertyId)?.name} · Room {t.roomNumber}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-slate2"/></button>)}{actions.filter(([label])=>!q||label.toLowerCase().includes(q)).map(([label,fn])=><button key={label} onClick={()=>run(fn)} className="flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-left text-sm hover:bg-mist">{label}<ChevronRight className="h-4 w-4 text-slate2"/></button>)}{q&&!matches.length&&!actions.some(([label])=>label.toLowerCase().includes(q))&&<p className="p-4 text-sm text-slate2">No matches. Try another name or room.</p>}</div></dialog>,document.body)}</>;
 }
 
-export function DailyAttention({properties,tenants,active,revision,roomsVersion,onFinance,onCheckout,onEnquiryMatches,upiId,onTenant,children}) {
+export function DailyAttention({properties,tenants,active,revision,roomsVersion,onFinance,onCheckout,onEnquiryMatches,upiId,onTenant,renderBoard}) {
   const [state,setState]=useState(null);
   const [retry,setRetry]=useState(0);
   const [checkoutOpen,setCheckoutOpen]=useState(false);
@@ -84,7 +84,7 @@ export function DailyAttention({properties,tenants,active,revision,roomsVersion,
       <Chevron className="h-4 w-4 shrink-0 text-slate2" aria-hidden="true"/>
     </button>;
   }
-  return <>
+  const shortcuts = (
     <section aria-label="Today shortcuts" className="divide-y divide-border overflow-hidden rounded-[18px] bg-white shadow-card">
       {shortcut({label:'Rent due',Icon:ReceiptText,value:rentCount?fmt(rentTotal):rentCount,action:()=>onFinance('rent','due')})}
       {state?.error&&<p className="px-3 py-2 text-sm text-slate2">Could not load rent totals. <Btn onClick={()=>setRetry(v=>v+1)}>Retry</Btn></p>}
@@ -102,7 +102,9 @@ export function DailyAttention({properties,tenants,active,revision,roomsVersion,
       </div>
       {hasEnquiries&&shortcut({label:'Enquiry matches',Icon:ClipboardList,value:matches?.org===org?matches?.count:null,action:onEnquiryMatches})}
     </section>
-    {children}
+  );
+  return <>
+    {renderBoard?.(shortcuts) ?? shortcuts}
     <section aria-label="Upcoming bills shortcut" className="overflow-hidden rounded-[18px] bg-white shadow-card">
       {shortcut({label:'Bills due',Icon:ReceiptText,value:bills?.length?fmt(billingTotal):bills?.length,action:()=>onFinance('upcoming')})}
     </section>
