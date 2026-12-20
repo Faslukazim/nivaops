@@ -1,4 +1,4 @@
-import { noticeRenewal, rentRecordDueDate } from './utils/noticeRenewal';
+import { compareRentDueDates, noticeRenewal, rentRecordDueDate } from './utils/noticeRenewal';
 import FinanceControls, {useFinanceAccess} from './FinanceControls';
 import { askReason, reverseEntry } from './services/financialControls';
 import { ReceiptFields } from './components/ui';
@@ -352,8 +352,9 @@ function RentTab({ organizationId, rentProperties, tenants, rentRevision, onView
       grouped[status].push({ ...record, activeTenant });
     }
   }
-  grouped[STATUS.OVERDUE]?.sort((a, b) => recordDaysOverdue(b, ym) - recordDaysOverdue(a, ym));
-  grouped[STATUS.DUE_SOON]?.sort((a, b) => recordDaysUntilDue(a) - recordDaysUntilDue(b));
+  for (const status of [STATUS.OVERDUE, STATUS.DUE_TODAY, STATUS.DUE_SOON, STATUS.UPCOMING]) {
+    grouped[status]?.sort((a, b) => compareRentDueDates(a, b, ym));
+  }
   const matchCount = sections.reduce((sum, status) => sum + grouped[status].length, 0);
 
   async function confirmPaid(amountCollected, deductionReason, receiptDate, receipt) {

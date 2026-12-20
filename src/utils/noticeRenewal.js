@@ -5,6 +5,12 @@ export function rentRecordDueDate(month, day) {
   return `${month}-${String(Math.min(Math.max(1, Number(day) || 1), new Date(Date.UTC(y, m, 0)).getUTCDate())).padStart(2, '0')}`;
 }
 
+export function compareRentDueDates(a, b, month) {
+  return rentRecordDueDate(month, a.dueDay).localeCompare(rentRecordDueDate(month, b.dueDay))
+    || (a.name ?? '').localeCompare(b.name ?? '', 'en-IN')
+    || (a.id ?? '').localeCompare(b.id ?? '');
+}
+
 // A notice is not a receipt. Only replace the display for the renewal
 // belonging to this stay; do not change the bill or an earlier debt.
 export function noticeRenewal(record, tenant, month) {
