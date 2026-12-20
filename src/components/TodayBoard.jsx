@@ -196,7 +196,7 @@ const shortDate = value => value && new Date(value + 'T12:00:00').toLocaleDateSt
   day: 'numeric', month: 'short', year: 'numeric',
 });
 
-function BedDetails({ title, rows, onClose, onBooked, onRoom }) {
+function BedDetails({ title, rows, onClose, onBooked, onRoom, onOpenRoom }) {
   const dialog = useRef(null);
   useEffect(() => {
     const node = dialog.current;
@@ -227,6 +227,12 @@ function BedDetails({ title, rows, onClose, onBooked, onRoom }) {
             </div>
           </div>
         ))}
+        {onOpenRoom && <div className="border-t border-border pt-3">
+          <button type="button" onClick={() => { onClose(); onOpenRoom(); }}
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-tint text-sm font-semibold text-white">
+            Open room <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>}
       </div>
     </dialog>
   );
@@ -277,7 +283,9 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent, re
         </div>
         {panel && <BedDetails key={panel.roomId || panel.key} rows={rows}
           title={panel.roomId ? 'Room ' + (rows[0]?.room.number ?? '') : panel.key === 'book' ? 'Upcoming bookings' : 'Upcoming departures'}
-          onRoom={panel.roomId ? null : openRoom} onBooked={onBooked} onClose={() => setPanel(null)} />}
+          onRoom={panel.roomId ? null : openRoom}
+          onOpenRoom={panel.roomId && rows[0] && onRooms ? () => onRooms(rows[0].property.id, panel.roomId) : undefined}
+          onBooked={onBooked} onClose={() => setPanel(null)} />}
         {many && (
           <div className="mt-4 flex gap-0.5 rounded-[10px] bg-ink/[0.06] p-0.5" role="group" aria-label="Show property">
             {[{ id: 'all', name: 'All' }, ...model.props].map(p => (

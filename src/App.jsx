@@ -2446,6 +2446,8 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [roomPrefill, setRoomPrefill] = useState(null);
+  const [roomOpenRequest, setRoomOpenRequest] = useState(null);
+  const clearRoomOpenRequest = useCallback(() => setRoomOpenRequest(null), []);
   const [error, setError] = useState('');
   const [mountedPages, setMountedPages] = useState(() => new Set([page]));
   const [enteringPage, setEnteringPage] = useState(page);
@@ -2539,6 +2541,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     setVacatingTenant(null);
     setEditingTenant(null);
     setRoomPrefill(null);
+    setRoomOpenRequest(null);
     setFinanceOpenRequest(null);
     setSelectedPropertyId(id);
     window.scrollTo(0, 0);
@@ -3061,7 +3064,11 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   roomsVersion={roomsVersion}
                   hasRooms={hasRooms}
                   upiId={upiId}
-                  onRoomsFor={id => { if (id) changeProperty(id); navigateTo('rooms'); }}
+                  onRoomsFor={(id, roomId) => {
+                    if (id) changeProperty(id);
+                    setRoomOpenRequest(roomId ? { id: roomId } : null);
+                    navigateTo('rooms');
+                  }}
                   onViewTenant={setViewingTenantId}
                   movedOutThisMonth={movedOutThisMonth}
                   pendingBookings={pendingBookings}
@@ -3084,6 +3091,8 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                     selectedPropertyId={selectedPropertyId}
                     properties={businessProperties}
                     active={page === 'rooms'}
+                    roomOpenRequest={roomOpenRequest}
+                    onRoomRequestHandled={clearRoomOpenRequest}
                     onOccupancyChange={reason => { if (reason === 'transfer') setRoomsVersion(v => v + 1); Promise.all([loadBusinessTenants().then(setTenants), loadBusinessMoveOuts().then(setMovedOutThisMonth), loadBusinessBookings().then(setPendingBookings)]).catch(e => toast.error(e.message)); }}
                     roomsVersion={roomsVersion}
                     onAssignBed={prefill => { setRoomPrefill(prefill); navigateTo('tenants'); }}
