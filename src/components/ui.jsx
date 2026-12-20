@@ -179,6 +179,9 @@ export function VacateModal({ tenant, booking, onConfirm, onCancel, saving, sche
   const noFood=dailyRate === null ? proratedNoFood : dailyRate===EXTENSION_DAY_RATES.bedOnly;
   const [decision,setDecision]=useState('later');
   const [confirmed,setConfirmed]=useState(false);
+  const [billRetry,setBillRetry]=useState(0);
+  const [submitError,setSubmitError]=useState('');
+  const inFlight=useRef(false);
   const [rentReceipt,setRentReceipt]=useState({method:'UPI',reference:''});
   const [refundReceipt,setRefundReceipt]=useState({method:'UPI',reference:''});
   const credit=decision==='adjusted'?Number(tenant.depositAmount):0;
@@ -195,12 +198,33 @@ export function VacateModal({ tenant, booking, onConfirm, onCancel, saving, sche
     import('../services/paymentService').then(m=>m.fetchTenantPaymentHistory(tenant.id))
       .then(rows=>{if(current)setBills(rows);}).catch(()=>{if(current)setBills(false);});
     return ()=>{current=false;};
-  },[tenant.id,scheduleOnly]);
+  },[tenant.id,scheduleOnly,billRetry]);
   const previous=Array.isArray(bills)?bills.filter(p=>p.status==='unpaid' && p.month<endDate.slice(0,7)):[];
   const monthBill=Array.isArray(bills) && bills.find(p=>p.month===endDate.slice(0,7) && p.status==='unpaid');
   const untouched=monthBill && !monthBill.paid_at && monthBill.amount_collected==null && !Number(monthBill.partial_total) && !monthBill.installments?.length;
   const depositAlreadySettled = hasDeposit && (tenant.depositStatus === 'returned' || tenant.depositStatus === 'forfeited');
   const depositHeld = hasDeposit && tenant.depositStatus === 'held';
+  const financialChange = extended || decision !== 'later';
+  const disabled = saving || conflict || !endDate
+    || (scheduleOnly ? endDate < today : !Array.isArray(bills) || (financialChange && !confirmed)
+      || endDate > today || (tenant.joinDate && endDate < tenant.joinDate))
+    || (extended && !quoteReady);
+  const dateLabel = date => new Date(date+'T00:00:00Z')
+    .toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+  async function submitCheckout() {
+    if (disabled || inFlight.current) return;
+    inFlight.current=true;
+    setSubmitError('');
+    try {
+      await onConfirm({ endDate, depositAction:decision, stay:tenant.occupancyId, renewal:extended?renewal:null,
+        noFood:extended&&noFood, dailyRate:extended?dailyRate:null, confirmed:extended?quote.due:0,
+        rentReceipt, refundReceipt, expectedRent:tenant.monthlyRent, expectedDeposit:tenant.depositAmount || 0 });
+    } catch (error) {
+      setSubmitError(error?.message || 'Could not save. Please try again.');
+    } finally {
+      inFlight.current=false;
+    }
+  }
 
   const inputCls = 'block box-border w-full min-w-0 max-w-full rounded-lg border border-border px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ink/20 focus:border-ink bg-white';
 
@@ -218,7 +242,7 @@ export function VacateModal({ tenant, booking, onConfirm, onCancel, saving, sche
         {/* Header */}
         <div className="today-deck flex items-center justify-between px-5 py-4">
           <div>
-            <h2 id={titleId} className="font-display text-[22px] font-bold tracking-tight text-ink">{scheduleOnly ? (tenant.noticeEndDate ? 'Edit Vacate Notice' : 'Schedule Vacate') : 'Vacate Tenant'}</h2>
+            <h2 id={titleId} className="font-display text-[22px] font-bold tracking-tight text-ink">{scheduleOnly ? (tenant.noticeEndDate ? 'Edit Vacate Notice' : 'Schedule Vacate') : 'Checkout'}</h2>
             <p className="text-xs text-slate2 mt-0.5">{tenant.name} · Room {tenant.roomNumber} Bed {tenant.bedNumber}</p>
           </div>
           <IconBtn aria-label="Close" variant="ghost" disabled={saving} onClick={() => { if (!saving) onCancel(); }}><X className="h-4 w-4" /></IconBtn>
@@ -247,26 +271,21 @@ export function VacateModal({ tenant, booking, onConfirm, onCancel, saving, sche
             />
             {(scheduleOnly || endDate > today) && <p className="mt-1 text-xs text-amber">Bed stays occupied until you confirm checkout. Existing payments and deposits are unchanged.</p>}
           </label>
-          {booking && <p className="text-sm font-medium">Next booking · {booking.expected_join_date}{conflict && <span className="block text-coral" role="alert">Move-out must be on or before the next arrival.</span>}</p>}
-          {!scheduleOnly && <div className="rounded-xl bg-mist p-3 text-sm">
-            <p>Monthly rent {fmt(tenant.monthlyRent)} · Renewal day {tenant.rentDueDay || '—'}</p>
-            {bills===false ? <p role="alert">Couldn’t check earlier bills. Review rent before checkout.</p> :
-              bills===null ? 'Checking earlier bills…' : <p>Earlier months outstanding · {fmt(previous.reduce((s,p)=>s+Number(p.amount),0),2)}</p>}
-            {previous.map(p=><p key={p.month}>{p.month} · {fmt(p.amount,2)} due</p>)}
-            {monthBill && !extended && <p>{monthBill.month} · {untouched && endDate.slice(0,7)>tenant.joinDate?.slice(0,7) && Number(endDate.slice(8))<=Number(monthBill.due_day || tenant.rentDueDay || 1) ? 'Untouched renewal will close' : fmt(monthBill.amount,2)+' still due'}</p>}
-            {depositHeld && <p>Deposit held · {fmt(tenant.depositAmount)}</p>}
-          </div>}
-          {/* Deposit settlement */}
-          {depositAlreadySettled && (
-            <div className="rounded-lg bg-mist px-3 py-2.5 text-sm text-slate2">
-              Security deposit of <span className="font-semibold">{fmt(tenant.depositAmount)}</span> already{' '}
-              <span className={tenant.depositStatus === 'returned' ? 'text-leaf font-semibold' : 'text-coral font-semibold'}>
-                {tenant.depositStatus === 'returned' ? 'returned' : 'forfeited'}
-              </span>
-            </div>
-          )}
-          {tenant.noticeEndDate && <p className="text-sm text-slate2">Notice ends {tenant.noticeEndDate}</p>}
-          <div className="today-deck space-y-3 rounded-2xl p-3 text-sm">
+          {booking?.expected_join_date && <p className="text-sm font-medium">
+            Next booking · {dateLabel(booking.expected_join_date)}
+            {conflict && <span className="block text-coral" role="alert">Move-out must be on or before the next arrival.</span>}
+          </p>}
+          {!scheduleOnly && (bills===null ? <p role="status" className="text-xs text-slate2">Checking rent…</p> :
+            bills===false ? <div role="alert" className="text-sm text-coral">Couldn’t check rent. <button type="button" className="min-h-11 underline"
+              onClick={()=>{setBills(null);setBillRetry(v=>v+1);}}>Retry</button></div> :
+              (previous.length>0 || (monthBill&&!extended) || noRenewal) && <div className="rounded-xl bg-mist p-3 text-sm">
+                {previous.length>0 && <p>Earlier rent stays due · {fmt(previous.reduce((sum,p)=>sum+Number(p.amount),0),2)}</p>}
+                {monthBill && !extended ? <p>{untouched && endDate.slice(0,7)>tenant.joinDate?.slice(0,7) && Number(endDate.slice(8))<=Number(monthBill.due_day || tenant.rentDueDay || 1)
+                  ? 'Unused renewal will be cancelled' : 'This month stays due · '+fmt(monthBill.amount,2)}</p> :
+                  noRenewal && !extended && <p>No new renewal charge.</p>}
+              </div>)}
+          {!scheduleOnly && depositAlreadySettled && <p className="text-xs text-slate2">Deposit {tenant.depositStatus === 'returned' ? 'already refunded' : 'already forfeited'}.</p>}
+          <div className="space-y-3 rounded-2xl border border-border p-3 text-sm">
             <label className="flex min-h-11 items-center gap-2 font-semibold"><input type="checkbox" checked={extended}
               onChange={e=>{setExtended(e.target.checked);setDecision('later');setConfirmed(false);}} />Charge for extra nights</label>
             {extended && <>
@@ -298,17 +317,15 @@ export function VacateModal({ tenant, booking, onConfirm, onCancel, saving, sche
               </select>
             </label>}
             {!scheduleOnly && <>
-              {!extended && <p>{noRenewal && <strong className="block text-leaf">No new rent for this renewal · ₹0</strong>}
-                Use the actual move-out date. Checkout on or before renewal cancels the untouched renewal bill. Earlier dues and recorded payments stay unchanged.</p>}
               {extended && quote.due>0 && <><p>Rent received today</p><ReceiptFields value={rentReceipt} onChange={setRentReceipt}/></>}
               {decision==='returned' && <><p>Refund paid today</p><ReceiptFields value={refundReceipt} onChange={setRefundReceipt}/></>}
-              <label className="flex gap-2"><input type="checkbox" disabled={bills===null} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>
-                I confirm the checkout date, deposit choice and any payments shown above.
-              </label>
+              {financialChange && <label className="flex gap-2"><input type="checkbox" disabled={!Array.isArray(bills)} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>
+                I confirm the charges and deposit action above.
+              </label>}
             </>}
           </div>
 
-          {!scheduleOnly && <p className="text-xs text-slate2">Bed {tenant.bedNumber} will be marked available after checkout.</p>}
+          {!scheduleOnly && <p className="text-xs text-slate2">{booking ? 'The next booking stays reserved.' : 'This bed becomes available after checkout.'}</p>}
           {extended && quoteReady && <div aria-live="polite" className="rounded-xl bg-mist p-3 text-sm tabular-nums">
             {dailyRate === null ? <p>{quote.days} {quote.days===1 ? 'night' : 'nights'} at prorated rent · {fmt(quote.gross,2)}</p> :
               <p>{quote.days} {quote.days===1 ? 'night' : 'nights'} × {fmt(dailyRate)} = <strong>{fmt(quote.gross,2)}</strong></p>}
@@ -316,13 +333,14 @@ export function VacateModal({ tenant, booking, onConfirm, onCancel, saving, sche
             {credit>0 && <p>Deposit credit −{fmt(credit)}</p>}
             <p className="font-semibold text-ink">{scheduleOnly ? 'To collect at checkout' : 'Rent to record'} · {fmt(quote.due)}</p>
           </div>}
+          {submitError && <p role="alert" className="rounded-xl bg-coral/10 p-3 text-sm text-coral">{submitError}</p>}
           <div className="flex gap-2">
             <Btn variant="secondary" disabled={saving} className="flex-1 justify-center" onClick={onCancel}>Cancel</Btn>
             <Btn
               variant={scheduleOnly ? 'primary' : 'danger'}
               className="flex-1 justify-center"
-              disabled={saving || conflict || (!scheduleOnly && (!confirmed || bills===null)) || (extended && !quoteReady) || !endDate || (scheduleOnly && endDate < today) || (!scheduleOnly && (endDate > today || (tenant.joinDate && endDate < tenant.joinDate)))}
-              onClick={() => onConfirm({ endDate, depositAction:decision, stay:tenant.occupancyId, renewal:extended?renewal:null, noFood:extended&&noFood, dailyRate:extended?dailyRate:null, confirmed:extended?quote.due:0, rentReceipt, refundReceipt, expectedRent:tenant.monthlyRent, expectedDeposit:tenant.depositAmount || 0 })}
+              disabled={disabled}
+              onClick={submitCheckout}
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserMinus className="h-4 w-4" />}
               {scheduleOnly || endDate > today ? 'Save notice' : 'Confirm checkout'}
