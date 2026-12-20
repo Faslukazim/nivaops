@@ -374,6 +374,7 @@ export function WhatsAppLink({ name, phone, roomNumber, bedNumber, rent, label, 
     ? [
         `Hi ${name},`,
         `*Rent Due: ${fmt(rent, 2)}*`,
+        ...(String(roomNumber ?? '').trim() ? [`Room: ${String(roomNumber).trim()}`] : []),
         'Please make the payment to the following number.',
         '*Fasalul Abid CK*',
         '9037734074',
