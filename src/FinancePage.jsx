@@ -16,6 +16,7 @@ import ActionSheet from './components/ActionSheet';
 import FinanceOverview from './FinanceOverview';
 import UpcomingPayments from './UpcomingPayments';
 import MonthlyReview from './components/MonthlyReview';
+import ReceiptMatching from './components/ReceiptMatching';
 import ExpenseBreakdown from './components/ExpenseBreakdown';
 import { useToast } from './lib/toast.jsx';
 import { supabase } from './lib/supabase';
@@ -1102,6 +1103,7 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
       {totals.unallocated>0 && <p role="alert">{fmt(totals.unallocated)} has no eligible days and appears only in combined totals.</p>}
       {field('missing')>0 && <p role="alert">{field('missing')} active stays have no bill for this month.</p>}
     </Card>
+    {cashFlow && data.manager && includeShared && <ReceiptMatching key={organizationId} organizationId={organizationId}/>}
     {cashFlow && !data.closed && includeShared && <>
       <p className="px-2 text-xs text-slate2">Confirmed move-in fees and deposits use the joining date when the receipt date is unknown.</p>
       <MonthlyReview ym={ym} records={[]} incomeRecs={totals.cash.map(row=>({date:row.day,amount:row.value}))} expenses={totals.expenses} financeIds={financeIds} organizationId={organizationId} includeShared/>
