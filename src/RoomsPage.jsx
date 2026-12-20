@@ -1,3 +1,4 @@
+import { noticeRenewal } from './utils/noticeRenewal';
 import { checkInStatus } from './utils/checkInStatus';
 import { ReceiptFields } from './components/ui';
 import { BookingWhatsApp, stayBOrg } from './BookingWhatsApp'
@@ -250,6 +251,23 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
   const booking = bed.booking;
   const rentPayment = bed.rentPayment;
   const isPaid = rentPayment ? rentPayment.status === 'paid' : occ?.payment_status === 'Paid';
+  const today = dateInIndia();
+  const month = today.slice(0, 7);
+  const noticeBill = occ && noticeRenewal({
+    occupancyId: rentPayment?.occupancy_id ?? occ.id,
+    status: isPaid ? 'paid' : 'unpaid',
+    isMoveInMonth: occ.start_date?.slice(0,7) === month,
+    dueDay: rentPayment?.due_day ?? occ.rent_due_day,
+    partialTotal: rentPayment?.partial_total,
+    amountCollected: rentPayment?.amount_collected,
+  }, {
+    occupancyId: occ.id, noticeEndDate: occ.notice_end_date, extensionFrom: occ.extension_from,
+    monthlyRent: occ.monthly_rent, joinDate: occ.start_date,
+    extensionNoFood: occ.extension_no_food, extensionDailyRate: occ.extension_daily_rate,
+  }, month);
+  const extension = noticeBill?.kind === 'extension';
+  const reviewExtension = noticeBill?.kind === 'review';
+
   const received = rentPayment?.status === 'paid' ? Number(rentPayment.amount_collected ?? rentPayment.amount) : null;
   const paymentDifference = received !== null ? Number(rentPayment.amount) - received : 0;
   const receivedThisMonth = received === null ? null : received + Number(rentPayment.partial_total || 0);
@@ -411,7 +429,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
           )}
         </div>
 
-        <span className={`shrink-0 text-xs font-semibold ${isPaid ? 'text-green-hover' : 'text-coral'}`}>{isPaid ? 'Paid' : 'Unpaid'}</span>
+        <span className={`shrink-0 text-xs font-semibold ${isPaid ? 'text-green-hover' : 'text-coral'}`}>{isPaid ? 'Paid' : extension || reviewExtension ? 'On notice' : 'Unpaid'}</span>
       </div>
       {occ.notice_end_date && !booking && onAssign && <button type="button" className="mt-2 min-h-11 rounded-xl bg-blue-50 px-3 text-sm font-semibold text-tint" onClick={()=>onAssign(bed.id)}>Book this bed</button>}
       {booking && <div className="mt-2 rounded-xl bg-blue-50 px-3 py-2 text-xs text-ink">
@@ -427,7 +445,13 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
       <div className="mt-3 flex items-center gap-2">
         {!isPaid && tenant.phone && !occ.notice_end_date && <WhatsAppLink organizationId={organizationId} name={tenant.name} phone={tenant.phone} roomNumber={roomNumber} bedNumber={bed.bed_number}
           rent={rentPayment?.amount ?? roomRentFinancials(occ, tenant.bookingAdvance).balance} label="WhatsApp" upiId={upiId} advance={occ.start_date?.startsWith(dateInIndia().slice(0, 7)) ? tenant.bookingAdvance : 0} className="min-h-11 min-w-0 flex-1 !px-2" />}
-        {!isPaid ? <Btn variant="primary" size="sm" className="min-h-11 min-w-0 flex-1 text-center leading-tight !px-2" onClick={() => {
+        {extension || reviewExtension ? <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold text-ink">{extension ? 'Extension · '+fmt(noticeBill.quote.due) : 'Review extension before collecting'}</p>
+          {!reviewExtension && <Btn variant="ghost" size="sm" className="min-h-11"
+            onClick={() => { setScheduleOnly(occ.notice_end_date > today); setVacating(true); }}>
+            {occ.notice_end_date > today ? 'Edit notice' : 'Review checkout'}
+          </Btn>}
+        </div> : !isPaid ? <Btn variant="primary" size="sm" className="min-h-11 min-w-0 flex-1 text-center leading-tight !px-2" onClick={() => {
           const fin = roomRentFinancials(occ, tenant.bookingAdvance);
           onMarkPaid({ tenantId: tenant.id, name: tenant.name, roomNumber, bedNumber: bed.bed_number, monthlyRent: fin.breakdown.rent, bookingAdvance: fin.bookingAdvance, moveInCollection: fin.totalCharges, balance: fin.balance });
         }}>Record payment</Btn> : showSettledMoveIn ? null : <div className="flex-1 text-xs text-slate2">Payment recorded</div>}
@@ -641,7 +665,7 @@ function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId,
         logActivity(selectedPropertyId, organizationId, 'tenant_vacated', `${name} vacated Room ${room.room_number} Bed ${bed?.bed_number ?? ''}`);
         toast.success(`${name} vacated`);
       }
-      await onRoomUpdate();
+      await onRoomUpdate(isAdvanceNotice ? undefined : 'vacate');
       return true;
     } catch (e) { toast.error(e.message); return false; }
   }

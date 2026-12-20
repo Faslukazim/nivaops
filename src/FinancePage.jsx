@@ -1,3 +1,4 @@
+import { noticeRenewal, rentRecordDueDate } from './utils/noticeRenewal';
 import FinanceControls, {useFinanceAccess} from './FinanceControls';
 import { askReason, reverseEntry } from './services/financialControls';
 import { ReceiptFields } from './components/ui';
@@ -158,12 +159,7 @@ const STATUS_META = {
   [STATUS.UPCOMING]: { label: 'Upcoming', bg: 'bg-mist', border: 'border-border', text: 'text-slate2', dot: 'bg-slate2/40' },
 };
 
-function rentRecordDueDate(ym, day) {
-  const [y, m] = ym.split('-').map(Number);
-  return `${ym}-${String(Math.min(Math.max(1, Number(day) || 1), new Date(y, m, 0).getDate())).padStart(2, '0')}`;
-}
-
-function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid, onViewTenant, upiId, onScheduleVacate, onConfirmVacate, onCancelVacateNotice }) {
+export function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid, onViewTenant, upiId, onScheduleVacate, onConfirmVacate, onCancelVacateNotice }) {
   const [confirmUndo, setConfirmUndo] = useState(false);
   const trigger = useRef(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -175,7 +171,11 @@ function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid, onView
   const tenant = r.activeTenant;
   const dueDate = rentRecordDueDate(ym, r.dueDay);
   const notice = tenant?.noticeEndDate;
-  const renewalOnNotice = notice && notice <= dueDate && !r.isMoveInMonth && st !== STATUS.PAID;
+  const noticeBill = noticeRenewal(r, tenant, ym);
+  const isExtension = noticeBill?.kind === 'extension';
+  const reviewExtension = noticeBill?.kind === 'review';
+  const extensionOnly = isExtension || reviewExtension;
+  const renewalOnNotice = noticeBill?.kind === 'hold';
   const canSchedule = Boolean(tenant && ym === ymNow());
   const today = dateInIndia();
 
@@ -219,22 +219,35 @@ function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid, onView
             className="break-words text-left text-sm font-semibold text-ink hover:underline">{r.name}</button>
           <p className="mt-0.5 text-xs text-slate2">{r.propertyName && `${r.propertyName} · `}Room {r.roomNumber} · Bed {r.bedNumber}</p>
         </div>
-        <span className="shrink-0 text-base font-semibold tabular-nums text-ink">{fmt(r.status === 'paid' ? r.amount + (r.partialTotal || 0) : r.amount)}</span>
+        <span className="shrink-0 text-base font-semibold tabular-nums text-ink">
+          {isExtension ? fmt(noticeBill.quote.due) : reviewExtension ? 'Review' : fmt(r.status === 'paid' ? r.amount + (r.partialTotal || 0) : r.amount)}
+        </span>
       </div>
       <div className="mt-1 space-y-1">
         {r.partialTotal > 0 && <p className="text-xs font-semibold text-leaf">Earlier payments {fmt(r.partialTotal)} · Original bill {fmt(r.partialTotal + r.amount)}</p>}
         {r.status === 'paid' && r.method && <p className="text-xs text-slate2">{r.method} {r.reference}</p>}
-        {!r.partialTotal && ym === ymNow() && tenant?.monthlyRent != null && Number(tenant.monthlyRent) !== Number(r.amount) && (
+        {!extensionOnly && !r.partialTotal && ym === ymNow() && tenant?.monthlyRent != null && Number(tenant.monthlyRent) !== Number(r.amount) && (
           <p className="text-xs font-medium text-due-ink">
             Monthly rent {fmt(tenant.monthlyRent)} · Billed {fmt(r.amount)}
           </p>
         )}
         {r.bookingAdvance > 0 && r.isMoveInMonth && <p className="text-xs text-slate2">Booking advance credited: <span className="font-semibold text-leaf">{fmt(r.bookingAdvance)}</span></p>}
-        {renewalOnNotice ? <p className="text-xs font-semibold text-amber">Renewal on hold — confirm checkout or cancel notice</p> : statusLine}
+        {isExtension ? <p className="text-xs font-semibold text-ink">Extension · {noticeBill.quote.days} {noticeBill.quote.days === 1 ? 'night' : 'nights'} · To collect at checkout</p>
+          : reviewExtension ? <p className="text-xs font-semibold text-amber">Extension needs review. Check existing payments and dates before collecting.</p>
+          : renewalOnNotice ? <p className="text-xs font-semibold text-amber">Renewal on hold · Confirm checkout or cancel notice</p> : statusLine}
         {notice && <p className="text-xs font-semibold text-amber">Vacating {new Date(notice + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })}{notice <= today ? ' · Checkout pending' : ''}</p>}
       </div>
       <div className="mt-3 flex items-center gap-2">
-        {st !== STATUS.PAID ? (
+        {extensionOnly ? (
+          <Btn size="sm" variant="secondary" className="min-h-11 min-w-0 flex-1"
+            onClick={() => {
+              if (reviewExtension) onViewTenant?.(r.tenantId);
+              else if (notice <= today) onConfirmVacate?.(tenant);
+              else onScheduleVacate?.(tenant, notice);
+            }}>
+            {reviewExtension ? 'View tenant' : notice <= today ? 'Review checkout' : 'Edit notice'}
+          </Btn>
+        ) : st !== STATUS.PAID ? (
           <>
             {r.phone && !renewalOnNotice && <WhatsAppLink organizationId={organizationId} name={r.name} phone={r.phone} roomNumber={r.roomNumber} bedNumber={r.bedNumber}
               rent={r.amount} label="WhatsApp" upiId={upiId} advance={r.isMoveInMonth ? r.bookingAdvance : 0}
@@ -287,7 +300,7 @@ function RentSection({ organizationId, title, meta, records, ym, onMarkPaid, onM
   );
 }
 
-function RentTab({ organizationId, rentProperties, tenants, onViewTenant, onPaymentChange, checkRequest, onScheduleVacate, onConfirmVacate, onCancelVacateNotice }) {
+function RentTab({ organizationId, rentProperties, tenants, rentRevision, onViewTenant, onPaymentChange, checkRequest, onScheduleVacate, onConfirmVacate, onCancelVacateNotice }) {
   const toast = useToast();
   const [ym, setYm] = useState(ymNow);
   const [records, setRecords] = useState([]);
@@ -322,7 +335,7 @@ function RentTab({ organizationId, rentProperties, tenants, onViewTenant, onPaym
       .catch(err => { if (current) setError(err.message || 'Could not load rent.'); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [rentProperties, ym]);
+  }, [rentProperties, ym, rentRevision]);
 
   const sections = tab === 'paid'
     ? [STATUS.PAID]
@@ -332,8 +345,7 @@ function RentTab({ organizationId, rentProperties, tenants, onViewTenant, onPaym
   const filter = query.trim().toLowerCase();
   for (const record of records) {
     const activeTenant = tenantById.get(record.tenantId);
-    const notice = activeTenant?.noticeEndDate;
-    const status = record.status !== 'paid' && notice && !record.isMoveInMonth && notice <= rentRecordDueDate(ym, record.dueDay) ? 'vacating' : computeRecordStatus(record, ym);
+    const status = noticeRenewal(record, activeTenant, ym) ? 'vacating' : computeRecordStatus(record, ym);
     const matches = tenantFilter ? record.tenantId === tenantFilter
       : `${record.name} ${record.phone} ${record.propertyName ?? ''} ${record.roomNumber}`.toLowerCase().includes(filter);
     if (grouped[status] && matches) {
@@ -1124,7 +1136,7 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
     </Card>}
   </div>;
 }
-export default function FinancePage({ active, properties, selectedPropertyId, propertyName, organizationId, tenants, onViewTenant, onPaymentChange, onScheduleVacate, onConfirmVacate, onCancelVacateNotice, openTabRequest, onTabChange }) {
+export default function FinancePage({ active, properties, selectedPropertyId, propertyName, organizationId, tenants, rentRevision, onViewTenant, onPaymentChange, onScheduleVacate, onConfirmVacate, onCancelVacateNotice, openTabRequest, onTabChange }) {
   const [scope, setScope] = useState('all');
   const [entryProperty, setEntryProperty] = useState('');
   const buildings = useMemo(() => (properties ?? []).filter(p => p.organization_id === organizationId && !p.is_demo), [properties, organizationId]);
@@ -1179,7 +1191,7 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
           )}
         </div>
       )}
-      {tab === 'rent' && <RentTab organizationId={organizationId} rentProperties={rentProperties} tenants={tenants} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} onScheduleVacate={onScheduleVacate} onConfirmVacate={onConfirmVacate} onCancelVacateNotice={onCancelVacateNotice} checkRequest={openTabRequest?.action === 'check' ? openTabRequest : null} />}
+      {tab === 'rent' && <RentTab organizationId={organizationId} rentProperties={rentProperties} tenants={tenants} rentRevision={rentRevision} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} onScheduleVacate={onScheduleVacate} onConfirmVacate={onConfirmVacate} onCancelVacateNotice={onCancelVacateNotice} checkRequest={openTabRequest?.action === 'check' ? openTabRequest : null} />}
       {tab === 'expenses'  && <ExpensesTab key={entryId} organizationId={organizationId} properties={properties} financeIds={financeIds} selectedPropertyId={entryId} propertyName={scope === "all" && buildings.length > 1 ? "All StayB" : buildings.find(p => p.id === entryId)?.name ?? propertyName} addRequest={addRequest} canDelete={access.rights.includes('adjust')} includeShared={scope === 'all'} />}
       {tab === 'income' && <IncomeTab canReverse={access.rights.includes('adjust')} key={entryId} financeIds={financeIds} selectedPropertyId={entryId} organizationId={organizationId} tenants={tenants} />}
       {tab === 'upcoming' && <UpcomingPayments key={organizationId} organizationId={organizationId} buildings={buildings} propertyFilter={scope === 'all' ? null : entryId} canManage={access.rights.includes('bills')} />}

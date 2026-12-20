@@ -3105,7 +3105,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                     active={page === 'rooms'}
                     roomOpenRequest={roomOpenRequest}
                     onRoomRequestHandled={clearRoomOpenRequest}
-                    onOccupancyChange={reason => { if (reason === 'transfer') setRoomsVersion(v => v + 1); Promise.all([loadBusinessTenants().then(setTenants), loadBusinessMoveOuts().then(setMovedOutThisMonth), loadBusinessBookings().then(setPendingBookings)]).catch(e => toast.error(e.message)); }}
+                    onOccupancyChange={reason => { if (reason === 'transfer' || reason === 'vacate') setRoomsVersion(v => v + 1); Promise.all([loadBusinessTenants().then(setTenants), loadBusinessMoveOuts().then(setMovedOutThisMonth), loadBusinessBookings().then(setPendingBookings)]).catch(e => toast.error(e.message)); }}
                     roomsVersion={roomsVersion}
                     onAssignBed={prefill => { setRoomPrefill(prefill); navigateTo('tenants'); }}
                     onViewTenant={setViewingTenantId}
@@ -3157,6 +3157,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                       propertyName={activeProperty?.name}
                       organizationId={organizationId}
                       tenants={tenants}
+                      rentRevision={roomsVersion}
                       onViewTenant={setViewingTenantId}
                       onPaymentChange={handlePaymentChange}
                        onScheduleVacate={(tenant, dueDate) => { setVacateShortcut({ dueDate }); setVacatingTenant(tenant); }}

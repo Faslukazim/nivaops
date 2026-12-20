@@ -1,3 +1,4 @@
+import { noticeRenewal } from '../utils/noticeRenewal';
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Search,X,ChevronRight,CheckCircle2,AlertTriangle,Clock3,DoorOpen,ReceiptText} from 'lucide-react';
@@ -45,7 +46,7 @@ export function DailyAttention({properties,tenants,active,revision,onFinance,onR
   },[active,ids,org,today,ym,revision,retry]);
   const ready=state?.ids===ids&&state?.ym===ym&&state?.today===today&&!state.error;
   const byId=new Map(tenants.map(t=>[t.id,t]));
-  const records=ready?state.records.filter(r=>{const n=byId.get(r.tenantId)?.noticeEndDate;return !(n&&!r.isMoveInMonth&&n<=ym+'-'+String(r.dueDay??1).padStart(2,'0'));}):[];
+  const records=ready?state.records.filter(r=>!noticeRenewal(r,byId.get(r.tenantId),ym)):[];
   const overdue=records.filter(r=>computeRecordStatus(r,ym)===STATUS.OVERDUE),due=records.filter(r=>computeRecordStatus(r,ym)===STATUS.DUE_TODAY);
   const checkout=tenants.filter(t=>t.noticeEndDate&&t.noticeEndDate<=today);
   const bills=ready?state.bills:null;
