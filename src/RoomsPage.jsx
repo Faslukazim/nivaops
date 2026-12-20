@@ -252,6 +252,11 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
   const isPaid = rentPayment ? rentPayment.status === 'paid' : occ?.payment_status === 'Paid';
   const received = rentPayment?.status === 'paid' ? Number(rentPayment.amount_collected ?? rentPayment.amount) : null;
   const paymentDifference = received !== null ? Number(rentPayment.amount) - received : 0;
+  const receivedThisMonth = received === null ? null : received + Number(rentPayment.partial_total || 0);
+  const showSettledMoveIn = receivedThisMonth !== null && Number.isFinite(receivedThisMonth) && receivedThisMonth > 0
+    && paymentDifference === 0 && !rentPayment.deduction_reason
+    && Boolean(occ?.start_date && rentPayment.month === occ.start_date.slice(0, 7))
+    && receivedThisMonth !== Number(occ.monthly_rent);
   const [vacating, setVacating] = useState(false);
   const [scheduleOnly, setScheduleOnly] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -390,12 +395,12 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
           <p className="text-xs text-slate2 tabular-nums truncate">
             {fmt(occ.monthly_rent)}/mo · since {occ.start_date}
           </p>
-          {Number(rentPayment?.partial_total)>0 ? <p className="mt-1 text-xs text-leaf">{fmt(Number(rentPayment.partial_total))} paid earlier{!isPaid && ' · ' + fmt(Number(rentPayment.amount)) + ' still due'}</p> : rentPayment && Number(rentPayment.amount) !== Number(occ.monthly_rent) ? (
+          {!showSettledMoveIn && (Number(rentPayment?.partial_total)>0 ? <p className="mt-1 text-xs text-leaf">{fmt(Number(rentPayment.partial_total))} paid earlier{!isPaid && ' · ' + fmt(Number(rentPayment.amount)) + ' still due'}</p> : rentPayment && Number(rentPayment.amount) !== Number(occ.monthly_rent) ? (
             <p className="mt-1 text-xs font-medium text-due-ink">{fmt(rentPayment.amount)} billed this month</p>
-          ) : !isPaid && rentPayment && <p className="mt-1 text-xs font-medium text-slate2">{fmt(rentPayment.amount)} due this month</p>}
+          ) : !isPaid && rentPayment && <p className="mt-1 text-xs font-medium text-slate2">{fmt(rentPayment.amount)} due this month</p>)}
           {received !== null && (
             <p className="mt-1 text-xs tabular-nums text-slate2">
-              <span className="font-medium text-green-hover">{fmt(received + Number(rentPayment.partial_total || 0))} received for {formatRentMonth(rentPayment.month)}</span>
+              <span className="font-medium text-green-hover">{fmt(receivedThisMonth)} {showSettledMoveIn ? 'move-in payment received' : 'received for ' + formatRentMonth(rentPayment.month)}</span>
               {paymentDifference > 0 && (
                 <> · {fmt(paymentDifference)} {rentPayment.deduction_reason ? 'adjusted' : 'below billed rent'}</>
               )}
@@ -425,8 +430,8 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
         {!isPaid ? <Btn variant="primary" size="sm" className="min-h-11 min-w-0 flex-1 text-center leading-tight !px-2" onClick={() => {
           const fin = roomRentFinancials(occ, tenant.bookingAdvance);
           onMarkPaid({ tenantId: tenant.id, name: tenant.name, roomNumber, bedNumber: bed.bed_number, monthlyRent: fin.breakdown.rent, bookingAdvance: fin.bookingAdvance, moveInCollection: fin.totalCharges, balance: fin.balance });
-        }}>Record payment</Btn> : <div className="flex-1 text-xs text-slate2">Payment recorded</div>}
-        <button ref={actionTrigger} type="button" aria-label={`More actions for ${tenant.name}`} aria-haspopup="dialog" aria-expanded={actionsOpen} onClick={() => setActionsOpen(true)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border text-slate2 hover:bg-mist"><MoreHorizontal className="h-5 w-5" /></button>
+        }}>Record payment</Btn> : showSettledMoveIn ? null : <div className="flex-1 text-xs text-slate2">Payment recorded</div>}
+        <button ref={actionTrigger} type="button" aria-label={`More actions for ${tenant.name}`} aria-haspopup="dialog" aria-expanded={actionsOpen} onClick={() => setActionsOpen(true)} className={`${showSettledMoveIn ? 'ml-auto ' : ''}flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border text-slate2 hover:bg-mist`}><MoreHorizontal className="h-5 w-5" /></button>
       </div>
       <ActionSheet title={tenant.name} subtitle={`Room ${roomNumber} · Bed ${bed.bed_number}`} open={actionsOpen} onClose={closeActions}>
         <MenuAction icon={UserRound} onClick={() => chooseAction(() => onViewTenant?.(tenant.id))}>View tenant</MenuAction>
