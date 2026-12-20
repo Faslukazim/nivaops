@@ -1,4 +1,5 @@
 import { ReplyToRequest } from './BookingWhatsApp'
+import { FollowUpQueue } from './components/FollowUpQueue'
 import { useEffect, useState } from 'react'
 import { MessageCircle, Check, ArrowRight, Snowflake, Fan } from 'lucide-react'
 import { supabase } from './lib/supabase'
@@ -131,6 +132,7 @@ export function Requests({propertyId,onOpen,canDelete}){
   const [rows,setRows]=useState([])
   const [message,notify]=useState('')
   const [deleting,setDeleting]=useState(null)
+  const [followRequest,setFollowRequest]=useState(null)
   async function removeRequest(r){
     if(deleting || !window.confirm('Delete the request from '+r.full_name+' for '+r.arrival+'? This cannot be undone.'))return
     setDeleting(r.id)
@@ -159,7 +161,9 @@ export function Requests({propertyId,onOpen,canDelete}){
   },[propertyId,version,enabled])
   if(!enabled)return null
   return <details className="rounded-2xl border bg-white p-4">
-    <summary className="cursor-pointer font-semibold">Booking requests · {rows.length}</summary>
+    <summary className="cursor-pointer font-semibold">Enquiries &amp; follow-ups</summary>
+    {canDelete&&<FollowUpQueue websiteRequest={followRequest} clearWebsiteRequest={()=>setFollowRequest(null)}/>}
+    <h3 className="mt-4 text-sm font-semibold">Website requests · {rows.length}</h3>
     <p className="mt-2 text-sm text-slate2">Both properties · After the visit, reserve a bed or admit the resident.</p>
     <div className="mt-3 flex flex-wrap gap-3 text-sm text-[#065e36]">
       <button onClick={()=>{notify('');reload(version+1)}}>Refresh</button>
@@ -174,6 +178,7 @@ export function Requests({propertyId,onOpen,canDelete}){
       <div className="mt-3 flex flex-wrap gap-3">
         <button type="button" className={button} disabled={deleting===r.id} onClick={()=>onOpen(r,'booking')}>Create booking</button>
         <button type="button" className="rounded-xl border border-[#087743] px-4 py-3 font-semibold text-[#065e36]" disabled={deleting===r.id} onClick={()=>onOpen(r,'tenant')}>Add tenant</button>
+        {canDelete && <button type="button" className="rounded-xl border border-border px-3 py-2 font-semibold" onClick={()=>setFollowRequest({...r})}>Track follow-up</button>}
         {canDelete && <button type="button" className="rounded-xl border border-red-200 px-4 py-3 font-semibold text-coral disabled:opacity-50" disabled={!!deleting} onClick={()=>removeRequest(r)}>
           {deleting===r.id?'Deleting…':'Delete request'}
         </button>}
