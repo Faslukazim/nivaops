@@ -2809,30 +2809,27 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
     const isAdvanceNotice = scheduleOnly;
     if (!endDate || (scheduleOnly ? endDate < today : endDate > today || (tenant.joinDate && endDate < tenant.joinDate))) {
-      toast.error('Choose a valid move-out date.');
-      return false;
+      throw new Error('Choose a valid move-out date.');
     }
-    try {
-      if (isAdvanceNotice) {
-        await giveVacateNotice(tenant.id, { endDate, depositAction, ...settlement });
-        setTenants(cur => cur.map(t => t.id === tenant.id ? { ...t, noticeEndDate: endDate, extensionFrom:settlement.renewal, extensionNoFood:settlement.noFood, extensionDailyRate:settlement.dailyRate, noticeDepositAction: depositAction } : t));
-        setRoomsVersion(v => v + 1);
-        const orgId = properties.find(p=>p.id===tenant.propertyId)?.organization_id;
-        logActivity(tenant.propertyId, orgId, 'tenant_vacate_notice', `${tenant.name} gave notice to vacate Room ${tenant.roomNumber} Bed ${tenant.bedNumber} on ${endDate}`);
-        toast.success(`Notice recorded — ${tenant.name} vacates on ${endDate}`);
-        return true;
-      }
-      await vacateTenant(tenant.id, { endDate, depositAction, ...settlement });
-      setTenants(cur => cur.filter(t => t.id !== tenant.id));
-      if (editingTenant?.id === tenant.id) setEditingTenant(null);
+    if (isAdvanceNotice) {
+      await giveVacateNotice(tenant.id, { endDate, depositAction, ...settlement });
+      setTenants(cur => cur.map(t => t.id === tenant.id ? { ...t, noticeEndDate: endDate, extensionFrom:settlement.renewal, extensionNoFood:settlement.noFood, extensionDailyRate:settlement.dailyRate, noticeDepositAction: depositAction } : t));
       setRoomsVersion(v => v + 1);
-      // Refresh dashboard lists
-      loadBusinessMoveOuts().then(setMovedOutThisMonth).catch(() => {});
       const orgId = properties.find(p=>p.id===tenant.propertyId)?.organization_id;
-      logActivity(tenant.propertyId, orgId, 'tenant_vacated', `${tenant.name} vacated Room ${tenant.roomNumber} Bed ${tenant.bedNumber} on ${endDate}`);
-      toast.success(`${tenant.name} vacated`);
+      logActivity(tenant.propertyId, orgId, 'tenant_vacate_notice', `${tenant.name} gave notice to vacate Room ${tenant.roomNumber} Bed ${tenant.bedNumber} on ${endDate}`);
+      toast.success(`Notice recorded — ${tenant.name} vacates on ${endDate}`);
       return true;
-    } catch (e) { toast.error(e.message); return false; }
+    }
+    await vacateTenant(tenant.id, { endDate, depositAction, ...settlement });
+    setTenants(cur => cur.filter(t => t.id !== tenant.id));
+    if (editingTenant?.id === tenant.id) setEditingTenant(null);
+    setRoomsVersion(v => v + 1);
+    // Refresh dashboard lists
+    loadBusinessMoveOuts().then(setMovedOutThisMonth).catch(() => {});
+    const orgId = properties.find(p=>p.id===tenant.propertyId)?.organization_id;
+    logActivity(tenant.propertyId, orgId, 'tenant_vacated', `${tenant.name} vacated Room ${tenant.roomNumber} Bed ${tenant.bedNumber} on ${endDate}`);
+    toast.success(`${tenant.name} vacated`);
+    return true;
   }
 
   async function handleCancelVacateNotice(tenant) {
@@ -3239,9 +3236,11 @@ export default function App({ session, organizationName, organizationId: orgIdPr
           onCancel={() => { if (!vacatingSaving) { setVacatingTenant(null); setVacateShortcut(null); } }}
           onConfirm={async opts => {
             setVacatingSaving(true);
-            const saved = await handleVacate(vacatingTenant, { ...opts, scheduleOnly: Boolean(vacateShortcut) });
-            setVacatingSaving(false);
-            if (saved) { setVacatingTenant(null); setVacateShortcut(null); }
+            try {
+              await handleVacate(vacatingTenant, { ...opts, scheduleOnly: Boolean(vacateShortcut) });
+              setVacatingTenant(null);
+              setVacateShortcut(null);
+            } finally { setVacatingSaving(false); }
           }}
         />
       )}

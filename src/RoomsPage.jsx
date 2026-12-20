@@ -652,22 +652,23 @@ function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId,
     const today = dateInIndia();
     const isAdvanceNotice = scheduleOnly;
     if (!endDate || (scheduleOnly ? endDate < today : endDate > today || (bed?.occupancy?.start_date && endDate < bed.occupancy.start_date))) {
-      toast.error('Choose a valid move-out date.');
-      return false;
+      throw new Error('Choose a valid move-out date.');
+    }
+    if (isAdvanceNotice) {
+      await giveVacateNotice(tenantId, { endDate, depositAction, ...settlement });
+      logActivity(selectedPropertyId, organizationId, 'tenant_vacate_notice', `${name} gave notice to vacate Room ${room.room_number} Bed ${bed?.bed_number ?? ''} on ${endDate}`);
+      toast.success(`Notice recorded — ${name} vacates on ${endDate}`);
+    } else {
+      await vacateTenant(tenantId, { endDate, depositAction, ...settlement });
+      logActivity(selectedPropertyId, organizationId, 'tenant_vacated', `${name} vacated Room ${room.room_number} Bed ${bed?.bed_number ?? ''}`);
+      toast.success(`${name} vacated`);
     }
     try {
-      if (isAdvanceNotice) {
-        await giveVacateNotice(tenantId, { endDate, depositAction, ...settlement });
-        logActivity(selectedPropertyId, organizationId, 'tenant_vacate_notice', `${name} gave notice to vacate Room ${room.room_number} Bed ${bed?.bed_number ?? ''} on ${endDate}`);
-        toast.success(`Notice recorded — ${name} vacates on ${endDate}`);
-      } else {
-        await vacateTenant(tenantId, { endDate, depositAction, ...settlement });
-        logActivity(selectedPropertyId, organizationId, 'tenant_vacated', `${name} vacated Room ${room.room_number} Bed ${bed?.bed_number ?? ''}`);
-        toast.success(`${name} vacated`);
-      }
       await onRoomUpdate(isAdvanceNotice ? undefined : 'vacate');
-      return true;
-    } catch (e) { toast.error(e.message); return false; }
+    } catch {
+      toast.error('Saved. Reload Rooms to see the updated bed.');
+    }
+    return true;
   }
 
   async function handleCancelNotice(tenantId) {

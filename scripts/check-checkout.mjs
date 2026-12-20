@@ -112,6 +112,33 @@ for(const scenario of ['paid','partial','admission']){
 const early=await fixture();
 await db.exec(`select checkout_stay('${early}','${early}','2026-12-09','later',null,false,0,'UPI',null,'Cash',null,9000,500)`);
 assert.equal(Number((await bill(early)).amount),0);
+// Exercise the same checkout RPC/trigger chain used by Today and Rooms.
+await db.exec(`
+  alter table properties add column total_beds integer default 0;
+  alter table beds add column room_id uuid;
+  create table rooms(id uuid primary key, property_id uuid, status text);
+  create table bookings(bed_id uuid, status text);
+`);
+const controls=readFileSync('supabase/migrations/20261217000200_financial_controls.sql','utf8');
+await db.exec(controls.slice(controls.indexOf('create function public.checkout_with_reason('), controls.indexOf('-- Include scheduled commitments')));
+const notices=readFileSync('supabase/migrations/20261218000300_notice_reservations.sql','utf8');
+await db.exec(notices.slice(notices.indexOf('create function public.reserve_on_departure()'), notices.indexOf(' execute function public.reserve_on_departure();')+' execute function public.reserve_on_departure();'.length));
+const booked=await fixture();
+await db.exec(`insert into rooms values('${booked}','${booked}','active');
+  update beds set room_id='${booked}' where id='${booked}';
+  insert into bookings values('${booked}','pending');
+  update occupancies set notice_end_date='2026-12-20' where id='${booked}';`);
+await db.exec(readFileSync('supabase/migrations/20261220181430_fix_checkout_bed_count_search_path.sql','utf8'));
+await db.exec('create trigger trg_sync_total_beds after insert or update or delete on public.beds for each row execute function public.sync_property_total_beds()');
+const settle=()=>one(`select checkout_with_reason('${booked}','${booked}','2026-12-20','later',null,false,0,'UPI',null,'UPI',null,9000,500,null)`);
+await settle();
+const ended=await one(`select status,deposit_status,end_date::text from occupancies where id='${booked}'`);
+assert.deepEqual(ended,{status:'ended',deposit_status:'held',end_date:'2026-12-20'});
+assert.equal((await one(`select status from beds where id='${booked}'`)).status,'reserved');
+assert.equal((await one(`select total_beds from properties where id='${booked}'`)).total_beds,1);
+assert.equal((await one(`select count(*) n from expenses where refund_stay='${booked}'`)).n,0);
+assert.equal(Number((await bill(booked)).amount),9000);
+await assert.rejects(settle(),/no rows/);
 assert.equal((await one("select renewal_excluded('2026-12-31','2027-02-28','2027-02',31) ok")).ok,true);
 console.log('PASS checkout, extension, adjustment, refund, duplicate, reversal, rollback');
 } catch(e){console.error(e.message,e.where);process.exitCode=1;}finally{await db.close();}
