@@ -2216,22 +2216,22 @@ function TenantsPage({
               </div>
             )}
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div role="group" aria-label="Tenant history" className="grid grid-cols-2 rounded-[14px] bg-ink/[0.05] p-0.5 flex-1 sm:max-w-xs">
-              <button type="button" aria-pressed={!showPast} className="min-h-11 rounded-xl px-4 text-[13px] font-semibold text-slate2 transition-colors hover:text-ink focus-visible:outline-tint aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-card"
+          <div className="grid min-w-0 grid-cols-1 items-center gap-2 min-[360px]:grid-cols-2 sm:grid-cols-3">
+            <div role="group" aria-label="Tenant history" className="grid w-full min-w-0 grid-cols-2 rounded-[14px] bg-ink/[0.05] p-0.5 min-[360px]:col-span-2 sm:col-span-1">
+              <button type="button" aria-pressed={!showPast} className="min-h-11 min-w-0 rounded-xl px-2 text-[13px] font-semibold text-slate2 transition-colors hover:text-ink focus-visible:outline-tint aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-card"
                 onClick={() => setShowPast(false)}>Current</button>
-              <button type="button" aria-pressed={showPast} className="min-h-11 rounded-xl px-4 text-[13px] font-semibold text-slate2 transition-colors hover:text-ink focus-visible:outline-tint aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-card"
+              <button type="button" aria-pressed={showPast} className="min-h-11 min-w-0 rounded-xl px-2 text-[13px] font-semibold text-slate2 transition-colors hover:text-ink focus-visible:outline-tint aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-card"
                 onClick={() => setShowPast(true)}>Past</button>
             </div>
-            <select aria-label="Filter by property" className="max-w-full min-h-11 rounded-xl border border-border bg-white px-3" value={scope} onChange={e=>setScope(e.target.value)}>
+            <select aria-label="Filter by property" className="min-h-11 w-full min-w-0 rounded-xl border border-border bg-white px-2 text-base text-ink sm:px-3" value={scope} onChange={e=>setScope(e.target.value)}>
               <option value="">All properties</option>{properties.map(prop=><option key={prop.id} value={prop.id}>{prop.name}</option>)}
             </select>
-            {showPast ? <select aria-label="Filter deposits" className="min-h-11 rounded-xl border border-border bg-white px-3" value={deposit} onChange={e=>setDeposit(e.target.value)}>
+            {showPast ? <select aria-label="Filter deposits" className="min-h-11 w-full min-w-0 rounded-xl border border-border bg-white px-2 text-base text-ink sm:px-3" value={deposit} onChange={e=>setDeposit(e.target.value)}>
               <option value="">All deposits</option><option value="held">Pending refund</option><option value="returned">Returned</option>
               <option value="adjusted">Adjusted</option><option value="forfeited">Not refundable</option>
             </select> : (
               <select aria-label="Filter tenants by rent status" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}
-                className="min-h-11 rounded-xl border border-border bg-white px-3 text-base text-ink">
+                className="min-h-11 w-full min-w-0 rounded-xl border border-border bg-white px-2 text-base text-ink sm:px-3">
                 <option value="all">All statuses</option>
                 <option value="unpaid">Unpaid</option>
                 <option value="paid">Paid</option>
