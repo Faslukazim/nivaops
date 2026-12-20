@@ -13,7 +13,7 @@ const type={ac:'AC',nonac:'Non-AC',any:''};
 const status={waiting:'Waiting',offered:'Offered',booked:'Booked',closed:'Closed'};
 
 function FollowUpEditor({row,busy,save,close,remove}){
- const [draft,setDraft]=useState(()=>({follow_on:row.follow_on,status:row.status,split_rooms:row.split_rooms}));
+ const [draft,setDraft]=useState(()=>({status:row.status,split_rooms:row.split_rooms}));
  const [confirmDelete,setConfirmDelete]=useState(false);
  const changes=Object.fromEntries(Object.entries(draft).filter(([key,value])=>row[key]!==value));
  const change=(key,value)=>setDraft(prev=>({...prev,[key]:value}));
@@ -29,8 +29,6 @@ function FollowUpEditor({row,busy,save,close,remove}){
    </div>
  </div>;
  return <form className="mt-2 grid min-w-0 gap-2 border-t border-border pt-3 sm:grid-cols-2" onSubmit={e=>{e.preventDefault();if(Object.keys(changes).length)save(changes);}}>
-   <label className="block min-w-0">Follow-up date<input aria-label={'Follow-up date for '+row.contact_name} className={field}
-     type="date" required value={draft.follow_on} disabled={busy} onChange={e=>change('follow_on',e.target.value)}/></label>
    <label className="block min-w-0">Status<select aria-label={'Status for '+row.contact_name} className={field} value={draft.status}
      disabled={busy} onChange={e=>change('status',e.target.value)}>{Object.entries(status).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
    {row.beds>1&&<label className="flex items-center gap-2 sm:col-span-2"><input type="checkbox" checked={draft.split_rooms}
@@ -46,26 +44,33 @@ function FollowUpEditor({row,busy,save,close,remove}){
 
 export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, refreshRequests }) {
  const [items,setItems]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [loadFailed,setLoadFailed]=useState(false);
  const [token,reload]=useState(0),[limit,setLimit]=useState(8);
  const [filter,setFilter]=useState('attention');
- const [date,setDate]=useState(dateInIndia);
  const [editing,setEditing]=useState(null),[links,setLinks]=useState({});
  const heading=useRef(null);
  useEffect(()=>{
   if(!websiteRequest)return;
-  setEditing(null);setDate(dateInIndia());setError('');
+  setEditing(null);setError('');
   heading.current?.scrollIntoView({block:'nearest'});
  },[websiteRequest]);
  useEffect(()=>{
   if(!active||!supabase)return;
   let current=true;
-  supabase.rpc('stayb_followup_queue',{p_due_only:false}).then(({data,error:err})=>{
+  supabase.rpc('stayb_vacancy_followups').then(({data,error:err})=>{
    if(!current)return;
-   if(err||!Array.isArray(data)){setError('Could not load follow-ups. Refresh and try again.');return;}
-   setItems(data);
-  }).catch(()=>{if(current)setError('Could not load follow-ups. Refresh and try again.');});
+   if(err||!Array.isArray(data)){setLoadFailed(true);return;}
+   setLoadFailed(false);setItems(data);
+  }).catch(()=>{if(current)setLoadFailed(true);});
   return ()=>{current=false;};
  },[active,token]);
+ useEffect(()=>{
+  if(!active)return;
+  const refreshVisible=()=>{if(document.visibilityState==='visible')reload(n=>n+1);};
+  const timer=window.setInterval(refreshVisible,60000);
+  window.addEventListener('focus',refreshVisible);
+  return ()=>{window.clearInterval(timer);window.removeEventListener('focus',refreshVisible);};
+ },[active]);
  const reset=()=>reload(n=>n+1);
  function fail(msg){setError(msg);}
  async function addWebsite(e){
@@ -77,7 +82,7 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
   try{
     const result=await supabase.from('stayb_followups').insert({organization_id:ORG,source:'website',source_request_id:r.id,
       kind:'enquiry',contact_name:r.full_name.trim(),phone,room_type:r.plan==='ac'?'ac':'nonac',
-      property_id:r.property_id,beds:1,target_date:r.arrival,follow_on:date});
+      property_id:r.property_id,beds:1,target_date:r.arrival,follow_on:dateInIndia()});
     if(result.error){if(result.error.code==='23505')throw Error('There is already an open follow-up for this guest.');throw Error('Could not save the follow-up.');}
     clearWebsiteRequest();reset();
   }catch(err){fail(err.message);}finally{setBusy(false);}
@@ -115,14 +120,13 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
   }catch(err){fail(err.message);}finally{setBusy(false);}
  }
  const all=items??[];
- const attention=all.filter(x=>x.due||x.possible);
+ const attention=all.filter(x=>x.match_kind==='free'||x.match_kind==='notice');
  const visible=filter==='attention'?attention:all;
  const choose=next=>{setFilter(next);setLimit(8);setEditing(null);};
  return <section ref={heading} id="stayb-enquiry-queue" aria-label="Follow-ups" className="mt-2 min-w-0">
    {websiteRequest&&<form onSubmit={addWebsite} className="grid min-w-0 gap-2 border-b border-border py-3">
      <p className="break-words text-sm font-semibold">Track {websiteRequest.full_name} · {shortDay(websiteRequest.arrival)}</p>
-     <label className="block min-w-0 text-sm">Follow-up date<input className={field} type="date" min={dateInIndia()} value={date} required onChange={e=>setDate(e.target.value)}/></label>
-     <div className="flex flex-wrap items-center gap-3"><Btn type="submit" variant="secondary" disabled={busy}>Save follow-up</Btn>
+     <div className="flex flex-wrap items-center gap-3"><Btn type="submit" variant="secondary" disabled={busy}>Track enquiry</Btn>
        <button type="button" className="min-h-11 text-sm underline underline-offset-4" disabled={busy} onClick={()=>{clearWebsiteRequest();setError('');}}>Cancel</button></div>
    </form>}
    <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border">
@@ -136,16 +140,19 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
        onClick={()=>{setError('');reset();refreshRequests?.();}}><RefreshCw size={16} aria-hidden="true"/></button>
    </div>
    {error&&<p className="mt-2 text-sm text-coral" role="alert">{error}</p>}
-   {items==null&&!error&&<p className="py-3 text-sm text-slate2" role="status">Loading…</p>}
-   {items&&visible.length===0&&<p className="py-3 text-sm text-slate2">{filter==='attention'?'Nothing to do.':'No open follow-ups.'}</p>}
+   {loadFailed&&<p className="mt-2 text-sm text-coral" role="alert">Could not refresh matches. Try again before offering a bed.</p>}
+   {items==null&&!loadFailed&&!error&&<p className="py-3 text-sm text-slate2" role="status">Loading…</p>}
+   {items&&visible.length===0&&<p className="py-3 text-sm text-slate2">{filter==='attention'?'No matching vacancies yet.':'No open follow-ups.'}</p>}
    <ul className="divide-y divide-border">
    {visible.slice(0,limit).map(row=><li className="min-w-0 py-3 text-sm" key={row.id}>
      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
        <strong className="min-w-0 break-words">{row.contact_name}</strong>
-       <span className="text-xs text-slate2">{[row.due?'Due':null,row.possible?'Possible fit':null,row.status==='offered'||(!row.due&&!row.possible)?status[row.status]:null].filter(Boolean).join(' · ')}</span>
+       <span className="text-xs text-slate2">{[row.match_kind==='notice'?'On notice':row.match_kind==='free'?'Free now':null,row.status==='offered'||!row.match_kind?status[row.status]:null].filter(Boolean).join(' · ')}</span>
      </div>
      <p className="mt-1 text-slate2">{row.kind==='shift'?'Room shift · ':''}{row.beds}{type[row.room_type]?' '+type[row.room_type]:''} {row.beds===1?'bed':'beds'} · {shortDay(row.target_date)}</p>
-     <p className="mt-0.5 text-xs text-slate2">Follow up {shortDay(row.follow_on)}{row.beds>1?(row.split_rooms?' · Separate rooms OK':' · Same room') : ''}</p>
+     {(row.match_kind==='notice'||row.beds>1)&&<p className="mt-0.5 text-xs text-slate2">
+       {[row.match_kind==='notice'?'Expected '+shortDay(row.match_available_on):null,row.beds>1?(row.split_rooms?'Separate rooms OK':'Same room'):null].filter(Boolean).join(' · ')}
+     </p>}
      <div className="flex flex-wrap gap-x-4">
        {links[row.id]?<a href={links[row.id]} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">Open WhatsApp</a>:
          <button type="button" className="min-h-11 font-semibold underline underline-offset-4" disabled={busy} onClick={()=>prepare(row)}>Reply</button>}
@@ -155,7 +162,7 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
      {editing===row.id&&<FollowUpEditor row={row} busy={busy} save={changes=>update(row.id,changes)} remove={()=>remove(row.id)} close={()=>setEditing(null)}/>}
    </li>)}
    </ul>
-   {visible.slice(0,limit).some(row=>row.possible)&&<p className="pb-2 text-xs text-slate2">Possible fits use beds free now. Verify before offering.</p>}
+   {visible.slice(0,limit).some(row=>row.match_kind)&&<p className="pb-2 text-xs text-slate2">Verify the date before offering. Notice does not confirm checkout.</p>}
    {limit<visible.length&&<button className="min-h-11 text-sm underline" type="button" onClick={()=>setLimit(n=>n+8)}>Show more</button>}
  </section>;
 }
