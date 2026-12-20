@@ -12,7 +12,7 @@ import { createPortal } from 'react-dom';
 import { useToast } from './lib/toast.jsx';
 import {
   BarChart2, BedDouble, Camera, CheckCircle2, ChevronDown, ChevronRight,
-  DoorOpen, Home, Loader2, LogOut, MoreHorizontal, MoreVertical, Pencil, Plus, ReceiptText, RotateCcw, Save, Search, ShieldCheck, Sparkles, Trash2, UserPlus, Users, X,
+  DoorOpen, Home, Loader2, LogOut, MessageCircle, MoreHorizontal, MoreVertical, Pencil, Plus, ReceiptText, RotateCcw, Save, Search, ShieldCheck, Sparkles, Trash2, UserPlus, Users, X,
 } from 'lucide-react';
 import { createTenant, moveTenant, vacateTenant, giveVacateNotice, cancelVacateNotice, undoVacate, fetchTenants, fetchVacatedTenants, fetchMovedOutThisMonth, forfeitDeposit, returnDeposit, updateTenant, fetchDepositSettlementsForMonth } from './services/tenantService';
 import { matchesResident, restoreBlock, nextRenewal, incoming } from './utils/stayReview';
@@ -650,6 +650,9 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   const [roomData, setRoomData] = useState(null);
   const propertyId = form.propertyId;
   const bookingId = prefill?.bookingId;
+  const [bookingMessageId, setBookingMessageId] = useState(null);
+  const canOpenBookingMessage = Boolean(bookingId && !initialTenant && !checkIn &&
+    prefill.prefillPhone && properties.some(p => p.id === prefill.propertyId && p.organization_id === stayBOrg));
   useEffect(() => {
     let active = true;
     setRoomData(null);
@@ -872,6 +875,15 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
           </div>
         </div>
         <IconBtn variant="ghost" onClick={closeDraft} aria-label="Close form" className="order-2 bg-white shadow-card"><X size={18} /></IconBtn>
+        {canOpenBookingMessage && !dayGuestMode && (
+          <div className="order-3 w-full">
+            <button type="button" disabled={saving}
+              onClick={() => setBookingMessageId(bookingId)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-white px-3 text-sm font-semibold text-ink hover:bg-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink disabled:opacity-50">
+              <MessageCircle size={17} aria-hidden="true" />WhatsApp confirmation
+            </button>
+          </div>
+        )}
         {!initialTenant && !prefill?.bookingId && !prefill?.bookingOnly && !prefill?.sourceRequest && (
           <div role="group" aria-label="Stay type" className="order-3 grid w-full grid-cols-2 rounded-[14px] bg-ink/[0.05] p-0.5 sm:order-1 sm:ml-auto sm:w-auto">
             {['Monthly', 'Day guest'].map((label, index) => (
@@ -881,6 +893,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
           </div>
         )}
       </header>
+      {bookingMessageId && bookingMessageId === bookingId && <MessageDialog id={bookingMessageId} close={() => setBookingMessageId(null)} />}
       {dayGuestMode && !initialTenant ? (
         <form onChangeCapture={()=>{dirty.current=true;}} onSubmit={handleAddDayGuest} className="flex flex-col gap-4 rounded-[18px] bg-white p-4 shadow-card sm:p-5">
           <FormHeading kind="person" compact>Guest details</FormHeading>
