@@ -89,7 +89,6 @@ export default function ShortStayRequest() {
   const [sent,setSent]=useState('')
   const [busy,setBusy]=useState(false)
   const posting=useRef(false)
-  const timingOptions=useRef(null)
   const price=getShortStayPrice(form.room,form.food,form.arrival,form.checkout)
   const estimate=getShortStayEstimate(price,form.early,form.late)
   const change=(key,value)=>setForm(prev=>({
@@ -101,11 +100,7 @@ export default function ShortStayRequest() {
     setError('')
     let payload
     try{payload=makeShortStayRequest(form,dateInIndia())}
-    catch(err){
-      if(timingOptions.current && ((form.early&&(!timePattern.test(form.earlyTime)||form.earlyTime>=checkInTime)) ||
-        (form.late&&(!timePattern.test(form.lateTime)||form.lateTime<=checkoutTime)))) timingOptions.current.open=true
-      setError(err.message);return
-    }
+    catch(err){setError(err.message);return}
     posting.current=true;setBusy(true)
     try{
       const {error:failure}=await supabase.rpc('stayb_request',payload)
@@ -148,16 +143,16 @@ export default function ShortStayRequest() {
             <input className={timingField} type="date" min={form.arrival?daysAfter(form.arrival,1):daysAfter(today,1)} max={form.arrival?daysAfter(form.arrival,7):undefined} value={form.checkout} onChange={e=>change('checkout',e.target.value)} required/>
           </label>
         </div>
-        <details ref={timingOptions} className="group min-w-0 border-b border-white/15 text-sm">
-          <summary className="min-h-10 cursor-pointer py-2 font-semibold">Early check-in or late checkout <span className="font-normal text-[#d7dac6]">{estimate?.extraNights?' · '+estimate.extraNights+' selected':''}</span></summary>
-          <div className="space-y-1 pb-2">
-            <label className="flex min-h-9 items-center gap-3"><input type="checkbox" className="accent-[#e8cd3e]" checked={form.early} onChange={e=>change('early',e.target.checked)}/>Early check-in</label>
-            {form.early&&<label className="block font-semibold">Check-in time (IST)<input className={timingField} type="time" value={form.earlyTime} onChange={e=>change('earlyTime',e.target.value)}/></label>}
-            <label className="flex min-h-9 items-center gap-3"><input type="checkbox" className="accent-[#e8cd3e]" checked={form.late} onChange={e=>change('late',e.target.checked)}/>Late checkout</label>
-            {form.late&&<label className="block font-semibold">Checkout time (IST)<input className={timingField} type="time" value={form.lateTime} onChange={e=>change('lateTime',e.target.value)}/></label>}
-            <p className="text-xs text-[#d7dac6]">Each adds one nightly rate.</p>
+        <fieldset className="min-w-0 border-b border-white/15 pb-2 text-sm">
+          <legend className="sr-only">Timing options</legend>
+          <div className="grid min-w-0 grid-cols-2 gap-x-2">
+            <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="shrink-0 accent-[#e8cd3e]" checked={form.early} onChange={e=>change('early',e.target.checked)}/>Early check-in</label>
+            <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="shrink-0 accent-[#e8cd3e]" checked={form.late} onChange={e=>change('late',e.target.checked)}/>Late checkout</label>
+            {form.early&&<label className="col-start-1 block min-w-0 font-semibold">Check-in time<input className={timingField} type="time" value={form.earlyTime} onChange={e=>change('earlyTime',e.target.value)} required/></label>}
+            {form.late&&<label className="col-start-2 block min-w-0 font-semibold">Checkout time<input className={timingField} type="time" value={form.lateTime} onChange={e=>change('lateTime',e.target.value)} required/></label>}
           </div>
-        </details>
+          {(form.early||form.late)&&<p className="mt-1 text-xs text-[#d7dac6]">Each timing extra adds one nightly rate.</p>}
+        </fieldset>
         <div className="grid min-w-0 gap-2 min-[380px]:grid-cols-2">
           <label className="block min-w-0 text-sm font-semibold">Name<input className={field} autoComplete="name" minLength={2} maxLength={100} value={form.name} onChange={e=>change('name',e.target.value)} required/></label>
           <label className="block min-w-0 text-sm font-semibold">WhatsApp number<input className={field} type="tel" autoComplete="tel" maxLength={22} value={form.phone} onChange={e=>change('phone',e.target.value)} required/></label>
