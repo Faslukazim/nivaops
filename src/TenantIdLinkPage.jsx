@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { staffDriveId, readStaybStaffId } from './lib/staybDriveId';
 import { supabase } from './lib/supabase';
 
 export const linkedTenantId = (search = window.location.search) => {
@@ -19,15 +20,17 @@ export default function TenantIdLinkPage({ tenantId, userId }) {
       const { data, error } = await supabase.from('tenants')
         .select('id,organization_id,name,id_photo_url').eq('id', tenantId).in('organization_id', orgs).maybeSingle();
       if (error || !data?.id_photo_url || data.id_photo_url.split('/')[0] !== data.organization_id) return null;
-      const { data: blob, error: downloadError } = await supabase.storage.from('tenant-photos').download(data.id_photo_url);
-      if (downloadError || !blob || !/^image\/(jpeg|png|webp|gif|avif|heic|heif)$/i.test(blob.type)) return null;
+      const blob = staffDriveId(data.id_photo_url)
+        ? await readStaybStaffId(data.id_photo_url)
+        : (await supabase.storage.from('tenant-photos').download(data.id_photo_url)).data;
+      if (!blob || (!/^image\/(jpeg|png|webp|gif|avif|heic|heif)$/i.test(blob.type) && blob.type !== 'application/pdf')) return null;
       return { name: data.name, blob };
     }
     let objectUrl;
     load().then(doc => {
       if (!active) return;
       if (doc) objectUrl = URL.createObjectURL(doc.blob);
-      setResult(doc ? { name:doc.name, url:objectUrl } : {});
+      setResult(doc ? { name:doc.name, url:objectUrl, type:doc.blob.type } : {});
     }).catch(() => { if (active) setResult({}); });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [tenantId, userId]);
@@ -40,7 +43,9 @@ export default function TenantIdLinkPage({ tenantId, userId }) {
         {result && !result.url && <p className="mt-3 text-sm text-slate2">This ID is unavailable or your account doesn’t have access.</p>}
         {result?.url && <>
           <p className="mt-3 text-sm text-slate2">{result.name} · Private document</p>
-          <img className="mt-4 max-h-[65vh] w-full rounded-xl object-contain" src={result.url} alt="Tenant ID document" />
+          {result.type === 'application/pdf'
+            ? <a href={result.url} target="_blank" rel="noreferrer" className="mt-4 inline-block font-semibold underline">Open ID PDF</a>
+            : <img className="mt-4 max-h-[65vh] w-full rounded-xl object-contain" src={result.url} alt="Tenant ID document" />}
         </>}
       </section>
     </main>

@@ -41,7 +41,7 @@ import {
   fetchExpenses, fetchCommonExpenses, addExpense, updateExpense,
 } from './services/financeService';
 import {
-  INCOME_CATEGORIES, fetchIncomeRecords, addIncomeRecord, uploadIdPhoto,
+  INCOME_CATEGORIES, fetchIncomeRecords, addIncomeRecord,
 } from './services/incomeService';
 import { periodTotals } from './utils/periodTotals';
 
@@ -841,16 +841,11 @@ function IncomeTab({ canReverse, financeIds, selectedPropertyId, organizationId,
         const days = Number(form.days) || 1;
         const dailyRate = Number(form.daily_rate);
         const amount = dailyRate * days;
-        let photoPath = null;
-        if (photoFile && organizationId) {
-          const { path } = await uploadIdPhoto(organizationId, crypto.randomUUID(), photoFile);
-          photoPath = path;
-        }
         rec = await addIncomeRecord(selectedPropertyId, organizationId, {
           type: 'day_guest', amount, daily_rate: dailyRate, days,
           name: form.name, phone: form.phone || null,
-          date: form.date, note: form.note || null, id_photo_url: photoPath,
-        });
+          date: form.date, note: form.note || null,
+        }, photoFile);
       } else {
         rec = await addIncomeRecord(selectedPropertyId, organizationId, {
           type: 'extra_charge', category: form.typeChip,
@@ -858,7 +853,7 @@ function IncomeTab({ canReverse, financeIds, selectedPropertyId, organizationId,
           note: form.note || null, tenant_id: form.tenant_id || null,
         });
       }
-      if (rec.date.slice(0, 7) === ym) setRecords(prev => [rec, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
+      if (rec.date.slice(0, 7) === ym) setRecords(prev => [rec, ...prev.filter(row => row.id !== rec.id)].sort((a, b) => b.date.localeCompare(a.date)));
       else setYm(rec.date.slice(0, 7));
       setForm(emptyIncomeForm()); setPhotoFile(null); setPhotoPreview(null); setShowForm(false);
       toast.success('Income recorded');

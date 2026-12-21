@@ -6,6 +6,9 @@ import assert from "node:assert/strict";
 
 const { PGlite } = await import(process.env.PGLITE_MODULE || "@electric-sql/pglite");
 const db = new PGlite();
+const org="d58a3cb8-9b68-4947-b743-0da9f0e27a41";
+const manager=randomUUID(),ordinary=randomUUID(),property=randomUUID(),tenant=randomUUID(),foreignTenant=randomUUID();
+
 const settings=new Map([
   ["STAYB_DRIVE_SHORT_STAY_ENABLED","false"],["STAYB_DRIVE_HMAC_KEY","a".repeat(64)],
   ["STAYB_DRIVE_ENDPOINT","https://script.google.com/macros/s/SyntheticDeployment/exec"],
@@ -67,6 +70,12 @@ const fetchMock=async (url,init)=>{
 const names={
   stayb_drive_short_prepare:["p_id","p_kind","p_joining","p_resident","p_mobile","p_info","p_digest"],
   stayb_drive_short_finish:["p_id","p_file_id"],
+  stayb_drive_invite_prepare:["p_invite","p_name","p_phone","p_rules","p_digest"],
+  stayb_drive_invite_finish:["p_invite","p_upload","p_file"],
+  stayb_drive_invite_ref:["p_invite"],
+  stayb_drive_staff_prepare:["p_id","p_actor","p_kind","p_target","p_digest","p_payload"],
+  stayb_drive_staff_finish:["p_id","p_actor","p_file"],
+  stayb_drive_staff_ref:["p_upload"],
   stayb_short_drive_ref:["p_request"],
   stayb_drive_short_mark_removed:["p_request","p_upload"],
 };
@@ -74,15 +83,16 @@ function createClient(_url,key,opts){
   const auth=opts?.global?.headers?.Authorization||"";
   const service=key==="internal-service-fixture";
   return {
-    auth:{getUser:async()=>({data:{user:["Bearer authorized-manager-fixture","Bearer ordinary-user-fixture"].includes(auth)?{id:"fixture"}:null}})},
+    auth:{getUser:async()=>({data:{user:["Bearer authorized-manager-fixture","Bearer ordinary-user-fixture"].includes(auth)?{id:auth.includes("authorized-manager")?manager:ordinary}:null}})},
     async rpc(name,args){
       const keys=names[name];assert.ok(keys);
       try{
         await db.exec(service?"set role service_role":"set role authenticated");
         await db.exec(auth==="Bearer authorized-manager-fixture"?"set test.manager='yes'":"set test.manager='no'");
+        await db.exec("set test.uid='"+(auth.includes("authorized-manager")?manager:ordinary)+"'");
         const {rows}=await db.query("select public."+name+"("+keys.map((_,i)=>"$"+(i+1)).join(",")+") v",
-          keys.map(k=>k==="p_info"?JSON.stringify(args[k]):args[k]));
-        if(name==="stayb_drive_short_finish"&&simulateLostCommitResponse){simulateLostCommitResponse=false;return {error:{code:"XX000"}};}
+          keys.map(k=>["p_info","p_payload"].includes(k)?JSON.stringify(args[k]):args[k]));
+        if(["stayb_drive_short_finish","stayb_drive_invite_finish","stayb_drive_staff_finish"].includes(name)&&simulateLostCommitResponse){simulateLostCommitResponse=false;return {error:{code:"XX000"}};}
         return {data:rows[0].v};
       }catch(error){return {error:{code:error.code||"fixture-error"}};}
       finally{await db.exec("reset role");}
@@ -107,6 +117,22 @@ try{
   await db.exec(`
     create role anon; create role authenticated; create role service_role;
     create schema stayb_admission_private;
+    create schema auth;
+    create schema storage;
+    create table storage.objects(bucket_id text,name text);
+    alter table storage.objects enable row level security;
+    create policy allowed_fixture on storage.objects using (true) with check (true);
+    grant usage on schema storage to anon,authenticated;
+    grant select,insert,update on storage.objects to anon,authenticated;
+    create function auth.uid() returns uuid language sql as $$ select current_setting('test.uid',true)::uuid $$;
+    create table public.organizations(id uuid primary key,approved boolean);
+    create table public.memberships(user_id uuid,organization_id uuid,role text);
+    create table public.properties(id uuid primary key,organization_id uuid);
+    create table public.tenants(id uuid primary key,organization_id uuid,id_photo_url text);
+    create table public.income_records(id uuid primary key,property_id uuid,organization_id uuid,
+      type text,amount numeric,daily_rate numeric,days int,date date,name text,phone text,note text,id_photo_url text);
+    create table public.stayb_short_admissions(id uuid primary key, expires_at timestamptz,
+      submitted_at timestamptz, full_name text, phone text);
     create table public.stayb_requests(id uuid default gen_random_uuid() primary key, phone text,
       arrival date, details jsonb, closed boolean default false, short_id_attached boolean default false,
       created_at timestamptz default now());
@@ -118,6 +144,13 @@ try{
       language sql as $$ insert into public.stayb_requests(phone,arrival,details) values(mobile,joining,info) $$;
   `);
   await db.exec(await readFile(new URL("../../supabase/migrations/20261221185000_stayb_short_drive_preview.sql",import.meta.url),"utf8"));
+  await db.exec(await readFile(new URL("../../supabase/migrations/20261221185100_stayb_drive_invite_intake.sql",import.meta.url),"utf8"));
+  await db.exec(await readFile(new URL("../../supabase/migrations/20261221185200_stayb_drive_staff_intake.sql",import.meta.url),"utf8"));
+  await db.query("insert into public.organizations values($1,true)",[org]);
+  await db.query("insert into public.memberships values($1,$2,'manager'),($3,$2,'staff')",[manager,org,ordinary]);
+  await db.query("insert into public.properties values($1,$2)",[property,org]);
+  await db.query("insert into public.tenants values($1,$2,'old/test.jpg'),($3,$4,null)",[tenant,org,foreignTenant,randomUUID()]);
+  await db.exec(await readFile(new URL("../../supabase/migrations/20261221185300_stayb_drive_cutover_fence.sql",import.meta.url),"utf8"));
   const {rows:[date]}=await db.query(`select ((now() at time zone 'Asia/Kolkata')::date)::text as joining,
     ((now() at time zone 'Asia/Kolkata')::date+1)::text as checkout`);
   const pdf=Buffer.from("%PDF-1.4\n% Synthetic mock proof; no real guest data.");
@@ -149,5 +182,56 @@ try{
   assert.equal([...files.values()][0].trashed,true);
   assert.deepEqual(await call({op:"read",id:rows[0].id},staffOrigin,"authorized-manager-fixture"),[404,{code:"missing"}]);
   assert.equal((await db.query("select short_id_attached from public.stayb_requests")).rows[0].short_id_attached,false);
+  const invite=randomUUID(),expired=randomUUID();
+  await db.query("insert into public.stayb_short_admissions(id,expires_at) values($1,now()+interval '1 day'),($2,now()-interval '1 day')",[invite,expired]);
+  const inviteBody={op:"invite-submit",id:invite,proof:pdf.toString("base64"),
+    details:{name:"Synthetic invite",phone:"6000000001",rules:true}};
+  assert.deepEqual(await call({...inviteBody,id:expired}),[400,{code:"invalid"}]);
+  assert.equal(files.size,1);
+  simulateLostCommitResponse=true;
+  assert.deepEqual(await call(inviteBody),[503,{code:"unavailable"}]);
+  assert.deepEqual(await call(inviteBody),[200,{ok:true}]);
+  assert.deepEqual(await call({...inviteBody,details:{...inviteBody.details,name:"Different"}}),[409,{code:"duplicate"}]);
+  assert.equal(files.size,2);
+  const checkInvite=(await db.query("select submitted_at,full_name from public.stayb_short_admissions where id=$1",[invite])).rows[0];
+  assert.ok(checkInvite.submitted_at); assert.equal(checkInvite.full_name,"Synthetic invite");
+  assert.deepEqual(await call({op:"invite-read",id:invite},staffOrigin,"ordinary-user-fixture"),[403,{code:"forbidden"}]);
+  assert.deepEqual(await call({op:"invite-read",id:invite},staffOrigin,"authorized-manager-fixture"),
+    [200,{type:"application/pdf",base64:pdf.toString("base64")}]);
+  assert.deepEqual(await call({op:"invite-read",id:expired},staffOrigin,"authorized-manager-fixture"),[404,{code:"missing"}]);
+  assert.ok(!(await db.query("select exists(select 1 from information_schema.columns where table_name='drive_invite_uploads' and data_type='bytea') v")).rows[0].v);
+  const staffBody={op:"staff-submit",id:randomUUID(),proof:pdf.toString("base64"),kind:"tenant",target:tenant,details:{}};
+  assert.deepEqual(await call(staffBody,staffOrigin,"ordinary-user-fixture"),[403,{code:"forbidden"}]);
+  assert.deepEqual(await call({...staffBody,target:foreignTenant},staffOrigin,"authorized-manager-fixture"),[403,{code:"forbidden"}]);
+  assert.deepEqual(await call(staffBody),[403,{code:"forbidden"}]);
+  assert.equal(files.size,2);
+  const [tenantStatus,tenantResult]=await call(staffBody,staffOrigin,"authorized-manager-fixture");
+  assert.equal(tenantStatus,200);assert.equal(tenantResult.path,org+"/drive-id/"+staffBody.id);
+  assert.deepEqual(await call({op:"staff-read",id:staffBody.id},staffOrigin,"ordinary-user-fixture"),[403,{code:"forbidden"}]);
+  assert.deepEqual(await call({op:"staff-read",id:staffBody.id},staffOrigin,"authorized-manager-fixture"),
+    [200,{type:"application/pdf",base64:pdf.toString("base64")}]);
+  assert.equal((await db.query("select previous_ref from stayb_admission_private.drive_staff_uploads where id=$1",[staffBody.id])).rows[0].previous_ref,"old/test.jpg");
+  const guestBody={...staffBody,id:randomUUID(),kind:"day_guest",target:property,
+    details:{date:date.joining,name:"Synthetic Day Guest",days:3,daily_rate:450,note:"test"}};
+  simulateLostCommitResponse=true;
+  assert.deepEqual(await call(guestBody,staffOrigin,"authorized-manager-fixture"),[503,{code:"unavailable"}]);
+  const [guestStatus,guestResult]=await call(guestBody,staffOrigin,"authorized-manager-fixture");
+  assert.equal(guestStatus,200);assert.equal(Number(guestResult.record.amount),1350);
+  assert.equal(files.size,4);
+  assert.equal((await db.query("select count(*)::int v from public.income_records")).rows[0].v,1);
+  const oldObject="insert into storage.objects values('tenant-photos','" + org + "/proof.jpg')";
+  await db.exec("set role authenticated");
+  await db.exec(oldObject);
+  await db.exec("reset role; update stayb_admission_private.drive_cutover set legacy_writes_blocked=true");
+  await db.exec("set role authenticated");
+  await assert.rejects(db.exec(oldObject),/row-level security/);
+  const stillReadable=await db.query("select count(*)::int v from storage.objects");
+  assert.equal(stillReadable.rows[0].v,1);
+  await db.exec("insert into storage.objects values('tenant-photos','other-company/proof.jpg')");
+  await db.exec("reset role");
+  await assert.rejects(db.exec("insert into stayb_admission_private.request_ids values(now())"),/Refresh the booking page/);
+  console.log("PASS: optional cutover blocks old StayB writes while preserving past reads and other organizations.");
+  console.log("PASS: tenant attachment/replacement, role and organization boundaries, and atomic Day Guest recording/retry.");
+  console.log("PASS: private invite intake, expired invite rejection, uncertain-commit retry, and authorized staff read.");
   console.log("PASS: guest submit, metadata-only persistence, duplicate and uncertain-commit recovery, manager-only download/removal, and cleanup. Real migration and Edge/bridge source; simulated Google transport, Auth and base booking schema.");
 } finally {await db.close();}

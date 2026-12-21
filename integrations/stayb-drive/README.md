@@ -1,6 +1,6 @@
-# StayB short-stay Drive provider (draft / default off)
+# StayB ID Drive provider (draft / default off)
 
-This branch adds preview plumbing for the **reusable short-stay request only**. It does not
+This branch adds preview plumbing for the StayB intake paths listed below. It does not
 enable, replace, or migrate any live ID upload path. The private Apps Script project
 previously passed an editor dummy-upload check and a separately archived, single-use
 server probe. This draft is not that archived endpoint.
@@ -35,11 +35,12 @@ server probe. This draft is not that archived endpoint.
   names or phone numbers in logs. Keep storage off until this job and stale-commit
   tests pass. Test actual signed upload/download/trash with the 5 MB upper bound,
   Drive permission drift, staff boundaries, retries and WhatsApp preservation.
-- At cutover, retire the old public **new short-stay ID-byte write** RPC after the
-  new build is verified and stale cached clients are addressed. Preserve legacy
-  ID reads and authorized removals. The opt-in flag is for safe non-production tests,
-  not a one-click storage-policy toggle. Verify deletion of a request with a Drive
-  attachment explicitly; the reference foreign key blocks silent orphaning.
-- The old opt-in, expiring invitation, direct tenant/ID-link and day-guest paths
-  still need separate end-to-end changes. Do not report an all-flow Drive switch
-  from this branch or replace historical document references.
+- Before cutover, verify deletion of a short-stay request with a Drive attachment
+  explicitly; the reference foreign key blocks silent orphaning. Do not delete
+  historical document references as part of the cutover.
+
+## Additional StayB intake paths (default-off)
+- Reusable form, one-use short-stay invite, tenant add/edit and both Day Guest entries are routed to the same Drive transport when explicitly enabled. Staff writes require authenticated StayB owner/manager access; finance attachment and entry finalize atomically and retry on the same ID. Past Supabase file reads are preserved. No migration or deletion of guest files is part of rollout.
+- New branded monthly admission is not present yet. If built later it must use the Drive route, rather than adding a parallel Supabase file store.
+- After the current clients and live private folder pass synthetic checks, the optional `drive_cutover` flag blocks legacy ID writes so stale browser/app bundles cannot silently save new StayB ID bytes to Supabase. Keep it off during preparation and do not flip it on before confirming the refreshed clients work. Non-StayB workspaces are unchanged.
+- For a timed-out or abandoned upload, reconcile by the stable upload ID. Do not delete or trash a file based only on elapsed time or a client error; first verify the authoritative committed reference in production. A scheduled reconciliation mechanism and a recovery rehearsal remain prerequisites before unrestricted live rollout.

@@ -44,6 +44,14 @@ async function readBody(req:Request,n:number){
     return data;
   }catch{throw new RequestError("invalid",400);}
 }
+async function validatedProof(proof:unknown){
+  if(typeof proof!=="string"||proof.length>6_990_508||proof.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(proof))
+    throw new RequestError("invalid",400);
+  let bytes:Uint8Array;
+  try{bytes=Uint8Array.from(atob(proof),c=>c.charCodeAt(0));}catch{throw new RequestError("invalid",400);}
+  if(bytes.length<16||bytes.length>maxBytes)throw new RequestError("invalid",400);
+  return {proof,bytes,mime:identify(bytes),digest:hex(await crypto.subtle.digest("SHA-256",bytes))};
+}
 async function drive(op:string,id:string,mime="",data=""){
   const url=new URL(Deno.env.get("STAYB_DRIVE_ENDPOINT")||"https://invalid.invalid");
   const key=Deno.env.get("STAYB_DRIVE_HMAC_KEY")||"";
@@ -84,22 +92,47 @@ Deno.serve(async req=>{
   try{
     const endpoint=Deno.env.get("SUPABASE_URL")!;
     const service=createClient(endpoint,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
-    const body=await readBody(req,isGuest?maxBody:4096);
+    const authorization=req.headers.get("Authorization")||"";
+    const caller=isGuest?null:createClient(endpoint,Deno.env.get("SUPABASE_ANON_KEY")!,
+      {global:{headers:{Authorization:authorization}},auth:{persistSession:false,autoRefreshToken:false}});
+    let actor="";
+    if(caller){
+      if(!/^Bearer [^ ]+$/.test(authorization))throw new RequestError("forbidden",403);
+      const {data:user,error:authError}=await caller.auth.getUser(authorization.slice(7));
+      if(authError||!user.user)throw new RequestError("forbidden",403);
+      actor=user.user.id;
+    }
+    const body=await readBody(req,maxBody);
     if(typeof body.id!=="string"||!idPattern.test(body.id))throw new RequestError("invalid",400);
     if(isGuest){
-      if(body.op!=="submit")throw new RequestError("forbidden",403);
-      const { proof,details }=body;
-      if(typeof proof!=="string"||proof.length>6_990_508||proof.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(proof)||
-        !details||typeof details!=="object"||Array.isArray(details))throw new RequestError("invalid",400);
+      if(!["submit","invite-submit"].includes(body.op))throw new RequestError("forbidden",403);
+      const { details }=body;
+      if(!details||typeof details!=="object"||Array.isArray(details))throw new RequestError("invalid",400);
+      const {proof,bytes,mime,digest}=await validatedProof(body.proof);
+      if(body.op==="invite-submit"){
+        if(typeof details.name!=="string"||details.name.length>100||typeof details.phone!=="string"||
+          details.phone.length!==10||details.rules!==true)throw new RequestError("invalid",400);
+        const check=await service.rpc("stayb_drive_invite_prepare",{p_invite:body.id,p_name:details.name,
+          p_phone:details.phone,p_rules:true,p_digest:digest});
+        if(check.error){
+          if(check.error.code==="22023")return reply({code:"invalid"},400);
+          if(check.error.code==="23505")return reply({code:"duplicate"},409);
+          throw new RequestError("unavailable",503);
+        }
+        if(check.data?.saved===true)return reply({ok:true});
+        const upload=check.data?.upload;
+        if(typeof upload!=="string"||!idPattern.test(upload))throw new RequestError("unavailable",503);
+        const uploaded=await drive("upload",upload,mime,proof);
+        if(typeof uploaded.fileId!=="string"||!/^[A-Za-z0-9_-]{10,150}$/.test(uploaded.fileId)||uploaded.byteSize!==bytes.length)
+          throw new RequestError("unavailable",503);
+        const finish=await service.rpc("stayb_drive_invite_finish",{p_invite:body.id,p_upload:upload,p_file:uploaded.fileId});
+        if(finish.error||finish.data!==true)throw new RequestError("unavailable",503);
+        return reply({ok:true});
+      }
       for(const [k,limit] of [["kind",8],["resident",100],["mobile",10],["joining",10]] as const)
         if(typeof details[k]!=="string"||details[k].length>limit)throw new RequestError("invalid",400);
       if(!details.info||typeof details.info!=="object"||JSON.stringify(details.info).length>1024)
         throw new RequestError("invalid",400);
-      let bytes:Uint8Array;
-      try{bytes=Uint8Array.from(atob(proof),c=>c.charCodeAt(0));}catch{throw new RequestError("invalid",400);}
-      if(bytes.length<16||bytes.length>maxBytes)throw new RequestError("invalid",400);
-      const mime=identify(bytes);
-      const digest=hex(await crypto.subtle.digest("SHA-256",bytes));
       const check=await service.rpc("stayb_drive_short_prepare",{p_id:body.id,p_kind:details.kind,
         p_joining:details.joining,p_resident:details.resident,p_mobile:details.mobile,p_info:details.info,p_digest:digest});
       if(check.error){
@@ -120,17 +153,39 @@ Deno.serve(async req=>{
       return reply({ok:true});
     }
 
-    if(!["read","remove"].includes(body.op))throw new RequestError("forbidden",403);
-    const authorization=req.headers.get("Authorization")||"";
-    if(!/^Bearer [^ ]+$/.test(authorization))throw new RequestError("forbidden",403);
-    const caller=createClient(endpoint,Deno.env.get("SUPABASE_ANON_KEY")!,{global:{headers:{Authorization:authorization}},
-      auth:{persistSession:false,autoRefreshToken:false}});
-    const {data:user,error:authError}=await caller.auth.getUser(authorization.slice(7));
-    if(authError||!user.user)throw new RequestError("forbidden",403);
-    const ref=await caller.rpc("stayb_short_drive_ref",{p_request:body.id});
+    if(!caller)throw new RequestError("forbidden",403);
+    if(body.op==="staff-submit"){
+      if(!["tenant","day_guest"].includes(body.kind)||typeof body.target!=="string"||!idPattern.test(body.target)||
+         !body.details||typeof body.details!=="object"||Array.isArray(body.details)||JSON.stringify(body.details).length>1600)
+        throw new RequestError("invalid",400);
+      const {proof,bytes,mime,digest}=await validatedProof(body.proof);
+      const check=await service.rpc("stayb_drive_staff_prepare",{p_id:body.id,p_actor:actor,p_kind:body.kind,
+        p_target:body.target,p_digest:digest,p_payload:body.details});
+      if(check.error){
+        if(check.error.code==="42501")return reply({code:"forbidden"},403);
+        if(check.error.code==="23505")return reply({code:"duplicate"},409);
+        if(["22023","22007","22008"].includes(check.error.code))return reply({code:"invalid"},400);
+        throw new RequestError("unavailable",503);
+      }
+      let file=null;
+      if(check.data==="ready"){
+        const uploaded=await drive("upload",body.id,mime,proof);
+        if(typeof uploaded.fileId!=="string"||!/^[A-Za-z0-9_-]{10,150}$/.test(uploaded.fileId)||uploaded.byteSize!==bytes.length)
+          throw new RequestError("unavailable",503);
+        file=uploaded.fileId;
+      }else if(check.data!=="saved")throw new RequestError("unavailable",503);
+      const finish=await service.rpc("stayb_drive_staff_finish",{p_id:body.id,p_actor:actor,p_file:file});
+      if(finish.error||!finish.data?.path)throw new RequestError("unavailable",503);
+      return reply(finish.data);
+    }
+    if(!["read","remove","invite-read","staff-read"].includes(body.op))throw new RequestError("forbidden",403);
+    const ref=body.op==="invite-read"
+      ? await caller.rpc("stayb_drive_invite_ref",{p_invite:body.id})
+      : body.op==="staff-read" ? await caller.rpc("stayb_drive_staff_ref",{p_upload:body.id})
+      : await caller.rpc("stayb_short_drive_ref",{p_request:body.id});
     if(ref.error)throw new RequestError(ref.error.code==="42501"?"forbidden":"unavailable",ref.error.code==="42501"?403:503);
     if(!ref.data?.upload)return reply({code:"missing"},404);
-    if(body.op==="read"){
+    if(body.op!=="remove"){
       const file=await drive("read",ref.data.upload,"",ref.data.file);
       if(!Object.hasOwn(types,file.type)||typeof file.base64!=="string"||file.base64.length>6_990_508)
         throw new RequestError("unavailable",503);

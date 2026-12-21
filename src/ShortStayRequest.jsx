@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { supabase } from './lib/supabase'
-import { callStaybDriveId, driveShortStayEnabled } from './lib/staybDriveId'
+import { callStaybDriveId, driveShortStayEnabled, encodeShortStayId } from './lib/staybDriveId'
 import './shortStayRequest.css'
 import { dateInIndia } from './utils/receiptDate'
 import { amount, formatShortStayTime } from './ShortStayAdmission'
@@ -20,17 +20,6 @@ const button = 'inline-flex w-full justify-center rounded-full bg-[#e8cd3e] px-4
 const publicWhatsApp = '919633310117'
 const idTypes = ['image/jpeg','image/png','image/webp','application/pdf']
 const maxIdBytes = 5 * 1024 * 1024
-export function encodeShortStayId(file) {
-  if (!file?.size || file.size>maxIdBytes || (file.type && !idTypes.includes(file.type))) {
-    return Promise.reject(Error('Choose a JPG, PNG, WebP or PDF up to 5 MB.'))
-  }
-  return new Promise((resolve,reject)=>{
-    const reader=new FileReader()
-    reader.onload=()=>resolve(String(reader.result).split(',')[1])
-    reader.onerror=()=>reject(Error('Could not read the ID file. Choose it again.'))
-    reader.readAsDataURL(file)
-  })
-}
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 const dayStamp = (value) => {
   if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return NaN

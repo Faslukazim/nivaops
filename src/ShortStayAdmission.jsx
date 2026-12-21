@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { callStaybDriveId, driveShortStayEnabled, encodeShortStayId } from './lib/staybDriveId'
 import { supabase } from './lib/supabase'
 
 export const SHORT_STAY_LINK = 'https://book.staybhostels.in/?stay=short'
@@ -7,7 +8,7 @@ export const isShortStay = row => row.details?.flow === 'short_stay_v1'
 export const amount = value => new Intl.NumberFormat('en-IN', {style:'currency', currency:'INR', maximumFractionDigits:2, minimumFractionDigits:0}).format(Number(value))
 export const quoteTotal = ({stay_price, early_fee, late_fee}) =>
   (Math.round(Number(stay_price)*100)+Math.round(Number(early_fee)*100)+Math.round(Number(late_fee)*100))/100
-const types = ['image/jpeg','image/png','image/webp','image/heic','image/heif','application/pdf']
+const types = ['image/jpeg','image/png','image/webp','application/pdf',...(driveShortStayEnabled ? [] : ['image/heic','image/heif'])]
 const input = 'mt-1 block w-full min-w-0 max-w-full rounded-xl border border-[#5b614d] bg-[#151e25] p-3 text-base text-[#f8f6ef]'
 
 export function formatShortStayTime(value) {
@@ -64,6 +65,12 @@ export default function ShortStayAdmission() {
     submitting.current = true
     setBusy(true)
     try {
+      if (driveShortStayEnabled) {
+        const proof = await encodeShortStayId(file)
+        await callStaybDriveId('invite-submit',invite,{proof,details:{name,phone,rules:true}})
+        setSaved(true)
+        return
+      }
       if (!uploaded.current) {
         const {error: failure} = await supabase.storage.from(SHORT_ID_BUCKET).upload(invite+'/proof',file,{contentType:file.type,upsert:false})
         if (failure && !['409','Duplicate','ResourceAlreadyExists','KeyAlreadyExists'].includes(String(failure.statusCode || failure.code)) && !/already exists/i.test(failure.message || '')) throw failure
@@ -72,7 +79,8 @@ export default function ShortStayAdmission() {
       const {data, error: failure} = await supabase.rpc('submit_stayb_short_admission',{p_invite:invite,p_name:name,p_phone:phone,p_rules:true})
       if (failure || data !== true) throw failure || Error('Unknown submission outcome')
       setSaved(true)
-    } catch {
+    } catch (problem) {
+      if (problem.code === '23505') { setError('Use the original details and ID file, or ask StayB for a new link.'); return }
       setError('Could not submit the form. Try again or message StayB if you need a new link.')
     } finally {
       submitting.current = false
