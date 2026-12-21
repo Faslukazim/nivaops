@@ -7,7 +7,7 @@ import MonthlyAdmissionsPanel from './MonthlyAdmissionsPanel'
 import { FollowUpQueue } from './components/FollowUpQueue'
 import { supportsStayBEnquiries } from './utils/enquiryMatches'
 import { useEffect, useRef, useState } from 'react'
-import { MessageCircle, Check, ArrowRight, Snowflake, Fan } from 'lucide-react'
+import { MessageCircle, Check, ArrowRight, Snowflake, Fan, ChevronRight, RefreshCw } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import { dateInIndia } from './utils/receiptDate'
 
@@ -134,6 +134,19 @@ function ShareBooking({standard}){
   </div>
 }
 
+const requestDate = new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',timeZone:'UTC'})
+function compactStayDates(arrival, checkout) {
+  const format = (value) => {
+    const date = new Date(String(value) + 'T00:00:00Z')
+    return Number.isFinite(+date) ? requestDate.format(date) : ''
+  }
+  const start=format(arrival), end=format(checkout)
+  if (!start) return end
+  return end ? start+' → '+end : start
+}
+const rowAction = 'inline-flex min-h-11 items-center gap-1.5 rounded px-1 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50'
+const disclosureIcon = 'shrink-0 text-slate2 transition-transform motion-reduce:transition-none'
+
 const stayBRequestProperties=['ab8a2c26-c6fd-436d-8c10-6fa3a826743c','d9aae7c5-b59a-4281-9a7b-ccf8e3f9afd4']
 
 export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
@@ -146,6 +159,7 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
   const [handledExpanded,setHandledExpanded]=useState(false)
   const [loadingHandled,setLoadingHandled]=useState(false)
   const [shortMessage,setShortMessage]=useState('')
+  const [openShortId,setOpenShortId]=useState('')
   const [idBusy,setIdBusy]=useState('')
   const [confirmRemoveId,setConfirmRemoveId]=useState('')
   async function requestId(row,remove=false){
@@ -262,15 +276,21 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
   const shortRequests=rows.filter(isShortStayRequest)
   const bookingRequests=rows.filter(r=>!isShortStay(r)&&!isShortStayRequest(r))
   return <details ref={details} className="scroll-mt-24 rounded-2xl border bg-white px-4" onToggle={e=>setExpanded(e.currentTarget.open)}>
-    <summary ref={summary} className="cursor-pointer py-4 font-semibold">Enquiries &amp; follow-ups</summary>
+    <summary ref={summary} className="flex min-h-12 cursor-pointer list-none items-center gap-2 py-2.5 font-semibold [&::-webkit-details-marker]:hidden">
+      <ChevronRight size={16} aria-hidden="true" className={expanded?'shrink-0 rotate-90 text-slate2':'shrink-0 text-slate2'}/>
+      Enquiries &amp; follow-ups
+    </summary>
     {canDelete&&<FollowUpQueue active={expanded} openMatchesRequest={openMatchesRequest} websiteRequest={followRequest} clearWebsiteRequest={()=>setFollowRequest(null)} refreshRequests={refreshRequests}/>}
     {!canDelete&&rows.length>0&&<button type="button" className="min-h-11 text-sm underline" onClick={refreshRequests}>Refresh requests</button>}
     {message&&<p className="pb-2 text-sm text-slate2" role="status">{message}</p>}
-    <details className="min-w-0 border-t border-border">
-      <summary className="cursor-pointer py-3 text-sm font-semibold">Short-stay requests · {shortRequests.length}</summary>
-      <div className="flex flex-wrap items-center gap-x-4">
-        <a className="inline-flex min-h-11 items-center text-sm underline" href={SHORT_STAY_LINK} target="_blank" rel="noopener noreferrer">Open shareable booking form</a>
-        <button type="button" className="min-h-11 text-sm underline" onClick={refreshRequests}>Refresh</button>
+    <details className="group/short min-w-0 border-t border-border">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 py-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+        <span className="flex items-center gap-2"><ChevronRight size={15} aria-hidden="true" className="shrink-0 text-slate2 group-open/short:rotate-90"/>Short-stay requests</span>
+        <span className="text-xs tabular-nums text-slate2">{shortRequests.length}</span>
+      </summary>
+      <div className="flex min-w-0 items-center justify-between border-b border-border">
+        <a className={rowAction+' text-slate2 hover:text-ink'} href={SHORT_STAY_LINK} target="_blank" rel="noopener noreferrer">Open booking form</a>
+        <button type="button" aria-label="Refresh short-stay requests" title="Refresh" className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-slate2 hover:text-ink" onClick={refreshRequests}><RefreshCw size={16} aria-hidden="true"/></button>
       </div>
       {shortMessage&&<p className="pb-2 text-sm text-slate2" role="status">{shortMessage}</p>}
       {shortRequests.length===0&&<p className="pb-3 text-sm text-slate2">No open short-stay requests.</p>}
@@ -278,21 +298,35 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
         {shortRequests.map(r=>{
           const request=describeShortStayRequest(r.arrival,r.details)
           const phone=/^[6-9]\d{9}$/.test(r.phone)?r.phone:''
-          return <li className="break-words py-3 text-sm" key={r.id}>
-            <p><strong>{r.full_name}</strong> · {r.phone}</p>
-            {request?<><p>{request.type} · {request.estimate ? amount(request.estimate.total)+' estimated' : amount(request.price.base)+' base'} · {request.price.nights} {request.price.nights===1?'night':'nights'}</p>
-            <p>Check-in: {request.checkIn} IST{request.early?' · early requested':''}</p>
-            <p>Checkout: {request.checkOut} IST{request.late?' · late requested':''}</p>
-            {(request.early||request.late)&&<p className="text-slate2">Confirm the final total before collecting payment.</p>}</>:<p className="text-slate2">Confirm stay details on WhatsApp.</p>}
-            <div className="flex flex-wrap items-center gap-x-4">
-              {phone&&<a className="inline-flex min-h-11 items-center underline" href={'https://wa.me/91'+phone} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>}
-              {canDelete&&<select aria-label={'Status for '+r.full_name} value="" disabled={!!statusBusy||!!deleting} onChange={e=>setShortStatus(r,e.target.value)} className="min-h-11 rounded-xl border bg-white px-2 text-base">
-                <option value="">{statusBusy===r.id?'Saving…':'Mark as…'}</option>
-                <option value="confirmed">Confirmed</option>
-                <option value="declined">Declined</option>
-              </select>}
-              {canDelete&&<button type="button" className="min-h-11 text-coral underline" disabled={!!deleting||!!statusBusy} onClick={()=>removeRequest(r)}>Delete request</button>}
-              {idActions(r)}
+          const dates=compactStayDates(r.arrival,r.details?.checkout)
+          const rowOpen=openShortId===r.id
+          const quote=request?(request.estimate?amount(request.estimate.total):amount(request.price.base)):''
+          return <li className="min-w-0 py-2 text-sm" key={r.id}>
+            <div className="flex min-w-0 items-start justify-between gap-3">
+              <strong className="min-w-0 break-words font-semibold">{r.full_name}</strong>
+              {quote&&<span className="shrink-0 text-right font-semibold tabular-nums">{quote}<span className="ml-1 text-xs font-normal text-slate2">{request.estimate?'est.':'base'}</span></span>}
+            </div>
+            <p className="mt-0.5 break-words text-xs text-slate2">{[request?.type,dates,request?.early?'Early check-in':null,request?.late?'Late checkout':null].filter(Boolean).join(' · ')||'Stay details not available'}</p>
+            <div className="flex min-w-0 flex-wrap items-start gap-x-3">{phone&&<a className={rowAction+' text-ink'} href={'https://wa.me/91'+phone} target="_blank" rel="noopener noreferrer"><MessageCircle size={15} aria-hidden="true"/>WhatsApp</a>}
+              <button type="button" className={rowAction+' text-slate2'} aria-expanded={rowOpen} aria-controls={'short-stay-'+r.id}
+                onClick={()=>setOpenShortId(rowOpen?'':r.id)}><ChevronRight size={14} aria-hidden="true" className={disclosureIcon+(rowOpen?' rotate-90':'')}/>Details<span className="sr-only">{' for '+r.full_name}</span></button>
+            </div>
+            <div hidden={!rowOpen} id={'short-stay-'+r.id} className="min-w-0 space-y-1 border-t border-border px-1 pt-2 text-xs text-slate2">
+                {r.phone&&<p>Phone: {r.phone}</p>}
+                {request&&<>
+                  <p>Check-in: {request.checkIn} IST{request.early?' · early requested':''}</p>
+                  <p>Checkout: {request.checkOut} IST{request.late?' · late requested':''}</p>
+                  <p>{request.price.nights} {request.price.nights===1?'night':'nights'}{(request.early||request.late)?' · Confirm the total before collecting payment.':''}</p>
+                </>}
+                {canDelete&&<div className="flex flex-wrap items-center gap-x-3">
+                  <select aria-label={'Status for '+r.full_name} value="" disabled={!!statusBusy||!!deleting} onChange={e=>setShortStatus(r,e.target.value)} className="min-h-11 min-w-0 max-w-full rounded-lg border border-border bg-white px-2 text-sm text-ink">
+                    <option value="">{statusBusy===r.id?'Saving…':'Mark as…'}</option>
+                    <option value="confirmed">Confirmed</option>
+                    <option value="declined">Declined</option>
+                  </select>
+                  {idActions(r)}
+                  <button type="button" className="min-h-11 text-coral underline underline-offset-4 disabled:opacity-50" disabled={!!deleting||!!statusBusy} onClick={()=>removeRequest(r)}>{deleting===r.id?'Deleting…':'Delete request'}</button>
+                </div>}
             </div>
           </li>
         })}
