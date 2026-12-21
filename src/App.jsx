@@ -643,7 +643,7 @@ function newDayGuest() {
   return { name: '', phone: '', daily_rate: '', days: '1', date: dateInIndia() };
 }
 
-function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onSubmit, onCancel, saving, onAddDayGuest }) {
+function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onSubmit, onCancel, saving, onAddDayGuest, canRecordMoveIn }) {
   const admissionRequest = useRef(null);
   const dirty=useRef(false);
   useEffect(()=>{
@@ -680,6 +680,13 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   const blocked = !!bookingId && readiness !== 'Ready to check in';
   const bookingMode = !initialTenant && (prefill?.bookingOnly || form.joinDate > dateInIndia()
     || (prefill?.bookingId && !checkIn) || Number(payment) > 0);
+  const todayForMoveIn = dateInIndia();
+  const directMoveIn = hasSupabaseConfig && canRecordMoveIn && !initialTenant && !bookingMode && !bookingId
+    && form.joinDate <= todayForMoveIn && form.joinDate.slice(0, 7) === todayForMoveIn.slice(0, 7);
+  const [recordMoveIn, setRecordMoveIn] = useState(false);
+  const [moveInAmount, setMoveInAmount] = useState('');
+  const [moveInReceipt, setMoveInReceipt] = useState(() => ({ method:'', reference:'', date:dateInIndia() }));
+  const collectAtAdmission = directMoveIn && recordMoveIn;
   const checkPhone=!initialTenant || normalizePhone(initialTenant.phone || '')!==normalizePhone(fullPhone || '');
   const result=useStayLookup(checkPhone && hasSupabaseConfig && (propertyId || properties[0]?.id),fullPhone);
   const lookup=initialTenant ? {...result,rows:result.rows.filter(r=>r.current_stay && r.stay_id!==initialTenant.occupancyId)} : result;
@@ -691,7 +698,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
     lookup.rows.some(row => row.current_stay) ? 'This phone belongs to a current tenant.' :
     returning && !previousStay ? 'Check the returning tenant again.' :
     previousStay && form.joinDate < previousStay.left_on ? 'Joining date must be on or after the previous checkout.' : '';
-  const submitLabel = initialTenant ? 'Save changes' : bookingMode ? 'Save booking' : previousStay ? 'Confirm readmission' : prefill?.bookingId ? 'Confirm check-in' : 'Add tenant';
+  const submitLabel = initialTenant ? 'Save changes' : bookingMode ? 'Save booking' : previousStay ? 'Confirm readmission' : prefill?.bookingId ? 'Confirm check-in' : collectAtAdmission ? 'Assign & record payment' : directMoveIn ? 'Assign without payment' : 'Add tenant';
   const [phoneError, setPhoneError] = useState('');
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(initialTenant?.idPhotoUrl ?? null);
@@ -710,6 +717,9 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
     dirty.current=false;
     setReturning(prefill?.previousStayId ? {id:prefill.previousStayId,name:prefill.prefillName,original:''} : null);
     setPayment('');
+    setRecordMoveIn(false);
+    setMoveInAmount('');
+    setMoveInReceipt({method:'',reference:'',date:dateInIndia()});
     setReceipt({method:'UPI',reference:''});
     setCheckIn(Boolean(prefill?.convert && prefill.joinDate <= dateInIndia()));
     setDayGuestMode(false);
@@ -840,6 +850,12 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
     const fee = Number(form.admissionFee || 0);
     const dep = Number(form.depositAmount || 0);
     const totalCharges = rent + fee + dep;
+    if (collectAtAdmission && (!moveInReceipt.method || !moveInReceipt.date || moveInReceipt.date > today ||
+      !(Number(moveInAmount) > 0) || Number(moveInAmount) > totalCharges ||
+      !/^\d+(?:\.\d{1,2})?$/.test(moveInAmount))) {
+      setPhoneError('Enter the amount received, payment method and receipt date.');
+      return;
+    }
     setPhoneError('');
     admissionRequest.current ??= prefill?.sourceRequest || crypto.randomUUID();
     try {
@@ -856,6 +872,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
         admissionFee: fee,
         depositAmount: dep,
         moveInCollection: totalCharges,
+        ...(collectAtAdmission && { moveInReceipt: {...moveInReceipt,amount:Number(moveInAmount)} }),
         advanceAmount: advanceAlreadyPaid,
         bookingAdvance: advanceAlreadyPaid,
         bookingId: form.bookingId || prefill?.bookingId || null,
@@ -1126,7 +1143,33 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                         Accept this advance and collect the rest at check-in
                       </label>}
                   </>}
-                  {(bookingMode || advanceAlreadyPaid > 0 || !initialTenant) && (
+                  {directMoveIn && (
+                    <fieldset className="space-y-3 border-t border-border pt-3">
+                      <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
+                        <input type="checkbox" checked={recordMoveIn}
+                          onChange={e=>{setRecordMoveIn(e.target.checked);setPhoneError('');}} />
+                        Payment already received
+                      </label>
+                      {collectAtAdmission && <>
+                        <label className="block">
+                          <Label>Amount received (₹)</Label>
+                          <input type="number" inputMode="decimal" min="0.01" step="0.01" max={fin.totalCharges}
+                            required value={moveInAmount} onChange={e=>setMoveInAmount(e.target.value)} className={inputCls} />
+                        </label>
+                        <ReceiptFields value={moveInReceipt} onChange={setMoveInReceipt} requireMethod />
+                        <label className="block">
+                          <Label>Receipt date</Label>
+                          <input type="date" required min="2026-12-01" max={todayForMoveIn}
+                            value={moveInReceipt.date} onChange={e=>setMoveInReceipt(r=>({...r,date:e.target.value}))}
+                            className={inputCls} />
+                        </label>
+                        {Number(moveInAmount)>0 && Number(moveInAmount)<=fin.totalCharges &&
+                          <p className="text-sm font-semibold" role="status">{Number(moveInAmount)<fin.totalCharges
+                            ? `${fmt(fin.totalCharges-Number(moveInAmount),2)} remaining after this payment` : 'Fully paid after saving'}</p>}
+                      </>}
+                    </fieldset>
+                  )}
+                  {!directMoveIn && (bookingMode || advanceAlreadyPaid > 0 || !initialTenant) && (
                     <div className="pt-3 border-t border-black/[0.06] flex flex-col gap-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-semibold text-leaf">{Number(payment) ? 'Total advance after saving' : 'Advance paid'}</span>
@@ -2087,7 +2130,7 @@ function ListingSettings({ property }) {
 function TenantsPage({
   tenants, properties, selectedPropertyId, editingTenant, saving, roomPrefill, onViewTenant,
   onAddBooking, onAddTenant, onUpdateTenant, onCancelEdit, onReadmit, onReturnDeposit, onForfeitDeposit,
-  onAddDayGuest, onUndoVacate, canDelete, enquiryOpenRequest,
+  onAddDayGuest, onUndoVacate, canDelete, canRecordMoveIn, enquiryOpenRequest,
 }) {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -2183,6 +2226,7 @@ function TenantsPage({
             onCancel={handleCancelForm}
             saving={saving}
             onAddDayGuest={onAddDayGuest}
+            canRecordMoveIn={canRecordMoveIn}
           />
         </div>
       )}
@@ -2702,7 +2746,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       }
       if (roomPrefill?.sourceRequest) setRoomPrefill(null);
       setTenants(cur => [c, ...cur.filter(row => row.id !== c.id)]);
-      if (property?.organization_id === stayBOrg && c.phone && c.joinDate === dateInIndia()) {
+      if (!c.moveInReceiptSaved && property?.organization_id === stayBOrg && c.phone && c.joinDate === dateInIndia()) {
         setWhatsappDraft({id:c.occupancyId,admission:true,moveInCharges:{rent:c.monthlyRent,fee:c.admissionFee,deposit:c.depositAmount}});
       }
       setViewingTenantId(c.id);
@@ -2710,7 +2754,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       setRoomsVersion(v => v + 1);
       loadBusinessBookings().then(setPendingBookings).catch(() => {});
       logActivity(tenant.propertyId, property?.organization_id, 'tenant_assigned', `${c.name} assigned to Room ${c.roomNumber} Bed ${c.bedNumber}`);
-      toast.success(`${c.name} added to ${property?.name ?? 'the selected property'}`);
+      toast.success(c.moveInReceiptSaved ? 'Tenant assigned and payment recorded.' : `${c.name} added to ${property?.name ?? 'the selected property'}`);
     } catch (e) { toast.error(e.message); throw e; }
     finally { setSaving(false); }
   }
@@ -3154,6 +3198,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   onForfeitDeposit={handleForfeitDeposit}
                   onAddDayGuest={handleAddDayGuestRecord}
                   onUndoVacate={handleUndoVacate}
+                  canRecordMoveIn={isOwner || role === 'manager'}
                   canDelete={canDelete}
                 />
               </div>

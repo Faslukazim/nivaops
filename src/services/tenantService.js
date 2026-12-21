@@ -81,6 +81,7 @@ function toUiTenant(occupancy) {
     rentDueDay: occupancy.rent_due_day ?? null,
     paymentStatus: occupancy.payment_status,
     paymentDate: occupancy.payment_date ?? '',
+    moveInReceiptSaved: occupancy.move_in_receipt_saved === true,
     paidBillMonth: occupancy.paid_bill_month ?? null,
     depositAmount: fin.breakdown.depositAmount,
     depositStatus: fin.depositStatus,
@@ -179,10 +180,11 @@ export async function createTenant(tenant) {
     return newTenant;
   }
 
-  const { requestId = crypto.randomUUID(), previousStayId, ...input } = tenant;
+  const { requestId = crypto.randomUUID(), previousStayId, moveInReceipt, ...input } = tenant;
   const depositAmount = Number(input.depositAmount ?? 0);
   const admissionFee = Number(input.admissionFee ?? 0);
-  const { data: occupancy, error } = await supabase.rpc(previousStayId ? 'readmit_tenant' : 'admit_tenant', {
+  const { data: occupancy, error } = await supabase.rpc(moveInReceipt ? 'admit_tenant_with_receipt' : previousStayId ? 'readmit_tenant' : 'admit_tenant', {
+    ...(moveInReceipt && { p_receipt: moveInReceipt }),
     ...(previousStayId && { p_previous: previousStayId }),
     p_request: requestId,
     p_input: {
