@@ -132,14 +132,22 @@ function ShareBooking({standard}){
   </div>
 }
 
+const stayBRequestProperties=['ab8a2c26-c6fd-436d-8c10-6fa3a826743c','d9aae7c5-b59a-4281-9a7b-ccf8e3f9afd4']
+
 export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
   const [rows,setRows]=useState([])
   const [message,notify]=useState('')
   const [deleting,setDeleting]=useState(null)
   const [followRequest,setFollowRequest]=useState(null)
   const [expanded,setExpanded]=useState(false)
+  const [handled,setHandled]=useState([])
+  const [handledExpanded,setHandledExpanded]=useState(false)
+  const [loadingHandled,setLoadingHandled]=useState(false)
+  const [shortMessage,setShortMessage]=useState('')
+  const changingStatus=useRef(false)
+  const [statusBusy,setStatusBusy]=useState(null)
   async function removeRequest(r){
-    if(deleting || !window.confirm('Delete the request from '+r.full_name+' for '+r.arrival+'? This cannot be undone.'))return
+    if(deleting || changingStatus.current || !window.confirm('Delete the request from '+r.full_name+' for '+r.arrival+'? This cannot be undone.'))return
     setDeleting(r.id)
     notify('')
     try {
@@ -166,17 +174,49 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
     })
     return ()=>cancelAnimationFrame(frame)
   },[openMatchesRequest,canDelete,enabled])
-  const refreshRequests=()=>{notify('');reload(v=>v+1)}
+  const refreshRequests=()=>{notify('');setShortMessage('');reload(v=>v+1)}
   useEffect(()=>{
     if(!enabled||!expanded||!supabase)return
     let active=true
-    supabase.from('stayb_requests').select('*').in('property_id',['ab8a2c26-c6fd-436d-8c10-6fa3a826743c','d9aae7c5-b59a-4281-9a7b-ccf8e3f9afd4']).eq('closed',false).order('created_at',{ascending:false}).then(({data,error})=>{
+    supabase.from('stayb_requests').select('*').in('property_id',stayBRequestProperties).eq('closed',false).order('created_at',{ascending:false}).then(({data,error})=>{
       if(!active)return
       if(error)notify('Unable to load requests.')
       else setRows(data)
     })
     return ()=>{active=false}
   },[propertyId,version,enabled,expanded])
+  useEffect(()=>{
+    if(!enabled||!expanded||!handledExpanded||!canDelete||!supabase)return
+    let active=true
+    setLoadingHandled(true)
+    supabase.from('stayb_requests').select('id,full_name,arrival,short_stay_resolution')
+      .in('property_id',stayBRequestProperties).eq('closed',true).not('short_stay_resolution','is',null)
+      .order('short_stay_resolved_at',{ascending:false}).limit(30).then(({data,error})=>{
+        if(!active)return
+        if(error)setShortMessage('Could not load handled requests.')
+        else setHandled(data)
+        setLoadingHandled(false)
+      })
+    return ()=>{active=false}
+  },[propertyId,version,enabled,expanded,handledExpanded,canDelete])
+  async function setShortStatus(r,status){
+    if(!canDelete||!status||changingStatus.current||deleting)return
+    changingStatus.current=true
+    setStatusBusy(r.id)
+    setShortMessage('')
+    try{
+      const {data,error}=await supabase.rpc('set_stayb_short_request_status',{p_id:r.id,p_status:status})
+      if(error)throw error
+      if(data){
+        if(status==='open')setHandled(current=>current.filter(row=>row.id!==r.id))
+        else setRows(current=>current.filter(row=>row.id!==r.id))
+      }
+      setShortMessage(data?(status==='open'?'Request reopened.':status==='confirmed'?'Marked confirmed.':'Marked declined.'):'This request changed. The list has been refreshed.')
+      reload(v=>v+1)
+    }catch(error){
+      setShortMessage(error?.code==='23505'?'Can’t reopen this request while another request is open for the same number and date.':'Could not update the status. Try again.')
+    }finally{changingStatus.current=false;setStatusBusy(null)}
+  }
   if(!enabled)return null
   const shortStays=rows.filter(isShortStay)
   const shortRequests=rows.filter(isShortStayRequest)
@@ -192,7 +232,8 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
         <a className="inline-flex min-h-11 items-center text-sm underline" href={SHORT_STAY_LINK} target="_blank" rel="noopener noreferrer">Open shareable booking form</a>
         <button type="button" className="min-h-11 text-sm underline" onClick={refreshRequests}>Refresh</button>
       </div>
-      {shortRequests.length===0&&<p className="pb-3 text-sm text-slate2">No short-stay requests yet.</p>}
+      {shortMessage&&<p className="pb-2 text-sm text-slate2" role="status">{shortMessage}</p>}
+      {shortRequests.length===0&&<p className="pb-3 text-sm text-slate2">No open short-stay requests.</p>}
       <ul className="divide-y divide-border">
         {shortRequests.map(r=>{
           const request=describeShortStayRequest(r.arrival,r.details)
@@ -205,11 +246,28 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
             {(request.early||request.late)&&<p className="text-slate2">Confirm the final total before collecting payment.</p>}</>:<p className="text-slate2">Confirm stay details on WhatsApp.</p>}
             <div className="flex flex-wrap items-center gap-x-4">
               {phone&&<a className="inline-flex min-h-11 items-center underline" href={'https://wa.me/91'+phone} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>}
-              {canDelete&&<button type="button" className="min-h-11 text-coral underline" disabled={!!deleting} onClick={()=>removeRequest(r)}>Delete request</button>}
+              {canDelete&&<select aria-label={'Status for '+r.full_name} value="" disabled={!!statusBusy||!!deleting} onChange={e=>setShortStatus(r,e.target.value)} className="min-h-11 rounded-xl border bg-white px-2 text-base">
+                <option value="">{statusBusy===r.id?'Saving…':'Mark as…'}</option>
+                <option value="confirmed">Confirmed</option>
+                <option value="declined">Declined</option>
+              </select>}
+              {canDelete&&<button type="button" className="min-h-11 text-coral underline" disabled={!!deleting||!!statusBusy} onClick={()=>removeRequest(r)}>Delete request</button>}
             </div>
           </li>
         })}
       </ul>
+      {canDelete&&<details className="border-t border-border" onToggle={e=>setHandledExpanded(e.currentTarget.open)}>
+        <summary className="cursor-pointer py-3 text-sm font-semibold">Recently handled</summary>
+        <p className="text-xs text-slate2">Status only. It doesn’t reserve a bed or record payment.</p>
+        {loadingHandled?<p className="py-2 text-sm text-slate2" role="status">Loading…</p>:
+          handled.length===0?<p className="py-2 text-sm text-slate2">No handled requests.</p>:
+          <ul className="divide-y divide-border">
+            {handled.map(r=><li className="flex items-center justify-between gap-2 text-sm" key={r.id}>
+              <p className="min-w-0 break-words"><strong>{r.full_name}</strong> · {pretty(r.arrival)} · {r.short_stay_resolution==='confirmed'?'Confirmed':'Declined'}</p>
+              <button type="button" className="min-h-11 shrink-0 underline" disabled={!!statusBusy||!!deleting} onClick={()=>setShortStatus(r,'open')}>Reopen</button>
+            </li>)}
+          </ul>}
+      </details>}
     </details>
     {canDelete&&<ShortStayAdmissionsPanel legacy={shortStays} refreshLegacy={refreshRequests}/>}
     {bookingRequests.length>0&&<details className="min-w-0 border-t border-border">

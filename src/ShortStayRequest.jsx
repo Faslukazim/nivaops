@@ -103,11 +103,18 @@ export function shortStayWhatsApp(payload) {
   return 'https://wa.me/'+publicWhatsApp+'?text='+encodeURIComponent(lines.join('\n'))
 }
 
+export function shortStayRecoveryWhatsApp(payload) {
+  const date=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(dayStamp(payload.joining))
+  const message='Hi StayB! I’m following up about a short stay under '+payload.resident+' for '+date+'. Could you confirm availability and let me know how to pay?'
+  return 'https://wa.me/'+publicWhatsApp+'?text='+encodeURIComponent(message)
+}
+
 export default function ShortStayRequest() {
   const today=dateInIndia()
   const [form,setForm]=useState(()=>({room:'nonac',food:'without',arrival:today,checkout:daysAfter(today,1),arrivalTime:'',name:'',phone:''}))
   const [error,setError]=useState('')
   const [sent,setSent]=useState('')
+  const [recovery,setRecovery]=useState('')
   const [busy,setBusy]=useState(false)
   const posting=useRef(false)
   const price=getShortStayPrice(form.room,form.food,form.arrival,form.checkout)
@@ -117,7 +124,7 @@ export default function ShortStayRequest() {
   }))
   async function submit(event){
     event.preventDefault()
-    if(posting.current||sent)return
+    if(posting.current||sent||recovery)return
     setError('')
     let payload
     try{payload=makeShortStayRequest(form,dateInIndia())}
@@ -126,7 +133,7 @@ export default function ShortStayRequest() {
     try{
       const {error:failure}=await supabase.rpc('stayb_request',payload)
       if(failure){
-        if(failure.code==='23505')setError('There’s already an open request for this number and date. Please message StayB to follow up.')
+        if(failure.code==='23505')setRecovery(shortStayRecoveryWhatsApp(payload))
         else throw failure
         return
       }
@@ -140,7 +147,12 @@ export default function ShortStayRequest() {
     <section className="mx-auto box-border w-full min-w-0 max-w-md px-4 py-5 sm:px-5 sm:py-8">
       <a href="https://staybhostels.in" className="mb-3 inline-block"><img src="/stayb/logo.png" width="74" height="27" alt="StayB"/></a>
       <h1 className="font-['Instrument_Serif',Georgia,serif] text-4xl leading-none">Book a short stay</h1>
-      {sent ? <div className="mt-4 space-y-3" role="status">
+      {recovery ? <div className="mt-4 space-y-3" role="status">
+        <h2 className="text-lg font-semibold">Request already received</h2>
+        <p className="text-sm text-[#d7dac6]">This number already has an open request for that date. Continue on WhatsApp to follow up.</p>
+        <a className={button} href={recovery}>Continue on WhatsApp</a>
+        <button type="button" className="min-h-11 text-sm underline" onClick={()=>setRecovery('')}>Edit details</button>
+      </div> : sent ? <div className="mt-4 space-y-3" role="status">
         <h2 className="text-lg font-semibold">Request received</h2>
         <p className="text-sm text-[#d7dac6]">Send the prepared WhatsApp message to confirm availability and payment.</p>
         <a className={button} href={sent}>Continue on WhatsApp</a>
