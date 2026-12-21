@@ -261,35 +261,22 @@ try{
   assert.equal((await db.query("select count(*)::int v from public.income_records")).rows[0].v,1);
   const monthly={op:"monthly-submit",id:randomUUID(),proof:pdf.toString("base64"),details:{
     name:"Synthetic monthly applicant",phone:"6000000002",emergencyName:"Synthetic contact",emergencyPhone:"+916000000003",rules:true}};
-  let originalFiles=files.size;
-  assert.deepEqual(await call({...monthly,details:{...monthly.details,rules:false}}),[400,{code:"invalid"}]);
-  assert.equal(files.size,originalFiles);
-  simulateLostCommitResponse=true;
-  assert.deepEqual(await call(monthly),[503,{code:"unavailable"}]);
-  assert.deepEqual(await call(monthly),[200,{ok:true}]);
-  assert.deepEqual(await call({...monthly,id:randomUUID()}),[409,{code:"duplicate"}]);
-  assert.equal(files.size,originalFiles+1);
-  assert.deepEqual(await call({op:"monthly-read",id:monthly.id},staffOrigin,"ordinary-user-fixture"),[403,{code:"forbidden"}]);
-  assert.deepEqual(await call({op:"monthly-read",id:monthly.id},staffOrigin,"authorized-manager-fixture"),
-    [200,{type:"application/pdf",base64:pdf.toString("base64")}]);
-  await db.exec("set role authenticated; set test.manager='no'");
-  assert.equal((await db.query("select id,full_name,submitted_at from public.stayb_monthly_admissions")).rows.length,0);
-  await db.exec("set test.manager='yes'");
-  assert.equal((await db.query("select id,full_name,submitted_at from public.stayb_monthly_admissions")).rows.length,1);
-  await assert.rejects(db.query("select file_id from public.stayb_monthly_admissions"),/permission denied/);
-  await db.exec("reset role");
-  assert.equal((await db.query("select phase from stayb_admission_private.drive_registry where upload=$1",[monthly.id])).rows[0].phase,"committed");
-  console.log("PASS: monthly admission fully linked, duplicate safe, emergency details private and manager ID read verified.");
+  assert.deepEqual(await call(monthly),[410,{code:"refresh_form"}]);
   const pic=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ9sAAAAASUVORK5CYII=","base64");
   const full={...monthly,op:"monthly-start",id:randomUUID(),photoDigest:createHash("sha256").update(pic).digest("hex"),
     details:{...monthly.details,phone:"6000000004",intake:{room:"TEST",email:"dummy@example.invalid",address:"Synthetic address",
       admissionDate:date.joining,rentDate:date.checkout,bloodGroup:"Unknown",occupation:"Studying",institution:"Synthetic",title:"Course",
       emergencyInstitution:"Synthetic",health:"Synthetic only"}}};
   const beforeFull=files.size;
+  for(const key of ["bloodGroup","emergencyInstitution","institution","title","health"]){
+    const incomplete={...full,details:{...full.details,intake:{...full.details.intake,[key]:" "}}};
+    assert.deepEqual(await call(incomplete),[400,{code:"invalid"}]);
+  }
+  assert.equal(files.size,beforeFull);
   assert.deepEqual(await call(full),[200,{ok:true}]);
   assert.deepEqual(await call(full),[200,{ok:true}]);
   assert.equal(files.size,beforeFull+1);
-  assert.deepEqual(await call({...full,op:"monthly-submit"}),[503,{code:"unavailable"}]);
+  assert.deepEqual(await call({...full,op:"monthly-submit"}),[410,{code:"refresh_form"}]);
   assert.equal((await db.query("select submitted_at from public.stayb_monthly_admissions where id=$1",[full.id])).rows[0].submitted_at,null);
   const photo={op:"monthly-photo",id:full.id,proof:pic.toString("base64")};
   assert.deepEqual(await call({...photo,proof:pdf.toString("base64")}),[400,{code:"invalid"}]);
