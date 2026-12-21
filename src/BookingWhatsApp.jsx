@@ -31,7 +31,7 @@ export function BookingWhatsApp({booking}){
   </>
 }
 
-export function MessageDialog({id,admission=false,close}){
+export function MessageDialog({id,admission=false,moveInCharges,close}){
   const ref=useRef(null)
   const [draft,set]=useState(null)
   const [error,fail]=useState('')
@@ -51,12 +51,12 @@ export function MessageDialog({id,admission=false,close}){
         if(error)throw error
         if(!data)return fail('Check the current balance and move-in date before sending a message.')
         if(!isValidPhone(data.phone))return fail('Add a valid WhatsApp number to continue.')
-        set({...data,text:buildDraft(data)})
+        set({...data,text:buildDraft(data,moveInCharges)})
       }catch{if(active)fail('Could not load the saved payment details.')}
     }
     load()
     return ()=>{active=false}
-  },[id,admission,version])
+  },[id,admission,moveInCharges,version])
   const title=!draft?'WhatsApp reply':draft.due?'Request payment':admission?'Confirm admission':'Confirm booking'
   return <dialog ref={ref} aria-label={title} onCancel={close} className="m-auto max-h-[88dvh] w-[94vw] max-w-md overflow-y-auto rounded-3xl bg-white p-5 text-ink shadow-xl backdrop:bg-black/40">
     <div className="flex items-center justify-between">

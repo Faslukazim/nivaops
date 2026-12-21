@@ -2703,7 +2703,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       if (roomPrefill?.sourceRequest) setRoomPrefill(null);
       setTenants(cur => [c, ...cur.filter(row => row.id !== c.id)]);
       if (property?.organization_id === stayBOrg && c.phone && c.joinDate === dateInIndia()) {
-        setWhatsappDraft({id:c.occupancyId,admission:true});
+        setWhatsappDraft({id:c.occupancyId,admission:true,moveInCharges:{rent:c.monthlyRent,fee:c.admissionFee,deposit:c.depositAmount}});
       }
       setViewingTenantId(c.id);
       setAddedTenant({ ...c, propertyName: property?.name });
