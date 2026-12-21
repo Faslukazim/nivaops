@@ -106,19 +106,19 @@ export function shortStayWhatsApp(payload) {
   const estimate=request.estimate
     ? 'Estimated total: '+amount(request.estimate.total)+(request.estimate.extraNights?' (includes '+request.estimate.extraNights+' timing '+(request.estimate.extraNights===1?'extra':'extras')+')':'')
     : 'Base price: '+amount(request.price.base)
-  const lines=['Hi StayB! I’ve put in a short-stay request.','',
+  const lines=['Hi StayB! I’ve submitted my short-stay details.','',
     payload.resident+' · '+nights+' · '+room,
     'Check-in: '+checkIn+(request.early?' (early requested)':''),
     'Checkout: '+checkOut+(request.late?' (late requested)':''),
     estimate,'',
-    'Is a bed available? Please confirm the total and let me know how to pay.'
+    'Please confirm the final amount and share the payment details.'
   ]
   return 'https://wa.me/'+publicWhatsApp+'?text='+encodeURIComponent(lines.join('\n'))
 }
 
 export function shortStayRecoveryWhatsApp(payload) {
   const date=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(dayStamp(payload.joining))
-  const message='Hi StayB! I’m following up about a short stay under '+payload.resident+' for '+date+'. Could you confirm availability and let me know how to pay?'
+  const message='Hi StayB! I’m following up about a short stay under '+payload.resident+' for '+date+'. Please confirm the final amount and share the payment details.'
   return 'https://wa.me/'+publicWhatsApp+'?text='+encodeURIComponent(message)
 }
 
@@ -172,7 +172,7 @@ export default function ShortStayRequest() {
         <button type="button" className="min-h-11 text-sm underline" onClick={()=>setRecovery('')}>Edit details</button>
       </div> : sent ? <div className="mt-4 space-y-3" role="status">
         <h2 className="text-lg font-semibold">Request received</h2>
-        <p className="text-sm text-[#d7dac6]">Send the prepared WhatsApp message to confirm availability and payment.</p>
+        <p className="text-sm text-[#d7dac6]">Send the prepared WhatsApp message to confirm the final amount and get payment details.</p>
         <a className={button} href={sent}>Continue on WhatsApp</a>
       </div> : <form onSubmit={submit} className="mt-3 space-y-3">
         <p className="text-sm text-[#d7dac6]">10 a.m. check-in · 11 a.m. checkout</p>
@@ -213,7 +213,7 @@ export default function ShortStayRequest() {
         </div>}
         {error&&<p role="alert" className="text-sm text-[#ffb4a9]">{error}</p>}
         <button className={button} type="submit" disabled={busy||!price}>{busy?'Saving…':'Continue on WhatsApp'}</button>
-        <p className="text-center text-xs text-[#d7dac6]">Availability and payment confirmed on WhatsApp.</p>
+        <p className="text-center text-xs text-[#d7dac6]">Final amount and payment details are confirmed on WhatsApp.</p>
       </form>}
     </section>
   </main>
