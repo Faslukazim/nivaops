@@ -23,6 +23,8 @@ import { fetchProperties, fetchRoomsWithBeds, fetchRoomsWithOccupants, updatePro
 import { fetchExpenses, fetchCommonExpenses } from './services/financeService';
 import { seedSampleWorkspace, clearSampleWorkspace } from './services/seedService';
 import { dateInIndia } from './utils/receiptDate';
+import Bookings from './Bookings'
+import { CalendarDays as BookingIcon } from 'lucide-react'
 import { Requests } from './BookingPortal'
 import { supportsStayBEnquiries } from './utils/enquiryMatches';
 import { fetchBookings, saveFutureBooking } from './services/bookingService';
@@ -495,6 +497,7 @@ export function Header({ organizationName, properties, selectedPropertyId, onPro
 const PAGES = [
   { id: 'dashboard', label: 'Home',     icon: Home },
   { id: 'rooms',     label: 'Rooms',    icon: BedDouble },
+  { id: 'bookings', label: 'Bookings', icon: BookingIcon },
   { id: 'tenants',   label: 'Tenants',  icon: Users },
   { id: 'finance',   label: 'Finance',  icon: BarChart2 },
 ];
@@ -507,7 +510,7 @@ function NavigationItems({ active, onChange, layout }) {
     const arrangement = mobile ? 'min-w-0 flex-col gap-0.5 py-1' : sidebar ? 'w-full gap-3 px-3 py-2.5' : 'flex-1 justify-center gap-2 py-1.5';
     return (
       <button key={id} type="button" onClick={() => onChange(id)} aria-current={selected ? 'page' : undefined}
-        className={`flex min-h-11 items-center rounded-[14px] font-medium transition-colors focus-visible:outline-tint ${arrangement} ${mobile ? 'text-xs' : 'text-sm'} ${selected ? 'font-semibold text-tint' : 'text-slate2 hover:bg-mist hover:text-ink'} ${selected && !mobile ? 'bg-tint/[0.08]' : ''}`}>
+        className={`flex min-h-11 items-center rounded-[14px] font-medium transition-colors focus-visible:outline-tint ${arrangement} ${mobile ? 'text-[11px]' : 'text-sm'} ${selected ? 'font-semibold text-tint' : 'text-slate2 hover:bg-mist hover:text-ink'} ${selected && !mobile ? 'bg-tint/[0.08]' : ''}`}>
         <span className={`grid shrink-0 place-items-center rounded-[11px] ${mobile ? 'h-8 w-12' : 'h-8 w-8'} ${selected ? 'bg-tint text-white shadow-card' : ''}`}>
           <Icon size={mobile ? 20 : 18} aria-hidden="true" />
         </span>
@@ -520,7 +523,7 @@ function NavigationItems({ active, onChange, layout }) {
 
 function BottomNav(props) {
   return (
-    <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-4 border-t border-border bg-white px-2 pt-1 shadow-[0_-4px_20px_rgba(15,23,42,0.04)] sm:hidden"
+    <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 border-t border-border bg-white px-2 pt-1 shadow-[0_-4px_20px_rgba(15,23,42,0.04)] sm:hidden"
       style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 8px)' }}>
       <NavigationItems {...props} layout="mobile" />
     </nav>
@@ -676,14 +679,18 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   const rooms = loadingRooms ? [] : roomData?.rooms ?? [];
   const selectedBed = rooms.find(r => r.id === form.roomId)?.beds.find(b => b.id === form.bedId);
   const readiness = loadingRooms ? 'Checking availability…' :
-    checkInStatus(selectedBed, bookingId, form.joinDate, dateInIndia());
+    prefill?.holdUntil || prefill?.submission ? 'Verify advance first' :
+    checkInStatus(selectedBed, bookingId, prefill?.originalArrival || form.joinDate, dateInIndia());
   const blocked = !!bookingId && readiness !== 'Ready to check in';
   const bookingMode = !initialTenant && (prefill?.bookingOnly || form.joinDate > dateInIndia()
     || (prefill?.bookingId && !checkIn) || Number(payment) > 0);
   const todayForMoveIn = dateInIndia();
-  const directMoveIn = hasSupabaseConfig && canRecordMoveIn && !initialTenant && !bookingMode && !bookingId
+  const directMoveIn = hasSupabaseConfig && canRecordMoveIn && !initialTenant && !bookingMode
     && form.joinDate <= todayForMoveIn && form.joinDate.slice(0, 7) === todayForMoveIn.slice(0, 7);
   const [recordMoveIn, setRecordMoveIn] = useState(false);
+  const [reason,setReason]=useState('');
+  const [verified,setVerified]=useState(false);
+  const [promise,setPromise]=useState('');
   const [moveInAmount, setMoveInAmount] = useState('');
   const [moveInReceipt, setMoveInReceipt] = useState(() => ({ method:'', reference:'', date:dateInIndia() }));
   const collectAtAdmission = directMoveIn && recordMoveIn;
@@ -698,7 +705,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
     lookup.rows.some(row => row.current_stay) ? 'This phone belongs to a current tenant.' :
     returning && !previousStay ? 'Check the returning tenant again.' :
     previousStay && form.joinDate < previousStay.left_on ? 'Joining date must be on or after the previous checkout.' : '';
-  const submitLabel = initialTenant ? 'Save changes' : bookingMode ? 'Save booking' : previousStay ? 'Confirm readmission' : prefill?.bookingId ? 'Confirm check-in' : collectAtAdmission ? 'Assign & record payment' : directMoveIn ? 'Assign without payment' : 'Add tenant';
+  const submitLabel = bookingMode && !canRecordMoveIn && Number(payment)>0?'Submit for verification':initialTenant ? 'Save changes' : bookingMode ? 'Save booking' : previousStay ? 'Confirm readmission' : prefill?.bookingId ? 'Confirm check-in' : collectAtAdmission ? 'Assign & record payment' : directMoveIn ? 'Assign without payment' : 'Add tenant';
   const [phoneError, setPhoneError] = useState('');
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(initialTenant?.idPhotoUrl ?? null);
@@ -716,11 +723,12 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
     admissionRequest.current = null;
     dirty.current=false;
     setReturning(prefill?.previousStayId ? {id:prefill.previousStayId,name:prefill.prefillName,original:''} : null);
-    setPayment('');
+    setPayment(prefill?.submission?.amount??'');
+    setReason('');setVerified(false);setPromise('');
     setRecordMoveIn(false);
     setMoveInAmount('');
     setMoveInReceipt({method:'',reference:'',date:dateInIndia()});
-    setReceipt({method:'UPI',reference:''});
+    setReceipt({method:prefill?.submission?.method||'UPI',reference:prefill?.submission?.reference||''});
     setCheckIn(Boolean(prefill?.convert && prefill.joinDate <= dateInIndia()));
     setDayGuestMode(false);
     setPhotoFile(null);
@@ -755,6 +763,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
         roomId: prefill.roomId ?? '',
         monthlyRent: String(defaultMonthlyRent(prefill.roomId, prefill.plan)),
         bedId: prefill.bedId ?? '',
+        admissionDetails:Object.fromEntries(Object.entries(prefill.details||{}).filter(([k,v])=>typeof v==='string' && ['Email','Permanent address','Emergency contact','Emergency phone','Relationship','Work or study','Company or institute','Job title or course','Office phone'].includes(k))),
         name: prefill.prefillName ?? '',
         phone: localPhone,
         joinDate: prefill.joinDate ?? dateInIndia(),
@@ -816,7 +825,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
       setPhoneError('Please enter the tenant\'s real name.');
       return;
     }
-    if ((!bookingMode || fullPhone.trim()) && !isValidPhone(fullPhone)) {
+    if (!isValidPhone(fullPhone)) {
       setPhoneError('Enter a valid Indian mobile number or include the international country code.');
       return;
     }
@@ -850,8 +859,13 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
     const fee = Number(form.admissionFee || 0);
     const dep = Number(form.depositAmount || 0);
     const totalCharges = rent + fee + dep;
+    if(bookingMode && bookingId && (form.bedId!==prefill.bedId || form.joinDate!==prefill.originalArrival || form.name!==prefill.prefillName || normalizePhone(fullPhone)!==normalizePhone(prefill.prefillPhone)) && !reason.trim()) return setPhoneError('Enter a reason for changing the booking.');
+    if (bookingMode && !bookingId && payment==='') return setPhoneError('Enter an advance or zero for a hold.');
+    if (bookingMode && !bookingId && (!Number(payment)||!canRecordMoveIn) && !reason.trim()) return setPhoneError('Give a reason for the hold.');
+    if (bookingMode && Number(payment)>0 && canRecordMoveIn && !verified) return setPhoneError('Verify payment first.');
+    if (bookingMode && bookingId && reason.trim() && !window.confirm('Confirm these changes and retain the original advance?')) return;
     if (collectAtAdmission && (!moveInReceipt.method || !moveInReceipt.date || moveInReceipt.date > today ||
-      !(Number(moveInAmount) > 0) || Number(moveInAmount) > totalCharges ||
+      !(Number(moveInAmount) > 0) || Number(moveInAmount) > totalCharges-advanceAlreadyPaid ||
       !/^\d+(?:\.\d{1,2})?$/.test(moveInAmount))) {
       setPhoneError('Enter the amount received, payment method and receipt date.');
       return;
@@ -864,7 +878,9 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
         requestId: admissionRequest.current,
         ...(!bookingMode && previousStay && { previousStayId: previousStay.stay_id }),
         saveAsBooking: Boolean(bookingMode),
-        ...(bookingMode && { payment: Number(payment), receipt }),
+        admissionDetails:bookingId && (normalizePhone(prefill.prefillPhone)!==normalizePhone(fullPhone)||prefill.prefillName!==form.name)?{}:form.admissionDetails,
+        promisedOn:collectAtAdmission && Number(moveInAmount)<totalCharges-advanceAlreadyPaid?promise:null,
+        ...(bookingMode && { payment: Number(payment), receipt, reason, verified, submitPayment:!canRecordMoveIn && Number(payment)>0,history:prefill?.history||[] }),
         originalBed: prefill?.bookingId ? prefill.bedId : null,
         phone: normalizePhone(fullPhone),
         monthlyRent: rent,
@@ -978,7 +994,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <Label>Phone</Label>
-                  <input aria-label="Phone number" type="tel" required={!bookingMode} autoComplete="tel" inputMode="tel"
+                  <input aria-label="Phone number" type="tel" required autoComplete="tel" inputMode="tel"
                     value={form.phone}
                     className={inputCls}
                     placeholder="Mobile number or +91 number"
@@ -1002,6 +1018,9 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                   />
                 </label>
               </div>
+              {Object.keys(form.admissionDetails||{}).length>0 && <details className="mt-3 rounded-xl border p-3"><summary>Review admission details</summary>
+                {Object.entries(form.admissionDetails).map(([k,v])=><label key={k} className="block mt-2 text-sm">{k}<input className={inputCls} value={v} onChange={e=>set('admissionDetails',{...form.admissionDetails,[k]:e.target.value})}/></label>)}
+              </details>}
               <ReturningTenant lookup={lookup} selected={returning?.id} bookingMode={bookingMode}
                 onSelect={row => {
                   setPhoneError('');
@@ -1036,7 +1055,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                   <MoneyInput value={form.monthlyRent} onChange={v => { rentEdited.current = true; set('monthlyRent', v); }} className="mt-1.5" />
                 </label>
                 <label className="block">
-                  <Label>Join date</Label>
+                  <Label>{checkIn?'Rent start date':'Join date'}</Label>
                   <input
                     required
                     type="date"
@@ -1046,7 +1065,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                     onChange={e => {
                       const d = e.target.value;
                       set('joinDate', d);
-                      setCheckIn(false);
+                      if(!bookingId)setCheckIn(false);
                       if (!initialTenant && d) set('rentDueDay', String(Math.min(Number(d.slice(8, 10)), 28)));
                     }}
                     className={inputCls}
@@ -1130,19 +1149,25 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                       <Label>{advanceAlreadyPaid ? 'Additional payment (₹)' : 'Booking advance (₹)'}</Label>
                       <input type="number" inputMode="numeric" min="0" step="1"
                         max={Math.max(0, fin.totalCharges - advanceAlreadyPaid)} placeholder="0"
-                        value={payment} onChange={e => {setPayment(e.target.value);setReceipt({...receipt,accepted:false});}} className={inputCls} />
-                      <span className="mt-1 block text-xs text-slate2">{!advanceAlreadyPaid && <>Suggested {fmt(form.joinDate === dateInIndia() ? fin.totalCharges : Math.ceil(fin.breakdown.rent / 2) + fin.breakdown.admissionFee + fin.breakdown.depositAmount)}. </>}Enter only the new payment received. Leave blank for no payment.</span>
+                        value={payment} onChange={e => {setVerified(false);setPayment(e.target.value);setReceipt({...receipt,accepted:false});}} className={inputCls} />
+                      <span className="mt-1 block text-xs text-slate2">{!advanceAlreadyPaid && <>Suggested {fmt(Math.ceil(fin.totalCharges/2))}. </>}Enter the new payment only. Use 0 for no payment.</span>
                     </label>
                   )}
                   {bookingMode && Number(payment)>0 && <>
-                    <ReceiptFields value={receipt} onChange={setReceipt} />
-                    {form.joinDate > dateInIndia() && fin.bookingAdvance < Math.ceil(fin.breakdown.rent/2) + fin.breakdown.admissionFee + fin.breakdown.depositAmount &&
+                    <ReceiptFields value={receipt} onChange={v=>{setVerified(false);setReceipt(v)}} />
+                    {canRecordMoveIn ? <label className="flex gap-2 text-sm"><input type="checkbox" required checked={verified} onChange={e=>setVerified(e.target.checked)}/>I verified receipt of this payment</label> : <p>Submit for manager verification. No credit until verified.</p>}
+                    {fin.bookingAdvance < Math.ceil(fin.totalCharges/2) &&
                       <label className="flex items-start gap-2 text-sm text-ink">
                         <input type="checkbox" className="mt-1" checked={!!receipt.accepted}
                           onChange={e=>setReceipt({...receipt,accepted:e.target.checked})} />
                         Accept this advance and collect the rest at check-in
                       </label>}
                   </>}
+                  {bookingMode && <label className="block text-sm">{bookingId?'Reason for transfer or rescheduling':'Hold reason (required for unpaid holds)'}
+                    {bookingId&&advanceAlreadyPaid>0&&form.bedId!==prefill.bedId&&<span className="block text-sm">Advance retained · {fmt(advanceAlreadyPaid)}. Top up by {fmt(Math.max(0,Math.ceil(fin.totalCharges/2)-advanceAlreadyPaid))} now or leave it for check-in.</span>}
+                    <input className={inputCls} value={reason} onChange={e=>setReason(e.target.value)}/>
+                    {!advanceAlreadyPaid && (!Number(payment)||!canRecordMoveIn) && <span>Unverified beds are held for 24 hours.</span>}
+                  </label>}
                   {directMoveIn && (
                     <fieldset className="space-y-3 border-t border-border pt-3">
                       <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
@@ -1153,9 +1178,11 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                       {collectAtAdmission && <>
                         <label className="block">
                           <Label>Amount received (₹)</Label>
-                          <input type="number" inputMode="decimal" min="0.01" step="0.01" max={fin.totalCharges}
+                          <input type="number" inputMode="decimal" min="0.01" step="0.01" max={fin.totalCharges-advanceAlreadyPaid}
                             required value={moveInAmount} onChange={e=>setMoveInAmount(e.target.value)} className={inputCls} />
                         </label>
+                        {Number(moveInAmount)<fin.totalCharges-advanceAlreadyPaid && <label className="block text-sm">Promised date for {fmt(fin.totalCharges-advanceAlreadyPaid-Number(moveInAmount))}
+                          <input type="date" required min={dateInIndia()} className={inputCls} value={promise} onChange={e=>setPromise(e.target.value)}/></label>}
                         <ReceiptFields value={moveInReceipt} onChange={setMoveInReceipt} requireMethod />
                         <label className="block">
                           <Label>Receipt date</Label>
@@ -1194,7 +1221,11 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
             {prefill?.bookingId && (
               <button type="button" className="min-h-11 w-full rounded-xl border border-border text-sm font-semibold text-tint disabled:text-slate2"
                 disabled={!checkIn && (blocked || Number(payment) > 0)}
-                onClick={() => setCheckIn(value => !value)}>
+                onClick={() => {
+                  const d=checkIn?prefill.joinDate:dateInIndia();
+                  setForm(f=>({...f,joinDate:d,rentDueDay:String(Math.min(28,Number(d.slice(-2))))}));
+                  setCheckIn(!checkIn);
+                }}>
                 {checkIn ? 'Back to booking' : blocked ? readiness : 'Ready to check in'}
                 {!checkIn && readiness === 'Upcoming' ? ` from ${form.joinDate}` : Number(payment) > 0 ? ' · Save payment first' : ''}
               </button>
@@ -2489,7 +2520,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     const saved = localStorage.getItem('stayops_page');
     // 'payments' is now 'finance' — migrate old saved value
     if (saved === 'payments') return 'finance';
-    return ['dashboard','rooms','tenants','finance'].includes(saved) ? saved : 'dashboard';
+    return ['dashboard','rooms','bookings','tenants','finance'].includes(saved) ? saved : 'dashboard';
   });
   const [properties, setProperties] = useState([]);
   const [selectedPropertyId, setSelectedPropertyId] = useState(
@@ -2719,12 +2750,12 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       const { _photoFile, bookingId, advanceAmount, bookingAdvance, saveAsBooking, originalBed, ...rest } = tenant;
       if (saveAsBooking) {
         const saved = await saveFutureBooking(tenant, originalBed);
-        if (saved.organization_id === stayBOrg && saved.phone) setWhatsappDraft({ id: saved.id });
+        if (!saved.payment_submission && saved.organization_id === stayBOrg && saved.phone) setWhatsappDraft({ id: saved.id });
         setPendingBookings(rows => [saved, ...rows.filter(b => b.id !== saved.id)]);
         setRoomsVersion(v => v + 1);
         setAddedTenant(null);
-        toast.success(saved.name + ' booked for ' + saved.expected_join_date + '. Rent has not started.');
-        navigateTo('rooms');
+        toast.success(saved.hold_until?'Bed held pending verification':saved.name + ' booked for ' + saved.expected_join_date + '. Rent has not started.');
+        navigateTo('bookings');
         return;
       }
       const advance = Number(bookingAdvance || advanceAmount || 0);
@@ -2813,7 +2844,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       setRoomPrefill({
         bookingOnly: action === 'booking', propertyId: request.property_id, sourceRequest: request.id,
         prefillName: request.full_name, prefillPhone: request.phone, joinDate: action === 'tenant' || request.arrival < dateInIndia() ? dateInIndia() : request.arrival,
-        plan: request.plan,
+        details:request.details, plan: request.plan,
         terms: { admissionFee: '500', depositAmount: '500' },
       });
       navigateTo('tenants');
@@ -2828,8 +2859,9 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     // Pre-fill the add-tenant form. Booking remains pending and bed remains
     // reserved in database until createTenant() successfully completes on submit.
     setRoomPrefill({
-      bookingId: booking.id,
-      convert: booking.convert,
+      holdUntil:booking.hold_until,originalArrival:booking.expected_join_date,
+      details:booking.admission_details, history: booking.booking_log, submission:booking.payment_submission, bookingId: booking.id,
+      convert: booking.convert && !booking.hold_until && !booking.payment_submission,
       propertyId: booking.property_id ?? selectedPropertyId,
       roomId: booking.room_id,
       bedId: booking.bed_id,
@@ -2837,7 +2869,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       prefillPhone: booking.phone,
       advanceHistory: booking.advance_history,
       advanceAmount: Number(booking.advance_amount || 0),
-      joinDate: booking.expected_join_date || dateInIndia(),
+      joinDate: booking.convert && booking.expected_join_date<=dateInIndia()?dateInIndia():booking.expected_join_date || dateInIndia(),
       terms: booking.move_in_terms && {
         monthlyRent: String(booking.move_in_terms.monthlyRent),
         rentDueDay: String(booking.move_in_terms.rentDueDay),
@@ -3161,13 +3193,14 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                     onRoomRequestHandled={clearRoomOpenRequest}
                     onOccupancyChange={reason => { if (reason === 'transfer' || reason === 'vacate') setRoomsVersion(v => v + 1); Promise.all([loadBusinessTenants().then(setTenants), loadBusinessMoveOuts().then(setMovedOutThisMonth), loadBusinessBookings().then(setPendingBookings)]).catch(e => toast.error(e.message)); }}
                     roomsVersion={roomsVersion}
-                    onAssignBed={prefill => { setRoomPrefill(prefill); navigateTo('tenants'); }}
+                    onAssignBed={prefill => { setEditingTenant(null); setRoomPrefill(prefill); navigateTo('tenants'); }}
                     onViewTenant={setViewingTenantId}
                     onConvertBooking={handleConvertBooking}
                     onBookingsChange={() => loadBusinessBookings().then(setPendingBookings).catch(() => {})}
                   />
                 )}
               </div>
+              {page==='bookings' && <Bookings properties={businessProperties} onNew={handleNewBooking} onOpen={handleConvertBooking} onChanged={()=>{setRoomsVersion(v=>v+1);loadBusinessBookings().then(setPendingBookings).catch(e=>toast.error(e.message));}} manager={isOwner||role==='manager'} onMessage={id=>setWhatsappDraft({id})} />}
               <div className={page !== 'tenants' ? 'hidden' : enteringPage === 'tenants' ? 'page-enter' : undefined}>
                 {addedTenant && (
                   <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-green/20 bg-green/5 p-3">

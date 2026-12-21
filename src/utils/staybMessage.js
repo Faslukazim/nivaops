@@ -4,7 +4,7 @@ export const number='9037734074'
 export const dateLabel=day=>new Date(day+'T00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})
 export const whatsapp=(phone,message)=>'https://wa.me/'+phone.replace(/\D/g,'')+'?text='+encodeURIComponent(message)
 
-export function buildDraft({name,building,arrival,paid,due,remaining,admission,sameDay,pass,upi},moveInCharges){
+export function buildDraft({name,building,arrival,paid,due,remaining,admission,sameDay,pass,upi,monthlyRent,roomType},moveInCharges){
   const lines=['Hi '+name+',', building+' · '+dateLabel(arrival)]
   if(due>0){
     if(admission){
@@ -35,5 +35,6 @@ export function buildDraft({name,building,arrival,paid,due,remaining,admission,s
     lines.push('Payment received *'+money(paid)+'*.')
     lines.push(remaining>0?'Balance at check-in '+money(remaining)+'.':'Your move-in amount is fully paid.')
   }
+  if(!admission && monthlyRent) lines.push(roomType+' · '+money(monthlyRent)+' per month\nStayB Official +91 96333 10117')
   return lines.join('\n\n')
 }

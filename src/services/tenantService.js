@@ -67,7 +67,7 @@ function toUiTenant(occupancy) {
 
   return {
     id: occupancy.tenant.id,
-    occupancyId: occupancy.id,
+    occupancyId: occupancy.id, admissionDetails:occupancy.admission_details,checkedIn:occupancy.checked_in_on,
     previousStayId: occupancy.previous_stay_id,
     propertyId: occupancy.property_id,
     roomId: occupancy.room_id,

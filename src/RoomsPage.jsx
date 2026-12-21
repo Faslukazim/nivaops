@@ -1,6 +1,6 @@
 import { noticeRenewal } from './utils/noticeRenewal';
 import { checkInStatus } from './utils/checkInStatus';
-import { ReceiptFields } from './components/ui';
+
 import { BookingWhatsApp, stayBOrg } from './BookingWhatsApp'
 import StayMessage from './components/StayMessage';
 import MenuAction from './components/MenuAction';
@@ -14,7 +14,7 @@ import { useToast } from './lib/toast.jsx';
 import { ArrowLeft, MoreHorizontal, BedDouble, Bookmark, Check, ChevronDown, ChevronRight, Loader2, Search, Pencil, Plus, Trash2, UserPlus, X } from 'lucide-react';
 import { fetchRoomsWithOccupants, createRoom, deleteRoom, deleteBed, updateRoomNumber } from './services/propertyService';
 import { vacateTenant, giveVacateNotice, cancelVacateNotice, moveTenant, updateTenant } from './services/tenantService';
-import { createBooking, cancelBooking } from './services/bookingService';
+import { cancelBooking } from './services/bookingService';
 import { fetchCurrentMonthPaymentRecord, markRecordPaid, markRecordUnpaid, correctUnpaidRecordDue } from './services/paymentService';
 import { logActivity } from './services/activityService';
 import { calculateMoveInFinancials } from './utils/financialEngine';
@@ -197,54 +197,6 @@ export function MoveBedForm({ tenant, fromRoomId, rooms, onConfirm, onCancel, sa
 
 // ─── Book bed form ────────────────────────────────────────────────────────────
 
-function BookBedForm({ bedNumber, onSave, onCancel }) {
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [receipt, setReceipt] = useState({method:'UPI',reference:''});
-  const [advance, setAdvance] = useState('');
-  const [joinDate, setJoinDate] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [err, setErr] = useState('');
-  const inputCls = 'w-full rounded-lg border border-border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ink/20 focus:border-ink';
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    if (!name.trim()) { setErr('Name is required.'); return; }
-    setErr(''); setSaving(true);
-    try {
-      await onSave({ name: name.trim(), phone: phone.trim(), receipt, advanceAmount: Number(advance) || 0, expectedJoinDate: joinDate || null });
-    } catch (ex) {
-      setErr(ex.message);
-      setSaving(false);
-    }
-  }
-
-  return (
-    <div className="entry-form today-deck border-t border-border px-4 py-4">
-      <p className="font-display text-lg font-bold tracking-tight text-ink mb-3">Book bed {bedNumber}</p>
-      {err && <p className="mb-2 text-xs text-coral">{err}</p>}
-      <form onSubmit={handleSubmit} className="flex flex-col gap-2">
-        <input autoFocus aria-label="Visitor name" value={name} onChange={e => setName(e.target.value)} className={inputCls} placeholder="Visitor name *" />
-        <input value={phone} onChange={e => setPhone(e.target.value)} className={inputCls} placeholder="Phone number" />
-        <div className="grid grid-cols-2 gap-2">
-          <input type="number" min="0" aria-label="Advance paid" value={advance} onChange={e => setAdvance(e.target.value)} className={inputCls} placeholder="Advance paid (₹)" />
-          <input type="date" aria-label="Join date" value={joinDate} onChange={e => setJoinDate(e.target.value)} className={inputCls} />
-        </div>
-        {Number(advance)>0 && <ReceiptFields value={receipt} onChange={setReceipt} />}
-        <div className="flex gap-2 pt-1">
-          <Btn variant="secondary" size="sm" onClick={onCancel} {...{ type: 'button' }}>Cancel</Btn>
-          <Btn variant="primary" size="sm" disabled={saving} {...{ type: 'submit' }}>
-            {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            Confirm Booking
-          </Btn>
-        </div>
-      </form>
-    </div>
-  );
-}
-
-// ─── Bed row ──────────────────────────────────────────────────────────────────
-
 function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkPaid, onMarkUnpaid, onVacate, onCancelNotice, onMove, onViewTenant, onDeleteBed, onBook, onCancelBooking, onConvertBooking, onAssign }) {
   const occ = bed.occupancy;
   const tenant = bed.tenant;
@@ -286,7 +238,6 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
   const [moveSaving, setMoveSaving] = useState(false);
   const [confirmUndo, setConfirmUndo] = useState(false);
   const [confirmDeleteBed, setConfirmDeleteBed] = useState(false);
-  const [booking_, setBooking_] = useState(false);
   const [confirmCancelBooking, setConfirmCancelBooking] = useState(false);
 
   if (!tenant) {
@@ -311,7 +262,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-ink truncate">{booking.name}</p>
               <p className="text-xs text-slate2 truncate">
-                Booked · {booking.advance_amount > 0 ? `Advance ${fmt(booking.advance_amount)}` : 'No advance'}
+                {booking.hold_until?'On hold':'Booked'} · {booking.advance_amount > 0 ? `Advance ${fmt(booking.advance_amount)}` : 'No advance'}
                 {booking.expected_join_date ? ` · Joining ${formatJoinDate(booking.expected_join_date)}` : ''}
               </p>
             </div>
@@ -351,9 +302,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
         />
       );
     }
-    if (booking_) {
-      return <BookBedForm bedNumber={bed.bed_number} onSave={onBook} onCancel={() => setBooking_(false)} />;
-    }
+
     return (
       <div className="flex flex-wrap items-center gap-2 px-4 py-3">
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-mist text-xs font-semibold tabular-nums text-slate2 shrink-0">
@@ -372,7 +321,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
         )}
         <button
           type="button"
-          onClick={() => setBooking_(true)}
+          onClick={() => onBook()}
           className="flex min-h-11 items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold text-amber hover:bg-amber/10 transition-colors"
         >
           <Bookmark className="h-3.5 w-3.5" />
@@ -624,19 +573,6 @@ function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId,
     } catch (e) { toast.error(e.message); }
   }
 
-  async function handleBook(bed, { name, phone, advanceAmount, expectedJoinDate, receipt }) {
-    try {
-      await createBooking(selectedPropertyId, organizationId, {
-        roomId: room.id,
-        bedId: bed.id,
-        name, phone, advanceAmount, expectedJoinDate, receipt,
-      });
-      toast.success(`Bed ${bed.bed_number} booked for ${name}`);
-      await onRoomUpdate();
-      onBookingsChange?.();
-    } catch (e) { toast.error(e.message); }
-  }
-
   async function handleCancelBooking(bookingId, bedId) {
     try {
       await cancelBooking(bookingId, bedId);
@@ -781,7 +717,7 @@ function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId,
             onMove={handleMove}
             onViewTenant={onViewTenant}
             onDeleteBed={handleDeleteBed}
-            onBook={data => handleBook(bed, data)}
+            onBook={()=>onAssignBed({bookingOnly:true,propertyId:room.property.id,roomId:room.id,bedId:bed.id})}
             onCancelBooking={handleCancelBooking}
             onConvertBooking={onConvertBooking}
             onAssign={!bed.booking && onAssignBed ? bedId => onAssignBed({ propertyId: room.property.id, roomId: room.id, bedId,
@@ -1103,7 +1039,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
       {allBookedBeds.map(({ room, bed, booking }) => {
         const place = `${room.property.name} · Room ${room.room_number} · Bed ${bed.bed_number}`;
         const date = booking.expected_join_date;
-        const readiness = checkInStatus(bed, booking.id, date, dateInIndia());
+        const readiness = booking.hold_until || booking.payment_submission ? 'Verify advance first' : checkInStatus(bed, booking.id, date, dateInIndia());
         const advance = Number(booking.advance_amount || 0);
         const open = (convert = false) => onConvertBooking({
           ...booking, property_id: room.property.id, room_id: room.id, bed_id: bed.id, convert,
@@ -1138,7 +1074,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
               <summary className="cursor-pointer pb-2 text-xs font-semibold text-tint">Booking actions</summary>
               <div className="flex flex-wrap items-center gap-x-4 text-sm">
                 <button type="button" className="min-h-11 font-semibold" onClick={() => open()}>Edit booking</button>
-                {booking.organization_id === stayBOrg ? <BookingWhatsApp booking={booking}/> :
+                {booking.payment_submission ? null : booking.organization_id === stayBOrg ? <BookingWhatsApp booking={booking}/> : booking.hold_until ? null :
                   <StayMessage phone={booking.phone} text={message}>WhatsApp confirmation</StayMessage>}
                 <button type="button" disabled={readiness !== 'Ready to check in'} onClick={() => open(true)}
                   className="min-h-11 font-semibold text-tint disabled:text-slate2">

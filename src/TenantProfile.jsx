@@ -240,6 +240,8 @@ export default function TenantProfile({ tenant, booking, onMove, properties, onC
             </summary>
             <dl className="space-y-2 border-t border-border p-3 text-sm">
               {phone && <div className="flex justify-between gap-2"><dt className="text-slate2">Phone</dt><dd>{tenant.phone}</dd></div>}
+              {tenant.checkedIn && <p>Checked in {tenant.checkedIn} · {tenant.id_photo_url?'ID attached':'ID pending'}</p>}
+              {Object.entries(tenant.admissionDetails||{}).map(([k,v])=><div key={k} className="break-words"><dt className="text-slate2">{k}</dt><dd>{String(v)}</dd></div>)}
               {tenant.joinDate && <div className="flex justify-between gap-2"><dt className="text-slate2">Joined</dt><dd>{tenant.joinDate}</dd></div>}
               {hasMoveInDetails && <div className="flex justify-between gap-2"><dt className="text-slate2">Move-in charges</dt><dd>{fmt(moveIn.totalCharges, 2)}</dd></div>}
               {fee > 0 && <div className="flex justify-between gap-2"><dt className="text-slate2">Admission fee</dt><dd>{fmt(fee, 2)}</dd></div>}

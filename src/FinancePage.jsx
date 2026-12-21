@@ -1084,13 +1084,13 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
     ['Bill receipts',credit('receipts')],['Booking advances received',credit('advances')],
     ['Separately confirmed admission fees',credit('fees')],['Separately confirmed deposits',credit('deposits')],
     ['Other income',credit('other')],['Cash in',totals.inflow,true],
-    ['Operating payments',totals.cashCosts],['Refunds',cost('deposit_refund')],['Loan repayments',cost('loan_emi')],
+    ['Operating payments',totals.cashCosts],['Refunds',cost('deposit_refund')+cost('booking_refund')],['Loan repayments',cost('loan_emi')],
     ...(totals.opening ? [['Prior-period settlements',totals.opening]] : []),
     ['Assets and owner withdrawals',cost('asset_purchase')+cost('owner_withdrawal')],['Cash out',totals.outflow,true]
   ] : [
     ['Billed charges',field('gross')],['Approved deductions',-field('deductions')],
     ['Admission, advance and deposit adjustments',field('adjustments')],
-    ['Forfeited deposits',field('forfeited')],['Other income',credit('other')],
+    ['Booking cancellation income',field('cancellations')],['Forfeited deposits',field('forfeited')],['Other income',credit('other')],
     ['Earned income',totals.earned,true],['Operating costs',running,true]
   ];
   const result=cashFlow?net:profit;
