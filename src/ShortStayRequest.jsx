@@ -10,7 +10,9 @@ const field = 'mt-1 block w-full min-w-0 max-w-full rounded-xl border border-[#5
 const timingField = field+' appearance-none box-border [&::-webkit-date-and-time-value]:min-w-0 [&::-webkit-date-and-time-value]:text-left'
 const checkInTime = '10:00'
 const checkoutTime = '11:00'
-const requestVersion = 'short_stay_request_v3'
+const earlyChargeCutoff = '06:30'
+const requestVersion = 'short_stay_request_v4'
+const previousPaidEarlyVersion = 'short_stay_request_v3'
 const priorVersion = 'short_stay_request_v2'
 const button = 'inline-flex w-full justify-center rounded-full bg-[#e8cd3e] px-4 py-4 font-semibold text-[#121914] disabled:opacity-50'
 const publicWhatsApp = '919633310117'
@@ -22,7 +24,7 @@ const dayStamp = (value) => {
 }
 const daysAfter = (value,days) => new Date(dayStamp(value)+days*day).toISOString().slice(0,10)
 const rateText = (room, food) => (room==='ac'?'AC':'Non-AC') + (food==='with'?' · With food':' · Without food')
-export const isShortStayRequest = row => [priorVersion,requestVersion].includes(row.details?.flow)
+export const isShortStayRequest = row => [priorVersion,previousPaidEarlyVersion,requestVersion].includes(row.details?.flow)
 
 export function getShortStayPrice(room,food,arrival,checkout) {
   if(!Object.hasOwn(rates,room)||!Object.hasOwn(rates[room],food))return null
@@ -30,6 +32,10 @@ export function getShortStayPrice(room,food,arrival,checkout) {
   if(!Number.isInteger(nights)||nights<1||nights>7)return null
   const rate=rates[room][food]
   return {nights,rate,base:nights*rate}
+}
+
+export function earlyCheckInAddsNight(time) {
+  return typeof time==='string'&&timePattern.test(time)&&time<earlyChargeCutoff
 }
 
 export function getShortStayEstimate(price,early,late) {
@@ -46,10 +52,9 @@ export function makeShortStayRequest(form,today) {
   if(!price||arrival<today||arrival>daysAfter(today,7))throw Error('Choose check-in within 7 days and a stay of 1 to 7 nights.')
   if(resident.length<2||resident.length>100||!/^[6-9]\d{9}$/.test(mobile))throw Error('Enter your name and a valid Indian WhatsApp number.')
   if(form.early&&(!timePattern.test(form.earlyTime)||form.earlyTime>=checkInTime))throw Error('Early check-in must be before 10 a.m.')
-  if(form.late&&(!timePattern.test(form.lateTime)||form.lateTime<=checkoutTime))throw Error('Late checkout must be after 11 a.m.')
-  const estimate=getShortStayEstimate(price,form.early,form.late)
+  const estimate=getShortStayEstimate(price,form.early&&earlyCheckInAddsNight(form.earlyTime),false)
   return {kind:room==='ac'?'ac':'standard',joining:arrival,resident,mobile,info:{
-    flow:requestVersion,accepted:true,room,food,checkout,early:form.early?form.earlyTime:null,late:form.late?form.lateTime:null,
+    flow:requestVersion,accepted:true,room,food,checkout,early:form.early?form.earlyTime:null,late:null,
     rate:price.rate,base:price.base,nights:price.nights,extraNights:estimate.extraNights,estimatedTotal:estimate.total,
   }}
 }
@@ -60,9 +65,9 @@ export function describeShortStayRequest(arrival,info) {
   const historical=info.flow===priorVersion
   const standardIn=historical?'11:00':checkInTime
   const early=timePattern.test(info.early||'')&&info.early<standardIn?info.early:null
-  const late=timePattern.test(info.late||'')&&info.late>checkoutTime?info.late:null
+  const late=info.flow!==requestVersion&&timePattern.test(info.late||'')&&info.late>checkoutTime?info.late:null
   return {price,early,late,historical,type:rateText(info.room,info.food),
-    estimate:historical?null:getShortStayEstimate(price,early,late),
+    estimate:historical?null:getShortStayEstimate(price,info.flow===previousPaidEarlyVersion?Boolean(early):earlyCheckInAddsNight(early),late),
     checkIn:formatShortStayTime(arrival+'T'+(early||standardIn)),
     checkOut:formatShortStayTime(info.checkout+'T'+(late||checkoutTime))}
 }
@@ -84,13 +89,13 @@ export function shortStayWhatsApp(payload) {
 
 export default function ShortStayRequest() {
   const today=dateInIndia()
-  const [form,setForm]=useState(()=>({room:'nonac',food:'without',arrival:today,checkout:daysAfter(today,1),early:false,late:false,earlyTime:'',lateTime:'',name:'',phone:''}))
+  const [form,setForm]=useState(()=>({room:'nonac',food:'without',arrival:today,checkout:daysAfter(today,1),early:false,earlyTime:'',name:'',phone:''}))
   const [error,setError]=useState('')
   const [sent,setSent]=useState('')
   const [busy,setBusy]=useState(false)
   const posting=useRef(false)
   const price=getShortStayPrice(form.room,form.food,form.arrival,form.checkout)
-  const estimate=getShortStayEstimate(price,form.early,form.late)
+  const estimate=getShortStayEstimate(price,form.early&&earlyCheckInAddsNight(form.earlyTime),false)
   const change=(key,value)=>setForm(prev=>({
     ...prev,[key]:value,...(key==='arrival'&&value&&(!prev.checkout||prev.checkout<=value||prev.checkout>daysAfter(value,7))?{checkout:daysAfter(value,1)}:{})
   }))
@@ -145,13 +150,11 @@ export default function ShortStayRequest() {
         </div>
         <fieldset className="min-w-0 border-b border-white/15 pb-2 text-sm">
           <legend className="sr-only">Timing options</legend>
-          <div className="grid min-w-0 grid-cols-2 gap-x-2">
-            <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="shrink-0 accent-[#e8cd3e]" checked={form.early} onChange={e=>change('early',e.target.checked)}/>Early check-in</label>
-            <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="shrink-0 accent-[#e8cd3e]" checked={form.late} onChange={e=>change('late',e.target.checked)}/>Late checkout</label>
-            {form.early&&<label className="col-start-1 block min-w-0 font-semibold">Check-in time<input className={timingField} type="time" value={form.earlyTime} onChange={e=>change('earlyTime',e.target.value)} required/></label>}
-            {form.late&&<label className="col-start-2 block min-w-0 font-semibold">Checkout time<input className={timingField} type="time" value={form.lateTime} onChange={e=>change('lateTime',e.target.value)} required/></label>}
-          </div>
-          {(form.early||form.late)&&<p className="mt-1 text-xs text-[#d7dac6]">Each timing extra adds one nightly rate.</p>}
+          <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="shrink-0 accent-[#e8cd3e]" checked={form.early} onChange={e=>change('early',e.target.checked)}/>Early check-in</label>
+          {form.early&&<div className="grid min-w-0 grid-cols-2 gap-2">
+            <label className="block min-w-0 font-semibold">Check-in time<input className={timingField} type="time" value={form.earlyTime} onChange={e=>change('earlyTime',e.target.value)} required/></label>
+            <p className="self-end pb-2 text-xs text-[#d7dac6]">Before 6:30 a.m. adds one night.</p>
+          </div>}
         </fieldset>
         <div className="grid min-w-0 gap-2 min-[380px]:grid-cols-2">
           <label className="block min-w-0 text-sm font-semibold">Name<input className={field} autoComplete="name" minLength={2} maxLength={100} value={form.name} onChange={e=>change('name',e.target.value)} required/></label>
