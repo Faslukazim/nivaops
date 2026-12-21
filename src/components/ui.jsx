@@ -711,11 +711,12 @@ export function MoneyInput({ value, onChange, min = 0, max = Infinity, label, cl
 
 const DEDUCTION_REASONS = ['Food not taken', 'Home leave', 'Temporary discount', 'Adjustment', 'Other'];
 
-export function ReceiptFields({ value, onChange }) {
+export function ReceiptFields({ value, onChange, requireMethod = false }) {
   return <div className="grid gap-2 sm:grid-cols-2">
     <label className="text-sm font-medium">Payment method
-      <select className="mt-1 min-h-11 w-full rounded-xl border border-border bg-white px-3" value={value.method}
+      <select className="mt-1 min-h-11 w-full rounded-xl border border-border bg-white px-3" value={value.method} required={requireMethod}
         onChange={e => onChange({...value, method:e.target.value})}>
+        {requireMethod && <option value="" disabled>Select method</option>}
         {['UPI','Cash','Bank transfer','Other'].map(m => <option key={m}>{m}</option>)}
       </select>
     </label>
