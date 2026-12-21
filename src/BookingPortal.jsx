@@ -1,5 +1,6 @@
 import { ReplyToRequest } from './BookingWhatsApp'
-import { isShortStay } from './ShortStayAdmission'
+import { SHORT_STAY_LINK, amount, isShortStay } from './ShortStayAdmission'
+import { describeShortStayRequest, isShortStayRequest } from './ShortStayRequest'
 import ShortStayAdmissionsPanel from './ShortStayAdmissionsPanel'
 import { FollowUpQueue } from './components/FollowUpQueue'
 import { supportsStayBEnquiries } from './utils/enquiryMatches'
@@ -178,12 +179,38 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
   },[propertyId,version,enabled,expanded])
   if(!enabled)return null
   const shortStays=rows.filter(isShortStay)
-  const bookingRequests=rows.filter(r=>!isShortStay(r))
+  const shortRequests=rows.filter(isShortStayRequest)
+  const bookingRequests=rows.filter(r=>!isShortStay(r)&&!isShortStayRequest(r))
   return <details ref={details} className="scroll-mt-24 rounded-2xl border bg-white px-4" onToggle={e=>setExpanded(e.currentTarget.open)}>
     <summary ref={summary} className="cursor-pointer py-4 font-semibold">Enquiries &amp; follow-ups</summary>
     {canDelete&&<FollowUpQueue active={expanded} openMatchesRequest={openMatchesRequest} websiteRequest={followRequest} clearWebsiteRequest={()=>setFollowRequest(null)} refreshRequests={refreshRequests}/>}
     {!canDelete&&rows.length>0&&<button type="button" className="min-h-11 text-sm underline" onClick={refreshRequests}>Refresh requests</button>}
     {message&&<p className="pb-2 text-sm text-slate2" role="status">{message}</p>}
+    <details className="min-w-0 border-t border-border">
+      <summary className="cursor-pointer py-3 text-sm font-semibold">Short-stay requests · {shortRequests.length}</summary>
+      <div className="flex flex-wrap items-center gap-x-4">
+        <a className="inline-flex min-h-11 items-center text-sm underline" href={SHORT_STAY_LINK} target="_blank" rel="noopener noreferrer">Open shareable booking form</a>
+        <button type="button" className="min-h-11 text-sm underline" onClick={refreshRequests}>Refresh</button>
+      </div>
+      {shortRequests.length===0&&<p className="pb-3 text-sm text-slate2">No short-stay requests yet.</p>}
+      <ul className="divide-y divide-border">
+        {shortRequests.map(r=>{
+          const request=describeShortStayRequest(r.arrival,r.details)
+          const phone=/^[6-9]\d{9}$/.test(r.phone)?r.phone:''
+          return <li className="break-words py-3 text-sm" key={r.id}>
+            <p><strong>{r.full_name}</strong> · {r.phone}</p>
+            {request?<><p>{request.type} · {amount(request.price.base)} base · {request.price.nights} {request.price.nights===1?'night':'nights'}</p>
+            <p>Check-in: {request.checkIn} IST{request.early?' · early requested':''}</p>
+            <p>Checkout: {request.checkOut} IST{request.late?' · late requested':''}</p>
+            {(request.early||request.late)&&<p className="text-slate2">Confirm any extra charge before collecting payment.</p>}</>:<p className="text-slate2">Confirm stay details on WhatsApp.</p>}
+            <div className="flex flex-wrap items-center gap-x-4">
+              {phone&&<a className="inline-flex min-h-11 items-center underline" href={'https://wa.me/91'+phone} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>}
+              {canDelete&&<button type="button" className="min-h-11 text-coral underline" disabled={!!deleting} onClick={()=>removeRequest(r)}>Delete request</button>}
+            </div>
+          </li>
+        })}
+      </ul>
+    </details>
     {canDelete&&<ShortStayAdmissionsPanel legacy={shortStays} refreshLegacy={refreshRequests}/>}
     {bookingRequests.length>0&&<details className="min-w-0 border-t border-border">
       <summary className="cursor-pointer py-3 text-sm font-semibold">Booking requests · {bookingRequests.length}</summary>
