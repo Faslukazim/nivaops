@@ -199,10 +199,10 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
           const phone=/^[6-9]\d{9}$/.test(r.phone)?r.phone:''
           return <li className="break-words py-3 text-sm" key={r.id}>
             <p><strong>{r.full_name}</strong> · {r.phone}</p>
-            {request?<><p>{request.type} · {amount(request.price.base)} base · {request.price.nights} {request.price.nights===1?'night':'nights'}</p>
+            {request?<><p>{request.type} · {request.estimate ? amount(request.estimate.total)+' estimated' : amount(request.price.base)+' base'} · {request.price.nights} {request.price.nights===1?'night':'nights'}</p>
             <p>Check-in: {request.checkIn} IST{request.early?' · early requested':''}</p>
             <p>Checkout: {request.checkOut} IST{request.late?' · late requested':''}</p>
-            {(request.early||request.late)&&<p className="text-slate2">Confirm any extra charge before collecting payment.</p>}</>:<p className="text-slate2">Confirm stay details on WhatsApp.</p>}
+            {(request.early||request.late)&&<p className="text-slate2">Confirm the final total before collecting payment.</p>}</>:<p className="text-slate2">Confirm stay details on WhatsApp.</p>}
             <div className="flex flex-wrap items-center gap-x-4">
               {phone&&<a className="inline-flex min-h-11 items-center underline" href={'https://wa.me/91'+phone} target="_blank" rel="noopener noreferrer">Open WhatsApp</a>}
               {canDelete&&<button type="button" className="min-h-11 text-coral underline" disabled={!!deleting} onClick={()=>removeRequest(r)}>Delete request</button>}

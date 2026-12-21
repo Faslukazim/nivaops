@@ -1,0 +1,11 @@
+:root:has(.stayb-short-request),
+body:has(.stayb-short-request) {
+  background: #121914;
+}
+
+.stayb-short-request input:is([type='date'], [type='time']) {
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+}
