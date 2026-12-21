@@ -10,6 +10,7 @@ import { ChevronRight, ReceiptText, UserRound, Loader2, MessageCircle, Phone, X 
 import { Btn, IconBtn, StatusBadge, fmt } from './components/ui';
 import { fetchTenantPaymentHistory } from './services/paymentService';
 import { getIdPhotoUrl } from './services/incomeService';
+import { staffDriveId } from './lib/staybDriveId';
 import { computeTenantStatus, STATUS } from './utils/paymentStatus';
 import { calculateMoveInFinancials } from './utils/financialEngine';
 
@@ -158,11 +159,16 @@ export default function TenantProfile({ tenant, booking, onMove, properties, onC
   },[tenant.occupancyId]);
 
   useEffect(() => {
+    setIdPhotoUrl(null);
     if (!tenant.id_photo_url) return;
+    if (staffDriveId(tenant.id_photo_url)) {
+      setIdPhotoUrl('/?tenant-id=' + encodeURIComponent(tenant.id));
+      return;
+    }
     let current = true;
-    getIdPhotoUrl(tenant.id_photo_url).then(url => { if (current) setIdPhotoUrl(url); });
+    getIdPhotoUrl(tenant.id_photo_url).then(url => { if (current) setIdPhotoUrl(url); }).catch(() => {});
     return () => { current = false; };
-  }, [tenant.id_photo_url]);
+  }, [tenant.id, tenant.id_photo_url]);
 
   const status = computeTenantStatus(tenant);
   const property = properties.find(item => item.id === tenant.propertyId);

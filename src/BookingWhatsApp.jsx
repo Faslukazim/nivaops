@@ -5,7 +5,8 @@ import { normalizePhone, isValidPhone } from './components/ui'
 import { buildDraft, whatsapp, dateLabel } from './utils/staybMessage'
 
 const button='inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#087743] px-4 py-2 text-sm font-semibold text-white hover:bg-[#065e36]'
-export const stayBOrg='d58a3cb8-9b68-4947-b743-0da9f0e27a41'
+import { stayBOrg } from './lib/staybDriveId'
+export { stayBOrg }
 
 export function ReplyToRequest({request:r,type}){
   const msg=[

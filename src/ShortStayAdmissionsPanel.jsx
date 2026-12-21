@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { callStaybDriveId, driveShortStayEnabled } from './lib/staybDriveId'
 import { supabase } from './lib/supabase'
 import { dateInIndia } from './utils/receiptDate'
 import { SHORT_ID_BUCKET, SHORT_STAY_LINK, amount, formatShortStayTime, quoteTotal } from './ShortStayAdmission'
@@ -73,9 +74,12 @@ export default function ShortStayAdmissionsPanel({legacy, refreshLegacy}) {
     setDownloading(row.id)
     setProblem('')
     try{
-      const { data, error }=await supabase.storage.from(SHORT_ID_BUCKET).download(row.id+'/proof')
+      const current = driveShortStayEnabled ? await callStaybDriveId('invite-read',row.id) : null
+      const data = current
+        ? new Blob([Uint8Array.from(atob(current.base64), c => c.charCodeAt(0))], {type:current.type})
+        : (await supabase.storage.from(SHORT_ID_BUCKET).download(row.id+'/proof')).data
       const ext=extensions[data?.type]
-      if(error||!ext)throw error||Error('Unsupported file')
+      if(!ext)throw Error('Unsupported file')
       const url=URL.createObjectURL(data)
       const anchor=document.createElement('a')
       anchor.href=url

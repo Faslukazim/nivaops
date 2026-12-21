@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { createTenant, moveTenant, vacateTenant, giveVacateNotice, cancelVacateNotice, undoVacate, fetchTenants, fetchVacatedTenants, fetchMovedOutThisMonth, forfeitDeposit, returnDeposit, updateTenant, fetchDepositSettlementsForMonth } from './services/tenantService';
 import { matchesResident, restoreBlock, nextRenewal, incoming } from './utils/stayReview';
-import { addIncomeRecord, uploadIdPhoto, saveTenantIdPhoto, fetchIncomeRecords } from './services/incomeService';
+import { addIncomeRecord, attachTenantId, fetchIncomeRecords } from './services/incomeService';
 import { ensurePaymentRecords, fetchPaymentRecords, fetchRentReceipts } from './services/paymentService';
 import { logActivity, fetchRecentActivity } from './services/activityService';
 import { fetchProperties, fetchRoomsWithBeds, fetchRoomsWithOccupants, updatePropertyUpiId, updatePropertyName, createProperty, archiveProperty, fetchPropertyArchiveCounts } from './services/propertyService';
@@ -2769,8 +2769,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       const property = properties.find(p => p.id === tenant.propertyId);
       if (_photoFile && c.id && property?.organization_id) {
         try {
-          const { path } = await uploadIdPhoto(property.organization_id, c.id, _photoFile);
-          await saveTenantIdPhoto(c.id, path);
+          c.id_photo_url = await attachTenantId(property.organization_id, c.id, _photoFile);
         } catch {
           toast.error('Tenant added, but the ID photo could not be saved.');
         }
@@ -2795,12 +2794,6 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       const orgId = properties.find(p => p.id === selectedPropertyId)?.organization_id;
       if (!orgId) throw new Error('No property selected');
       const amount = Number(daily_rate) * Number(days);
-      let photoPath = null;
-      if (photoFile) {
-        const tempId = crypto.randomUUID();
-        const { path } = await uploadIdPhoto(orgId, tempId, photoFile);
-        photoPath = path;
-      }
       await addIncomeRecord(selectedPropertyId, orgId, {
         type: 'day_guest',
         amount,
@@ -2809,8 +2802,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         name,
         phone: phone || null,
         date,
-        id_photo_url: photoPath,
-      });
+      }, photoFile);
       toast.success(`Day guest ${name} recorded`);
     } catch (e) { toast.error(e.message); }
   }
@@ -2821,10 +2813,9 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       const { _photoFile, ...rest } = tenant;
       const u = await updateTenant(editingTenant.id, rest);
       if (_photoFile && editingTenant.id) {
-        const orgId = properties.find(p => p.id === selectedPropertyId)?.organization_id;
+        const orgId = properties.find(p => p.id === u.propertyId)?.organization_id;
         if (orgId) {
-          const { path } = await uploadIdPhoto(orgId, editingTenant.id, _photoFile);
-          await saveTenantIdPhoto(editingTenant.id, path);
+          u.id_photo_url = await attachTenantId(orgId, editingTenant.id, _photoFile);
         }
       }
       setTenants(cur => cur.map(t => t.id === editingTenant.id ? u : t));

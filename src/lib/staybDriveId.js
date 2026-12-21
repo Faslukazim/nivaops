@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 
+export const stayBOrg = 'd58a3cb8-9b68-4947-b743-0da9f0e27a41'
 export const driveShortStayEnabled = import.meta.env.VITE_STAYB_SHORT_DRIVE_PREVIEW === 'true'
 
 export async function callStaybDriveId(op, id, extra = {}) {
@@ -11,4 +12,40 @@ export async function callStaybDriveId(op, id, extra = {}) {
   if (code === 'missing') return null
   if (code === 'busy') throw Object.assign(new Error('Upload in progress'), { code })
   throw new Error('Could not complete the ID request.')
+}
+
+const idTypes = ['image/jpeg','image/png','image/webp','application/pdf']
+const maxIdBytes = 5 * 1024 * 1024
+export function encodeShortStayId(file) {
+  if (!file?.size || file.size>maxIdBytes || (file.type && !idTypes.includes(file.type))) {
+    return Promise.reject(Error('Choose a JPG, PNG, WebP or PDF up to 5 MB.'))
+  }
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader()
+    reader.onload=()=>resolve(String(reader.result).split(',')[1])
+    reader.onerror=()=>reject(Error('Could not read the ID file. Choose it again.'))
+    reader.readAsDataURL(file)
+  })
+}
+
+const staffAttempts = new WeakMap()
+export async function storeStaybStaffId(kind, target, file, details = {}) {
+  const key = JSON.stringify([kind, target, details])
+  let attempts = staffAttempts.get(file)
+  if (!attempts) { attempts = new Map(); staffAttempts.set(file, attempts) }
+  if (!attempts.has(key)) attempts.set(key, crypto.randomUUID())
+  const proof = await encodeShortStayId(file)
+  return callStaybDriveId('staff-submit', attempts.get(key), {kind, target, details, proof})
+}
+export function staffDriveId(path) {
+  const prefix = stayBOrg + '/drive-id/'
+  if (!path?.startsWith(prefix)) return null
+  const id = path.slice(prefix.length)
+  return /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id) ? id : null
+}
+export async function readStaybStaffId(path) {
+  const id = staffDriveId(path)
+  if (!id) return null
+  const file = await callStaybDriveId('staff-read', id)
+  return file ? new Blob([Uint8Array.from(atob(file.base64), c => c.charCodeAt(0))], {type:file.type}) : null
 }
