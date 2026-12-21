@@ -1,5 +1,6 @@
 import { ReplyToRequest } from './BookingWhatsApp'
-import { SHORT_STAY_LINK, formatShortStayTime, isShortStay } from './ShortStayAdmission'
+import { isShortStay } from './ShortStayAdmission'
+import ShortStayAdmissionsPanel from './ShortStayAdmissionsPanel'
 import { FollowUpQueue } from './components/FollowUpQueue'
 import { supportsStayBEnquiries } from './utils/enquiryMatches'
 import { useEffect, useRef, useState } from 'react'
@@ -183,19 +184,7 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
     {canDelete&&<FollowUpQueue active={expanded} openMatchesRequest={openMatchesRequest} websiteRequest={followRequest} clearWebsiteRequest={()=>setFollowRequest(null)} refreshRequests={refreshRequests}/>}
     {!canDelete&&rows.length>0&&<button type="button" className="min-h-11 text-sm underline" onClick={refreshRequests}>Refresh requests</button>}
     {message&&<p className="pb-2 text-sm text-slate2" role="status">{message}</p>}
-    <details className="min-w-0 border-t border-border">
-      <summary className="cursor-pointer py-3 text-sm font-semibold">Short-stay admissions · {shortStays.length}</summary>
-      {shortStays.length===0 ? <p className="pb-3 text-sm text-slate2">No short-stay forms received.</p> :
-        <ul className="divide-y divide-border">
-          {shortStays.map(r=><li key={r.id} className="break-words py-3 text-sm">
-            <p><strong>{r.full_name}</strong> · {plans[r.plan]?.[0]}</p>
-            <p className="text-slate2">{r.phone}</p>
-            <p className="mt-1">Check-in: {formatShortStayTime(r.details.checkIn)} IST</p>
-            <p>Checkout: {formatShortStayTime(r.details.checkOut)} IST</p>
-          </li>)}
-        </ul>}
-      <button type="button" className="min-h-11 text-sm underline" onClick={refreshRequests}>Refresh admissions</button>
-    </details>
+    {canDelete&&<ShortStayAdmissionsPanel legacy={shortStays} refreshLegacy={refreshRequests}/>}
     {bookingRequests.length>0&&<details className="min-w-0 border-t border-border">
       <summary className="cursor-pointer py-3 text-sm font-semibold">Booking requests · {bookingRequests.length}</summary>
       <ul className="divide-y divide-border">
@@ -220,7 +209,6 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
     <details className="border-t border-border">
       <summary className="cursor-pointer py-3 text-sm text-slate2">Booking tools</summary>
       <div className="pb-3"><ShareBooking standard={standard}/>
-        <a className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline" href={SHORT_STAY_LINK} target="_blank" rel="noopener noreferrer">Open short-stay form</a>
         {!canDelete&&rows.length===0&&<button type="button" className="min-h-11 text-sm underline" onClick={refreshRequests}>Refresh requests</button>}
       </div>
     </details>
