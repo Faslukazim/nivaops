@@ -68,6 +68,7 @@ const fetchMock=async (url,init)=>{
   return new Response(result,{headers:{"Content-Type":"application/json"}});
 };
 const names={
+  stayb_drive_recovery:["p_ack"],
   stayb_drive_short_prepare:["p_id","p_kind","p_joining","p_resident","p_mobile","p_info","p_digest"],
   stayb_drive_short_finish:["p_id","p_file_id"],
   stayb_drive_invite_prepare:["p_invite","p_name","p_phone","p_rules","p_digest"],
@@ -151,6 +152,9 @@ try{
   await db.query("insert into public.properties values($1,$2)",[property,org]);
   await db.query("insert into public.tenants values($1,$2,'old/test.jpg'),($3,$4,null)",[tenant,org,foreignTenant,randomUUID()]);
   await db.exec(await readFile(new URL("../../supabase/migrations/20261221185300_stayb_drive_cutover_fence.sql",import.meta.url),"utf8"));
+  await db.exec("begin");
+  await db.exec(await readFile(new URL("../../supabase/migrations/20261221220000_stayb_drive_recovery.sql",import.meta.url),"utf8"));
+  await db.exec("commit");
   const {rows:[date]}=await db.query(`select ((now() at time zone 'Asia/Kolkata')::date)::text as joining,
     ((now() at time zone 'Asia/Kolkata')::date+1)::text as checkout`);
   const pdf=Buffer.from("%PDF-1.4\n% Synthetic mock proof; no real guest data.");
@@ -218,6 +222,32 @@ try{
   const [guestStatus,guestResult]=await call(guestBody,staffOrigin,"authorized-manager-fixture");
   assert.equal(guestStatus,200);assert.equal(Number(guestResult.record.amount),1350);
   assert.equal(files.size,4);
+  // Force transaction rollback AFTER Drive has accepted the bytes.
+  const orphan={...guestBody,id:randomUUID()};
+  const beforeRecovery=[...files.values()].map(f=>[f,f.trashed]);
+  await db.exec("alter table public.income_records add constraint simulate_failure check(id<>'"+orphan.id+"')");
+  assert.notEqual((await call(orphan,staffOrigin,"authorized-manager-fixture"))[0],200);
+  await db.exec("alter table public.income_records drop constraint simulate_failure");
+  const proofFile=[...files.values()].find(f=>f.appProperties.nivaopsUpload===orphan.id);
+  assert.ok(proofFile&&!proofFile.trashed);
+  async function tick(valid=true){
+    const time=String(Date.now());
+    const mac=createHmac("sha256",settings.get("STAYB_DRIVE_HMAC_KEY")).update("recovery-tick:"+time).digest("hex");
+    return (await edge(new Request("https://synthetic.invalid",{method:"POST",
+      headers:{"x-recovery-time":time,"x-recovery-signature":valid?mac:"0".repeat(64)}}))).status;
+  }
+  assert.equal(await tick(),204);
+  assert.ok(!proofFile.trashed);
+  await db.exec("update stayb_admission_private.drive_staff_uploads set created_at=now()-interval '2 hours';update stayb_admission_private.drive_registry set due=now()-interval '2 hours'");
+  assert.equal(await tick(false),403);
+  assert.ok(!proofFile.trashed);
+  assert.equal(await tick(),204);
+  assert.equal(proofFile.trashed,true);
+  assert.equal((await db.query("select phase from stayb_admission_private.drive_registry where upload=$1",[orphan.id])).rows[0].phase,"cleaned");
+  await db.query("update stayb_admission_private.drive_staff_uploads set created_at=now() where id=$1",[orphan.id]);
+  await assert.rejects(db.query("select public.stayb_drive_staff_finish($1,$2,$3)",[orphan.id,manager,proofFile.id]),/Reservation retired/);
+  assert.equal(await tick(),204);
+  for(const [file,prior] of beforeRecovery)assert.equal(file.trashed,prior);
   assert.equal((await db.query("select count(*)::int v from public.income_records")).rows[0].v,1);
   const oldObject="insert into storage.objects values('tenant-photos','" + org + "/proof.jpg')";
   await db.exec("set role authenticated");

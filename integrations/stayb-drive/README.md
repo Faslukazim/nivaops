@@ -28,12 +28,19 @@ server probe. This draft is not that archived endpoint.
   actual request only after the private Drive write. The existing manager path
   continues to read historical Supabase IDs. When enabled, a failed new upload is
   shown as an error rather than writing the ID to Supabase silently.
-- Before activation, finish an **orphan recovery job**: resolve expired reservations
-  by stable upload ID (no caller-supplied Drive id), reconcile under lock, and trash
-  only confirmed unreferenced uploads; purge old reservation metadata after the
-  agreed retention period. Instrument quota failures without collecting file bytes,
-  names or phone numbers in logs. Keep storage off until this job and stale-commit
-  tests pass. Test actual signed upload/download/trash with the 5 MB upper bound,
+- Run prepareStayBProduction from the private editor to initialize a distinct
+  folder and key once. It preserves existing properties and checks the folder marker.
+  Apply stayb_drive_recovery once after verifying migration history by name.
+  Install a time-driven trigger for recoverStayBUpload every five minutes.
+  Verify its execution history and monitor overdue retired rows by count.
+  The signed trigger supplies no file selector. The service claims one expired
+  pending upload under lock after one hour (one hour past expiry for invitations).
+  The same registry serializes finalization and rejects late transactions.
+  Historical uploads and committed files never enter the queue. Only a unique,
+  private, marked file matching the upload UUID and digest can move to Trash.
+  Failed acknowledgements retry after one hour. Retain registry tombstones.
+  Run verify-edge-flow.mjs with PGlite to rehearse rollback and stale commits.
+  Keep storage off until hosted checks pass. Test signed upload/download/trash with the 5 MB upper bound,
   Drive permission drift, staff boundaries, retries and WhatsApp preservation.
 - Before cutover, verify deletion of a short-stay request with a Drive attachment
   explicitly; the reference foreign key blocks silent orphaning. Do not delete

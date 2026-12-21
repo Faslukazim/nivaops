@@ -12,7 +12,7 @@ function doPost(e) {
       typeof request.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(request.id) ||
       typeof request.signature !== 'string' || !/^[0-9a-f]{64}$/.test(request.signature) ||
       typeof request.data !== 'string' || typeof request.mime !== 'string' ||
-      !(request.op === 'probe' || request.op === 'upload' || request.op === 'read' || request.op === 'trash')) return reject();
+      !['probe','upload','read','trash','recover'].includes(request.op)) return reject();
   const message = [request.op,request.timestamp,request.id,request.mime,request.data].join('\n');
   const hex = (a)=>a.map(x=>(x&255).toString(16).padStart(2,'0')).join('');
   const expected = hex(Utilities.computeHmacSha256Signature(message,key,Utilities.Charset.UTF_8));
@@ -79,7 +79,20 @@ function doPost(e) {
       return output({ok:true,type:f.mimeType,base64:Utilities.base64Encode(b)});
     }
     const q="'"+folderId+"' in parents and trashed = false and appProperties has { key='nivaopsUpload' and value='"+request.id+"' }";
-    const previous=Drive.Files.list({q,fields:'nextPageToken,files(id,mimeType,size,permissions(type,role),appProperties)',pageSize:2}).files||[];
+    const page=Drive.Files.list({q,fields:'nextPageToken,incompleteSearch,files(id,parents,mimeType,size,permissions(type,role),appProperties)',pageSize:2});
+    if(page.nextPageToken || page.incompleteSearch || !Array.isArray(page.files)) return reject();
+    const previous=page.files;
+    if(request.op==='recover'){
+      if(request.mime || !/^[a-f0-9]{64}$/.test(request.data) || previous.length>1) return reject();
+      const f=previous[0];
+      if(f){
+        if(!privateOnly(f.permissions)||f.parents?.length!==1||f.parents[0]!==folderId||
+           f.appProperties?.nivaopsUpload!==request.id||f.appProperties?.nivaopsDigest!==request.data||
+           f.appProperties?.nivaopsRecovery!=='v1') return reject();
+        Drive.Files.update({trashed:true},f.id);
+      }
+      return output({ok:true,operation:'recover'});
+    }
     if(previous.length) {
       const f=previous[0];
       if(previous.length!==1 || !privateOnly(f.permissions) || f.appProperties?.nivaopsDigest!==digest || f.mimeType!==type || Number(f.size)!==bytes.length)
@@ -89,10 +102,49 @@ function doPost(e) {
     let created;
     try {
       created=Drive.Files.create({name:filename,parents:[folderId],mimeType:type,
-        appProperties:{nivaopsUpload:request.id,nivaopsDigest:digest}},Utilities.newBlob(bytes,type,filename),{fields:'id,size,mimeType,parents,permissions(type,role)'});
+        appProperties:{nivaopsUpload:request.id,nivaopsDigest:digest,nivaopsRecovery:'v1'}},Utilities.newBlob(bytes,type,filename),{fields:'id,size,mimeType,parents,permissions(type,role)'});
       if(!privateOnly(created.permissions)||created.parents?.length!==1||created.parents[0]!==folderId||Number(created.size)!==bytes.length||created.mimeType!==type) throw new Error('file_verification');
       return output({ok:true,fileId:created.id,byteSize:bytes.length});
     } catch (_) { if(created?.id) Drive.Files.update({trashed:true},created.id); return output({ok:false,code:'upload_failed'}); }
   } catch (_) { return output({ok:false,code:'drive_unavailable'}); }
   finally { try { if(probeId) Drive.Files.update({trashed:true},probeId); } finally { lock.releaseLock(); } }
+}
+
+// Install as a five-minute time trigger from the Apps Script editor.
+function recoverStayBUpload() {
+  const props=PropertiesService.getScriptProperties();
+  const key=props.getProperty('NIVAOPS_UPLOAD_KEY');
+  if(!key||props.getProperty('NIVAOPS_ALLOW_GUEST_IDS')!=='YES')return;
+  const time=String(Date.now());
+  const mac=Utilities.computeHmacSha256Signature('recovery-tick:'+time,key,Utilities.Charset.UTF_8)
+    .map(x=>(x&255).toString(16).padStart(2,'0')).join('');
+  const result=UrlFetchApp.fetch('https://drlkmfhpthhkvnljuprm.supabase.co/functions/v1/stayb-drive-id',{
+    method:'post',followRedirects:false,muteHttpExceptions:true,
+    headers:{'x-recovery-time':time,'x-recovery-signature':mac}
+  });
+  if(result.getResponseCode()!==204)throw new Error('Recovery unavailable');
+}
+
+// Run once in the private editor. Never reuse the archived test folder.
+function prepareStayBProduction() {
+  const p=PropertiesService.getScriptProperties();
+
+  const lock=LockService.getScriptLock();
+  lock.waitLock(5000);
+  try{
+    if(!p.getProperty('NIVAOPS_GUEST_ID_FOLDER')){
+      const folder=Drive.Files.create({name:'StayB Private Guest IDs - Production',
+        mimeType:'application/vnd.google-apps.folder',appProperties:{staybProduction:'v1'}},null,{fields:'id'});
+      p.setProperty('NIVAOPS_GUEST_ID_FOLDER',folder.id);
+    }
+    const folder=Drive.Files.get(p.getProperty('NIVAOPS_GUEST_ID_FOLDER'),{
+      fields:'appProperties,permissions(type,role),trashed,capabilities(canAddChildren)'});
+    if(folder.trashed||folder.appProperties?.staybProduction!=='v1'||!folder.capabilities?.canAddChildren||
+       folder.permissions?.length!==1||folder.permissions[0].role!=='owner')throw Error('Unexpected folder');
+    if(!p.getProperty('NIVAOPS_UPLOAD_KEY')){
+      const seed=Array.from({length:4},()=>Utilities.getUuid()).join('');
+      p.setProperty('NIVAOPS_UPLOAD_KEY',Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,seed,Utilities.Charset.UTF_8)
+        .map(x=>(x&255).toString(16).padStart(2,'0')).join(''));
+    }
+  } finally {lock.releaseLock();}
 }
