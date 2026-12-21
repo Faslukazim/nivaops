@@ -1,3 +1,4 @@
+import { callStaybDriveId, driveShortStayEnabled } from './lib/staybDriveId'
 import { ReplyToRequest } from './BookingWhatsApp'
 import { SHORT_STAY_LINK, amount, isShortStay } from './ShortStayAdmission'
 import { describeShortStayRequest, isShortStayRequest } from './ShortStayRequest'
@@ -150,8 +151,10 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
     if(idBusy)return
     setIdBusy(row.id);setShortMessage('')
     try{
-      const {data,error}=await supabase.rpc('stayb_short_request_id',{p_id:row.id,p_remove:remove})
-      if(error||!data)throw error||Error('No ID attached')
+      const {data:legacy,error}=await supabase.rpc('stayb_short_request_id',{p_id:row.id,p_remove:remove})
+      if(error)throw error
+      const data=legacy || (driveShortStayEnabled && await callStaybDriveId(remove?'remove':'read',row.id))
+      if(!data)throw Error('No ID attached')
       if(remove){
         for(const update of [setRows,setHandled])update(current=>current.map(r=>r.id===row.id?{...r,short_id_attached:false}:r))
         setConfirmRemoveId('')
