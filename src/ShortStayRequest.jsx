@@ -72,17 +72,28 @@ export function describeShortStayRequest(arrival,info) {
     checkOut:formatShortStayTime(info.checkout+'T'+(late||checkoutTime))}
 }
 
+function formatWhatsAppTime(date,time) {
+  const showYear=date.slice(0,4)!==dateInIndia().slice(0,4)
+  const day=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',...(showYear?{year:'numeric'}:{}),timeZone:'UTC'}).format(dayStamp(date))
+  const [hour,minutes]=time.split(':').map(Number)
+  return day+' at '+(hour%12||12)+(minutes?':'+String(minutes).padStart(2,'0'):'')+(hour<12?' a.m.':' p.m.')
+}
+
 export function shortStayWhatsApp(payload) {
   const request=describeShortStayRequest(payload.joining,payload.info)
-  const lines=['Hi StayB! I submitted a short-stay request.',
-    'Name: '+payload.resident,
-    request.type,
-    'Check-in: '+request.checkIn+' IST'+(request.early?' (early requested)':''),
-    'Checkout: '+request.checkOut+' IST'+(request.late?' (late requested)':''),
-    (request.estimate?'Estimated total: '+amount(request.estimate.total):'Base price: '+amount(request.price.base))+
-      ' for '+request.price.nights+(request.price.nights===1?' night':' nights')+
-      (request.estimate?.extraNights?' + '+request.estimate.extraNights+' timing '+(request.estimate.extraNights===1?'extra':'extras'):''),
-    'Please confirm availability, the final total, and payment details.'
+  const nights=request.price.nights+' '+(request.price.nights===1?'night':'nights')
+  const room=request.type.replace(' · W',' w')
+  const checkIn=formatWhatsAppTime(payload.joining,request.early||(request.historical?'11:00':checkInTime))
+  const checkOut=formatWhatsAppTime(payload.info.checkout,request.late||checkoutTime)
+  const estimate=request.estimate
+    ? 'Estimated total: '+amount(request.estimate.total)+(request.estimate.extraNights?' (includes '+request.estimate.extraNights+' timing '+(request.estimate.extraNights===1?'extra':'extras')+')':'')
+    : 'Base price: '+amount(request.price.base)
+  const lines=['Hi StayB! I’ve put in a short-stay request.','',
+    payload.resident+' · '+nights+' · '+room,
+    'Check-in: '+checkIn+(request.early?' (early requested)':''),
+    'Checkout: '+checkOut+(request.late?' (late requested)':''),
+    estimate,'',
+    'Is a bed available? Please confirm the total and let me know how to pay.'
   ]
   return 'https://wa.me/'+publicWhatsApp+'?text='+encodeURIComponent(lines.join('\n'))
 }
