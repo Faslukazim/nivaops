@@ -17,6 +17,19 @@ const previousPaidEarlyVersion = 'short_stay_request_v3'
 const priorVersion = 'short_stay_request_v2'
 const button = 'inline-flex w-full justify-center rounded-full bg-[#e8cd3e] px-4 py-4 font-semibold text-[#121914] disabled:opacity-50'
 const publicWhatsApp = '919633310117'
+const idTypes = ['image/jpeg','image/png','image/webp','application/pdf']
+const maxIdBytes = 5 * 1024 * 1024
+export function encodeShortStayId(file) {
+  if (!file?.size || file.size>maxIdBytes || (file.type && !idTypes.includes(file.type))) {
+    return Promise.reject(Error('Choose a JPG, PNG, WebP or PDF up to 5 MB.'))
+  }
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader()
+    reader.onload=()=>resolve(String(reader.result).split(',')[1])
+    reader.onerror=()=>reject(Error('Could not read the ID file. Choose it again.'))
+    reader.readAsDataURL(file)
+  })
+}
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 const dayStamp = (value) => {
   if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return NaN
@@ -129,11 +142,16 @@ export default function ShortStayRequest() {
     let payload
     try{payload=makeShortStayRequest(form,dateInIndia())}
     catch(err){setError(err.message);return}
+    const idFile=new FormData(event.currentTarget).get('proof')
     posting.current=true;setBusy(true)
     try{
-      const {error:failure}=await supabase.rpc('stayb_request',payload)
+      let proof
+      try{proof=await encodeShortStayId(idFile)}
+      catch(err){setError(err.message);return}
+      const {error:failure}=await supabase.rpc('stayb_short_request_with_id',{...payload,id_base64:proof})
       if(failure){
         if(failure.code==='23505')setRecovery(shortStayRecoveryWhatsApp(payload))
+        else if(failure.code==='22023')setError('Check your details and choose a JPG, PNG, WebP or PDF up to 5 MB.')
         else throw failure
         return
       }
@@ -184,6 +202,11 @@ export default function ShortStayRequest() {
           <label className="block min-w-0 text-sm font-semibold">Name<input className={field} autoComplete="name" minLength={2} maxLength={100} value={form.name} onChange={e=>change('name',e.target.value)} required/></label>
           <label className="block min-w-0 text-sm font-semibold">WhatsApp number<input className={field} type="tel" autoComplete="tel" maxLength={22} value={form.phone} onChange={e=>change('phone',e.target.value)} required/></label>
         </div>
+        <label className="block min-w-0 text-sm font-semibold">Government photo ID
+          <input name="proof" className={field+' text-sm file:mr-2 file:rounded-lg file:border-0 file:bg-[#f8f6ef] file:px-2 file:py-1 file:text-[#121914]'}
+            type="file" accept={idTypes.join(',')} required disabled={busy} onChange={()=>setError('')}/>
+          <span className="mt-1 block text-xs font-normal text-[#d7dac6]">Photo or PDF, up to 5 MB. If using Aadhaar, upload a masked copy. StayB uses this to verify your identity. It won’t be sent on WhatsApp.</span>
+        </label>
         {estimate&&<div className="flex items-center justify-between gap-2 border-t border-white/15 pt-3" aria-live="polite">
           <div><strong className="text-sm">Estimated total</strong><p className="text-xs text-[#d7dac6]">{estimate.nights} {estimate.nights===1?'night':'nights'}{estimate.extraNights?' + '+estimate.extraNights+' timing '+(estimate.extraNights===1?'extra':'extras'):''}</p></div>
           <strong>{amount(estimate.total)}</strong>
