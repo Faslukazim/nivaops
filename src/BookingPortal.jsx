@@ -21,7 +21,7 @@ const input = 'mt-1 w-full rounded-xl border border-black/20 bg-white p-3 text-b
 const fields = ['Full name','Mobile','Email','Permanent address','Emergency contact','Emergency phone','Relationship','Work or study','Company or institute','Job title or course','Office phone']
 const link = new URLSearchParams(location.search)
 const today = dateInIndia()
-const dates = Array.from({length:8},(_,i)=>dateInIndia(new Date(Date.parse(today+'T00:00Z')+86400000*i)))
+const dates = Array.from({length:31},(_,i)=>dateInIndia(new Date(Date.parse(today+'T00:00Z')+86400000*i)))
 const pretty = d => new Date(d+'T00:00Z').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'})
 
 export default function BookingPortal(){

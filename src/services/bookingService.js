@@ -26,69 +26,24 @@ export async function fetchBookingsForMonth(propertyId, yearMonth) {
   return (data || []).filter(b => bookingPaymentsForMonth(b, yearMonth).length > 0);
 }
 
-export async function createBooking(propertyId, _organizationId, { roomId, bedId, name, phone, advanceAmount, expectedJoinDate, receipt }) {
-  if (!hasSupabaseConfig) return null;
-
-  // Always resolve org from the property to avoid null org_id RLS failures
-  const { data: prop, error: propErr } = await supabase
-    .from('properties')
-    .select('organization_id')
-    .eq('id', propertyId)
-    .single();
-  if (propErr) throw propErr;
-
-  const { data, error } = await supabase
-    .from('bookings')
-    .insert({
-      property_id: propertyId,
-      organization_id: prop.organization_id,
-      room_id: roomId,
-      bed_id: bedId,
-      name,
-      phone: phone || '',
-      advance_amount: advanceAmount || 0,
-      advance_receipt: advanceAmount > 0 ? receipt : null,
-      expected_join_date: expectedJoinDate || null,
-      status: 'pending',
-    })
-    .select()
-    .single();
-  if (error) throw error;
-
-  const { error: bedError } = await supabase
-    .from('beds')
-    .update({ status: 'reserved' })
-    .eq('id', bedId).eq('status','available');
-  if (bedError) throw bedError;
-
-  return data;
+export async function manage(payload) {
+  const {data,error}=await supabase.rpc('manage_reservation',{payload});
+  if(error) throw error;
+  return Array.isArray(data)?data[0]:data;
 }
 
 export async function cancelBooking(bookingId, bedId) {
-  if (!hasSupabaseConfig) return;
-  const {error}=await supabase.rpc('cancel_stay_booking',{booking:bookingId,bed:bedId,explanation:askReason('Cancel booking')});
-  if(error)throw error;
+  const {data:b,error}=await supabase.from('bookings').select('*').eq('id',bookingId).single();
+  if(error) throw error;
+  const reason=askReason('Cancel booking');
+  const amount=window.prompt('Refund approved out of ₹'+b.advance_amount+' (record payout separately)');
+  if(!reason || !amount?.trim() || !Number.isFinite(Number(amount))) throw Error('Cancellation stopped.');
+  return manage({action:'cancel',id:bookingId,bed:bedId,expected:b.advance_amount,payment:Number(amount),reason});
 }
 
-export async function saveFutureBooking(form, originalBed) {
-  const { data, error } = await supabase.rpc('save_booking_receipt', {
-    p_accept: Boolean(form.receipt?.accepted),
-    p_method: form.receipt?.method || 'UPI',
-    p_reference: form.receipt?.reference || null,
-    p_expected: form.advanceAmount,
-    p_payment: form.payment,
-    p_id: form.bookingId || form.requestId,
-    p_original_bed: originalBed,
-    p_room: form.roomId,
-    p_bed: form.bedId,
-    p_join: form.joinDate,
-    p_name: form.name,
-    p_phone: form.phone,
-    p_rent: form.monthlyRent,
-    p_fee: form.admissionFee,
-    p_deposit: form.depositAmount,
-    p_due: form.rentDueDay,
-  });
-  if (error) throw error;
-  return Array.isArray(data) ? data[0] : data;
+export function saveFutureBooking(f, original) {
+  return manage({action:'save', id:f.bookingId||f.requestId,original,room:f.roomId,bed:f.bedId,
+    details:f.admissionDetails||{},name:f.name,phone:f.phone,joining:f.joinDate,rent:f.monthlyRent,fee:f.admissionFee,deposit:f.depositAmount,
+    due:f.rentDueDay,expected:f.advanceAmount,payment:f.payment,method:f.receipt.method,reference:f.receipt.reference,
+    accepted:!!f.receipt.accepted,verified:f.verified,submit:f.submitPayment,reason:f.reason,history:f.history});
 }

@@ -32,11 +32,11 @@ export function periodTotals(data,ids,all) {
   const expenses=allocate(data.expenses);
   const cost=category=>sum(expenses.filter(e=>e.category===category),'amount');
   const opening=sum(expenses.filter(e=>e.opening||e.category==='opening_supplier'),'amount');
-  const eligible=e=>!e.opening&&!['deposit_refund','loan_emi','asset_purchase','owner_withdrawal','opening_supplier'].includes(e.category);
+  const eligible=e=>!e.opening&&!['booking_refund','deposit_refund','loan_emi','asset_purchase','owner_withdrawal','opening_supplier'].includes(e.category);
   const cashCosts=sum(expenses.filter(eligible),'amount');
   const operating=[...expenses.filter(e=>!e.scheduled),...allocate(data.accruals||[])].filter(eligible);
   const field=key=>sum(selected,key);
-  const earned=field('gross')-field('deductions')+field('adjustments')+credit('other')+field('forfeited');
+  const earned=field('gross')-field('deductions')+field('adjustments')+credit('other')+field('forfeited')+field('cancellations');
   const running=sum(operating,'amount');
   return {opening,cashCosts,field,credit,cost,cash,expenses,operating,running,earned,unallocated,
     shared:sum(expenses.filter(e=>e.shared),'amount'),profit:earned-running,
