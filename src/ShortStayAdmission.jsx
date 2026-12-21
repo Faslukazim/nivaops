@@ -1,118 +1,127 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from './lib/supabase'
-import { dateInIndia } from './utils/receiptDate'
 
 export const SHORT_STAY_LINK = 'https://book.staybhostels.in/?stay=short'
+export const SHORT_ID_BUCKET = 'stayb-short-ids'
 export const isShortStay = row => row.details?.flow === 'short_stay_v1'
-
-const input = 'mt-1 block w-full min-w-0 max-w-full rounded-xl border border-black/20 bg-white p-3 text-base'
-const validTime = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/
-const hour = 3600000
-const dateLimit = d => new Date(Date.parse(d + 'T00:00Z') + 7 * 24 * hour).toISOString().slice(0, 10)
-
-export function shortStayPayload(values, today) {
-  const resident = String(values.get('name') || '').trim()
-  const mobile = String(values.get('phone') || '').replace(/[\s()-]/g, '').replace(/^\+91/, '')
-  const kind = values.get('property')
-  const checkIn = String(values.get('arrival') || '')
-  const checkOut = String(values.get('departure') || '')
-  const joining = checkIn.slice(0, 10)
-  if (resident.length < 2 || resident.length > 100 || !/^[6-9]\d{9}$/.test(mobile)) throw new Error('Enter your name and a valid Indian WhatsApp number.')
-  if (kind !== 'standard' && kind !== 'elite') throw new Error('Choose the property agreed with StayB.')
-  if (!validTime.test(checkIn) || !validTime.test(checkOut)) throw new Error('Choose a check-in and checkout date and time.')
-  const start = Date.parse(checkIn + 'Z')
-  const end = Date.parse(checkOut + 'Z')
-  if (!Number.isFinite(start) || !Number.isFinite(end) ||
-      new Date(start).toISOString().slice(0,16) !== checkIn ||
-      new Date(end).toISOString().slice(0,16) !== checkOut ||
-      joining < today || joining > dateLimit(today) || end <= start || end - start > 48 * hour) {
-    throw new Error('Use the agreed dates: check-in within the next 7 days, and checkout after check-in within 48 hours.')
-  }
-  if (values.get('rules') !== 'on') throw new Error('Confirm the house rules shared with you.')
-  return { kind, joining, resident, mobile, info: { flow: 'short_stay_v1', checkIn, checkOut, accepted: true } }
-}
+export const amount = value => new Intl.NumberFormat('en-IN', {style:'currency', currency:'INR', maximumFractionDigits:2, minimumFractionDigits:0}).format(Number(value))
+export const quoteTotal = ({stay_price, early_fee, late_fee}) =>
+  (Math.round(Number(stay_price)*100)+Math.round(Number(early_fee)*100)+Math.round(Number(late_fee)*100))/100
+const types = ['image/jpeg','image/png','image/webp','image/heic','image/heif','application/pdf']
+const input = 'mt-1 block w-full min-w-0 max-w-full rounded-xl border border-[#5b614d] bg-[#151e25] p-3 text-base text-[#f8f6ef]'
 
 export function formatShortStayTime(value) {
-  if (typeof value !== 'string' || !validTime.test(value)) return 'Not provided'
-  const time = new Date(value + 'Z')
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) return 'Not provided'
+  const time = new Date(value.slice(0,16) + 'Z')
   return Number.isNaN(time.valueOf()) ? 'Not provided' : time.toLocaleString('en-IN', {
     day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC'
   })
 }
 
 export default function ShortStayAdmission() {
+  const invite = window.location.hash.slice(1)
+  const valid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(invite)
+  const [quote, setQuote] = useState(null)
+  const [loading, setLoading] = useState(valid)
+  const [retry, setRetry] = useState(0)
+  const [loadError, setLoadError] = useState(false)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
   const submitting = useRef(false)
-  const today = dateInIndia()
+  const uploaded = useRef(false)
+
+  useEffect(() => {
+    if (!valid) return
+    let current = true
+    setLoading(true)
+    setLoadError(false)
+    ;(async () => {
+      try {
+        const {data, error} = await supabase.rpc('get_stayb_short_quote',{p_invite:invite})
+        if (error) throw error
+        if (current) { setQuote(data); setSaved(data?.submitted === true) }
+      } catch {
+        if (current) setLoadError(true)
+      } finally {
+        if (current) setLoading(false)
+      }
+    })()
+    return () => { current = false }
+  }, [invite, valid, retry])
 
   async function submit(event) {
     event.preventDefault()
-    if (submitting.current) return
+    if (!quote || saved || submitting.current) return
     setError('')
-    let payload
-    try { payload = shortStayPayload(new FormData(event.currentTarget), dateInIndia()) }
-    catch (err) { setError(err.message); return }
+    const values = new FormData(event.currentTarget)
+    const name = String(values.get('name') || '').trim()
+    const phone = String(values.get('phone') || '').replace(/[\s()-]/g,'').replace(/^\+91/,'')
+    const file = values.get('proof')
+    if (name.length < 2 || name.length > 100 || !/^[6-9]\d{9}$/.test(phone)) return setError('Enter your name and a valid Indian WhatsApp number.')
+    if (values.get('rules') !== 'on') return setError('Confirm the house rules shared with you.')
+    if (!uploaded.current && (!file?.size || file.size > 5242880 || !types.includes(file.type))) return setError('Choose a photo or PDF of your ID, up to 5 MB.')
     submitting.current = true
     setBusy(true)
     try {
-      const { error: failure } = await supabase.rpc('stayb_request', payload)
-      if (failure?.code === '23505') {
-        setError('There’s already an open submission for this number and arrival date. Please message StayB on WhatsApp.')
-        return
+      if (!uploaded.current) {
+        const {error: failure} = await supabase.storage.from(SHORT_ID_BUCKET).upload(invite+'/proof',file,{contentType:file.type,upsert:false})
+        if (failure && !['409','Duplicate','ResourceAlreadyExists','KeyAlreadyExists'].includes(String(failure.statusCode || failure.code)) && !/already exists/i.test(failure.message || '')) throw failure
+        uploaded.current = true
       }
-      if (failure) throw failure
+      const {data, error: failure} = await supabase.rpc('submit_stayb_short_admission',{p_invite:invite,p_name:name,p_phone:phone,p_rules:true})
+      if (failure || data !== true) throw failure || Error('Unknown submission outcome')
       setSaved(true)
     } catch {
-      setError('Could not submit the form. Please try again or message StayB on WhatsApp.')
+      setError('Could not submit the form. Try again or message StayB if you need a new link.')
     } finally {
       submitting.current = false
       setBusy(false)
     }
   }
 
-  return <main className="min-h-screen bg-[#efeadf] text-[#17221a]">
-    <header className="bg-[#0f1712] px-5 py-6 text-white">
-      <div className="mx-auto max-w-lg"><img src="/stayb/logo.png" width="110" height="40" alt="StayB"/></div>
+  return <main className="min-h-screen bg-[#121914] font-['Inter_Tight',Arial,sans-serif] text-[#f8f6ef] [color-scheme:dark]">
+    <header className="border-b border-white/15">
+      <div className="mx-auto max-w-xl px-5 py-5"><img src="/stayb/logo.png" width="110" height="40" alt="StayB"/></div>
     </header>
-    <section className="mx-auto max-w-lg px-4 py-7 sm:py-10">
-      <h1 className="text-3xl font-semibold">Short-stay admission</h1>
-      {saved ? <div role="status" className="mt-5 rounded-2xl bg-white p-5">
-        <h2 className="text-lg font-semibold">Details received</h2>
-        <p className="mt-2">Thanks! Follow the check-in instructions agreed on WhatsApp and bring a photo ID. No payment was taken through this form.</p>
-      </div> : <>
-        <p className="mt-2 text-sm">Use the timings you agreed with StayB on WhatsApp. Bring a photo ID when you check in.</p>
-        <form onSubmit={submit} className="mt-5 space-y-4 rounded-2xl border border-black/10 bg-[#f6f3ec] p-4 sm:p-6">
-          <label className="block text-sm font-semibold">Full name
-            <input className={input} name="name" autoComplete="name" required minLength={2} maxLength={100}/>
-          </label>
-          <label className="block text-sm font-semibold">WhatsApp number
-            <input className={input} name="phone" type="tel" autoComplete="tel" required maxLength={22} placeholder="10-digit Indian number"/>
-          </label>
-          <label className="block text-sm font-semibold">Property
-            <select className={input} name="property" required defaultValue="">
-              <option value="" disabled>Select the agreed property</option>
-              <option value="standard">StayB</option><option value="elite">StayB Elite</option>
-            </select>
-          </label>
-          <label className="block min-w-0 text-sm font-semibold">Check-in (IST)
-            <input className={input} name="arrival" type="datetime-local" required min={today + 'T00:00'} max={dateLimit(today) + 'T23:59'}/>
-          </label>
-          <label className="block min-w-0 text-sm font-semibold">Checkout (IST)
-            <input className={input} name="departure" type="datetime-local" required min={today + 'T00:00'}/>
-          </label>
-          <label className="flex items-start gap-3 text-sm">
-            <input className="mt-1 h-4 w-4 shrink-0" name="rules" type="checkbox" required/>
-            <span>I agree to the StayB house rules shared with me on WhatsApp.</span>
-          </label>
-          <p className="text-sm">StayB uses these details to manage your stay. This form does not reserve a bed or take payment.</p>
-          {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-          <button type="submit" disabled={busy} className="w-full rounded-xl bg-[#087743] px-4 py-3 font-semibold text-white disabled:opacity-50">
-            {busy ? 'Sending…' : 'Submit details'}
-          </button>
-        </form>
-      </>}
+    <section className="mx-auto max-w-xl px-5 py-8 sm:py-12">
+      <p className="text-xs uppercase tracking-[0.14em] text-[#d7dac6]">StayB · Kakkanad</p>
+      <h1 className="mt-2 font-['Instrument_Serif',Georgia,serif] text-5xl leading-none sm:text-6xl">Short-stay admission</h1>
+      {loading ? <p role="status" className="mt-5">Loading your stay…</p> : loadError ?
+        <div className="mt-5"><p role="alert">Could not load your stay.</p><button type="button" className="mt-2 min-h-11 underline" onClick={()=>setRetry(v=>v+1)}>Try again</button></div> :
+        saved ? <div role="status" className="mt-5 rounded-2xl bg-[#f8f6ef] p-5 text-[#121914]">
+          <h2 className="text-xl font-semibold">Details received</h2><p className="mt-2">Thanks! Follow the check-in instructions agreed on WhatsApp. No payment was taken through this form.</p>
+        </div> : !quote ? <p className="mt-5">Please use the individual admission link sent by StayB on WhatsApp. If it has expired, ask for a new one.</p> : <>
+          <dl className="mt-5 space-y-2 rounded-2xl border border-[#5b614d] p-4 text-sm">
+            <div><dt className="inline font-semibold">Check-in: </dt><dd className="inline">{formatShortStayTime(quote.check_in)} IST</dd></div>
+            <div><dt className="inline font-semibold">Checkout: </dt><dd className="inline">{formatShortStayTime(quote.check_out)} IST</dd></div>
+            <div className="flex justify-between gap-3 border-t border-white/15 pt-2"><dt>Stay price</dt><dd>{amount(quote.stay_price)}</dd></div>
+            {Number(quote.early_fee)>0 && <div className="flex justify-between gap-3"><dt>Early check-in</dt><dd>{amount(quote.early_fee)}</dd></div>}
+            {Number(quote.late_fee)>0 && <div className="flex justify-between gap-3"><dt>Late checkout</dt><dd>{amount(quote.late_fee)}</dd></div>}
+            <div className="flex justify-between gap-3 border-t border-white/15 pt-2 text-base font-semibold"><dt>Agreed total</dt><dd>{amount(quoteTotal(quote))}</dd></div>
+          </dl>
+          <form onSubmit={submit} className="mt-6 space-y-4">
+            <label className="block text-sm font-semibold">Full name
+              <input className={input} name="name" autoComplete="name" required minLength={2} maxLength={100}/>
+            </label>
+            <label className="block text-sm font-semibold">WhatsApp number
+              <input className={input} name="phone" type="tel" autoComplete="tel" required maxLength={22}/>
+            </label>
+            <label className="block text-sm font-semibold">Photo ID
+              <input className={input+' file:mr-3 file:rounded-lg file:border-0 file:bg-[#f8f6ef] file:px-2 file:py-1 file:text-[#121914]'} name="proof" type="file" accept={types.join(',')} required={!uploaded.current} disabled={busy || uploaded.current}/>
+              <span className="mt-1 block text-xs font-normal text-[#d7dac6]">Photo or PDF, up to 5 MB. If using Aadhaar, upload a masked copy.</span>
+            </label>
+            <label className="flex items-start gap-3 text-sm">
+              <input className="mt-1 h-4 w-4 shrink-0" name="rules" type="checkbox" required/>
+              <span>I agree to the StayB house rules shared with me on WhatsApp.</span>
+            </label>
+            <p className="text-sm text-[#d7dac6]">Your ID is for StayB staff to review. This form doesn’t reserve a bed or take payment.</p>
+            {error && <p role="alert" className="text-sm text-[#ffb4a9]">{error}</p>}
+            <button type="submit" disabled={busy} className="w-full rounded-full bg-[#e8cd3e] px-4 py-4 font-semibold text-[#121914] disabled:opacity-50">
+              {busy ? 'Submitting…' : 'Submit details'}
+            </button>
+          </form>
+        </>}
     </section>
   </main>
 }
