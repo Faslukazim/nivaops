@@ -74,6 +74,27 @@ async function drive(op:string,id:string,mime="",data=""){
   return result;
 }
 
+async function recover(req:Request){
+  const key=Deno.env.get("STAYB_DRIVE_HMAC_KEY")||"";
+  const timestamp=req.headers.get("x-recovery-time")||"";
+  const signature=req.headers.get("x-recovery-signature")||"";
+  if(!/^[a-f0-9]{64}$/.test(key)||!/^\d{13}$/.test(timestamp)||
+     Math.abs(Date.now()-Number(timestamp))>60000||!/^[a-f0-9]{64}$/.test(signature))return 403;
+  const signer=await crypto.subtle.importKey("raw",enc.encode(key),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+  const mac=Uint8Array.from(signature.match(/../g)!,s=>parseInt(s,16));
+  if(!await crypto.subtle.verify("HMAC",signer,mac,enc.encode("recovery-tick:"+timestamp)))return 403;
+  const service=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    {auth:{persistSession:false,autoRefreshToken:false}});
+  const {data,error}=await service.rpc("stayb_drive_recovery",{p_ack:null});
+  if(error||!data)return 503;
+  if(!data.upload)return 204;
+  if(!idPattern.test(data.upload)||!/^[a-f0-9]{64}$/.test(data.digest))return 503;
+  const result=await drive("recover",data.upload,"",data.digest);
+  if(result.operation!=="recover")return 503;
+  const ack=await service.rpc("stayb_drive_recovery",{p_ack:data.upload});
+  return ack.error?503:204;
+}
+
 Deno.serve(async req=>{
   const origin=req.headers.get("Origin")||"";
   const headers=new Headers({"Cache-Control":"no-store","Content-Type":"application/json","Vary":"Origin"});
@@ -85,6 +106,10 @@ Deno.serve(async req=>{
     headers.set("Access-Control-Allow-Methods","POST,OPTIONS");
   }
   const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
+  if(!origin && req.method==="POST" && req.headers.has("x-recovery-time") &&
+      Deno.env.get("STAYB_DRIVE_SHORT_STAY_ENABLED")==="true"){
+    return new Response(null,{status:await recover(req).catch(()=>503),headers});
+  }
   if(!allowed)return reply({code:"forbidden"},403);
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
   if(req.method!=="POST")return reply({code:"method"},405);
