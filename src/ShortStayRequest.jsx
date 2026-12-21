@@ -89,6 +89,7 @@ export default function ShortStayRequest() {
   const [sent,setSent]=useState('')
   const [busy,setBusy]=useState(false)
   const posting=useRef(false)
+  const timingOptions=useRef(null)
   const price=getShortStayPrice(form.room,form.food,form.arrival,form.checkout)
   const estimate=getShortStayEstimate(price,form.early,form.late)
   const change=(key,value)=>setForm(prev=>({
@@ -100,7 +101,11 @@ export default function ShortStayRequest() {
     setError('')
     let payload
     try{payload=makeShortStayRequest(form,dateInIndia())}
-    catch(err){setError(err.message);return}
+    catch(err){
+      if(timingOptions.current && ((form.early&&(!timePattern.test(form.earlyTime)||form.earlyTime>=checkInTime)) ||
+        (form.late&&(!timePattern.test(form.lateTime)||form.lateTime<=checkoutTime)))) timingOptions.current.open=true
+      setError(err.message);return
+    }
     posting.current=true;setBusy(true)
     try{
       const {error:failure}=await supabase.rpc('stayb_request',payload)
@@ -116,52 +121,54 @@ export default function ShortStayRequest() {
     finally{posting.current=false;setBusy(false)}
   }
   return <main className="stayb-short-request min-h-screen w-full min-w-0 overflow-x-clip bg-[#121914] font-['Inter_Tight',Arial,sans-serif] text-[#f8f6ef] [color-scheme:dark]">
-    <header className="border-b border-white/15">
-      <div className="mx-auto max-w-xl px-5 py-5"><a href="https://staybhostels.in"><img src="/stayb/logo.png" width="110" height="40" alt="StayB"/></a></div>
-    </header>
-    <section className="mx-auto box-border w-full min-w-0 max-w-xl px-4 py-6 sm:px-5 sm:py-10">
-      <h1 className="font-['Instrument_Serif',Georgia,serif] text-4xl leading-none sm:text-6xl">Book a short stay</h1>
-      {sent ? <div className="mt-6 rounded-2xl border border-[#5b614d] p-5" role="status">
-        <h2 className="text-xl font-semibold">Request received</h2>
-        <p className="mb-4 mt-2 text-sm">Send the prepared message on WhatsApp. StayB will confirm availability and tell you how to pay. No bed is reserved yet.</p>
+    <section className="mx-auto box-border w-full min-w-0 max-w-md px-4 py-5 sm:px-5 sm:py-8">
+      <a href="https://staybhostels.in" className="mb-3 inline-block"><img src="/stayb/logo.png" width="74" height="27" alt="StayB"/></a>
+      <h1 className="font-['Instrument_Serif',Georgia,serif] text-4xl leading-none">Book a short stay</h1>
+      {sent ? <div className="mt-4 space-y-3" role="status">
+        <h2 className="text-lg font-semibold">Request received</h2>
+        <p className="text-sm text-[#d7dac6]">Send the prepared WhatsApp message to confirm availability and payment.</p>
         <a className={button} href={sent}>Continue on WhatsApp</a>
-      </div> : <form onSubmit={submit} className="mt-4 space-y-4">
-        <p className="text-sm text-[#d7dac6]">Check-in from 10 a.m. · Checkout by 11 a.m. (IST)</p>
-        <fieldset className="space-y-2">
-          <legend className="mb-2 text-sm font-semibold">Per night · Four sharing</legend>
-          <div className="grid grid-cols-2 gap-2">
-            {Object.entries(rates).flatMap(([room,options])=>Object.entries(options).map(([food,rate])=><label key={room+food} className="flex min-w-0 cursor-pointer items-start gap-2 rounded-xl border border-[#5b614d] p-2.5 has-[:checked]:border-[#e8cd3e]">
-              <input className="mt-1 shrink-0 accent-[#e8cd3e]" type="radio" name="plan" checked={form.room===room&&form.food===food} onChange={()=>setForm(prev=>({...prev,room,food}))}/>
-              <span className="text-sm"><strong className="block">{room==='ac'?'AC':'Non-AC'} · {amount(rate)}</strong>{food==='with'?'With food':'Without food'}</span>
-            </label>))}
-          </div>
-        </fieldset>
+      </div> : <form onSubmit={submit} className="mt-3 space-y-3">
+        <p className="text-sm text-[#d7dac6]">10 a.m. check-in · 11 a.m. checkout</p>
+        <label className="block text-sm font-semibold">Room &amp; meals <span className="font-normal text-[#d7dac6]">· Four sharing</span>
+          <select className={field} aria-label="Room and meals" value={form.room+'-'+form.food} onChange={e=>{
+            const [room,food]=e.target.value.split('-')
+            setForm(prev=>({...prev,room,food}))
+          }}>
+            {Object.entries(rates).flatMap(([room,options])=>Object.entries(options).map(([food,rate])=><option key={room+food} value={room+'-'+food}>
+              {rateText(room,food)} · {amount(rate)}/night
+            </option>))}
+          </select>
+        </label>
         <div className="grid min-w-0 grid-cols-2 gap-2">
-          <label className="block min-w-0 text-sm font-semibold">Check-in date
+          <label className="block min-w-0 text-sm font-semibold">Check-in
             <input className={timingField} type="date" min={today} max={daysAfter(today,7)} value={form.arrival} onChange={e=>change('arrival',e.target.value)} required/>
           </label>
-          <label className="block min-w-0 text-sm font-semibold">Checkout date
+          <label className="block min-w-0 text-sm font-semibold">Checkout
             <input className={timingField} type="date" min={form.arrival?daysAfter(form.arrival,1):daysAfter(today,1)} max={form.arrival?daysAfter(form.arrival,7):undefined} value={form.checkout} onChange={e=>change('checkout',e.target.value)} required/>
           </label>
         </div>
-        <div className="min-w-0 space-y-1 text-sm">
-          <label className="flex min-h-9 items-center gap-3"><input type="checkbox" className="accent-[#e8cd3e]" checked={form.early} onChange={e=>change('early',e.target.checked)}/>Request early check-in</label>
-          {form.early&&<label className="block font-semibold">Requested check-in time (IST)<input className={timingField} type="time" max="09:59" value={form.earlyTime} onChange={e=>change('earlyTime',e.target.value)} required/></label>}
-          <label className="flex min-h-9 items-center gap-3"><input type="checkbox" className="accent-[#e8cd3e]" checked={form.late} onChange={e=>change('late',e.target.checked)}/>Request late checkout</label>
-          {form.late&&<label className="block font-semibold">Requested checkout time (IST)<input className={timingField} type="time" min="11:01" value={form.lateTime} onChange={e=>change('lateTime',e.target.value)} required/></label>}
-          <p className="text-xs text-[#d7dac6]">Each timing extra adds one nightly rate to the estimate.</p>
+        <details ref={timingOptions} className="group min-w-0 border-b border-white/15 text-sm">
+          <summary className="min-h-10 cursor-pointer py-2 font-semibold">Early check-in or late checkout <span className="font-normal text-[#d7dac6]">{estimate?.extraNights?' · '+estimate.extraNights+' selected':''}</span></summary>
+          <div className="space-y-1 pb-2">
+            <label className="flex min-h-9 items-center gap-3"><input type="checkbox" className="accent-[#e8cd3e]" checked={form.early} onChange={e=>change('early',e.target.checked)}/>Early check-in</label>
+            {form.early&&<label className="block font-semibold">Check-in time (IST)<input className={timingField} type="time" value={form.earlyTime} onChange={e=>change('earlyTime',e.target.value)}/></label>}
+            <label className="flex min-h-9 items-center gap-3"><input type="checkbox" className="accent-[#e8cd3e]" checked={form.late} onChange={e=>change('late',e.target.checked)}/>Late checkout</label>
+            {form.late&&<label className="block font-semibold">Checkout time (IST)<input className={timingField} type="time" value={form.lateTime} onChange={e=>change('lateTime',e.target.value)}/></label>}
+            <p className="text-xs text-[#d7dac6]">Each adds one nightly rate.</p>
+          </div>
+        </details>
+        <div className="grid min-w-0 gap-2 min-[380px]:grid-cols-2">
+          <label className="block min-w-0 text-sm font-semibold">Name<input className={field} autoComplete="name" minLength={2} maxLength={100} value={form.name} onChange={e=>change('name',e.target.value)} required/></label>
+          <label className="block min-w-0 text-sm font-semibold">WhatsApp number<input className={field} type="tel" autoComplete="tel" maxLength={22} value={form.phone} onChange={e=>change('phone',e.target.value)} required/></label>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block text-sm font-semibold">Full name<input className={field} autoComplete="name" minLength={2} maxLength={100} value={form.name} onChange={e=>change('name',e.target.value)} required/></label>
-          <label className="block text-sm font-semibold">WhatsApp number<input className={field} type="tel" autoComplete="tel" maxLength={22} value={form.phone} onChange={e=>change('phone',e.target.value)} required/></label>
-        </div>
-        {estimate&&<div className="flex justify-between gap-3 rounded-xl border border-[#5b614d] p-3" aria-live="polite">
-          <div><strong>Estimated total</strong><p className="text-xs text-[#d7dac6]">{estimate.nights} {estimate.nights===1?'night':'nights'}{estimate.extraNights?' + '+estimate.extraNights+' timing '+(estimate.extraNights===1?'extra':'extras'):''}</p></div>
+        {estimate&&<div className="flex items-center justify-between gap-2 border-t border-white/15 pt-3" aria-live="polite">
+          <div><strong className="text-sm">Estimated total</strong><p className="text-xs text-[#d7dac6]">{estimate.nights} {estimate.nights===1?'night':'nights'}{estimate.extraNights?' + '+estimate.extraNights+' timing '+(estimate.extraNights===1?'extra':'extras'):''}</p></div>
           <strong>{amount(estimate.total)}</strong>
         </div>}
-        <p className="text-sm text-[#d7dac6]">We’ll confirm availability, the total, and payment on WhatsApp.</p>
         {error&&<p role="alert" className="text-sm text-[#ffb4a9]">{error}</p>}
-        <button className={button} type="submit" disabled={busy||!price}>{busy?'Saving…':'Submit & continue to WhatsApp'}</button>
+        <button className={button} type="submit" disabled={busy||!price}>{busy?'Saving…':'Continue on WhatsApp'}</button>
+        <p className="text-center text-xs text-[#d7dac6]">Availability and payment confirmed on WhatsApp.</p>
       </form>}
     </section>
   </main>
