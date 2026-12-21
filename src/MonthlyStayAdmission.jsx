@@ -1,0 +1,87 @@
+import { useRef, useState } from 'react'
+import { callStaybDriveId, encodeShortStayId } from './lib/staybDriveId'
+import './shortStayRequest.css'
+
+const field='mt-1 block w-full min-w-0 max-w-full rounded-xl border border-[#5b614d] bg-[#151e25] px-3 py-3 text-base text-[#f8f6ef]'
+const button='inline-flex w-full justify-center rounded-full bg-[#e8cd3e] px-4 py-3 font-semibold text-[#121914] disabled:opacity-50'
+const chat='https://wa.me/919633310117'
+const normalize = value => value.trim().replace(/[\s().-]/g,'')
+function getDetails(data) {
+  const phone=normalize(String(data.get('phone')||'')).replace(/^\+91(?=\d{10}$)/,'')
+  const number=normalize(String(data.get('emergencyPhone')||''))
+  const emergencyPhone=/^[6-9]\d{9}$/.test(number)?'+91'+number:number
+  const name=String(data.get('name')||'').trim()
+  const emergencyName=String(data.get('emergencyName')||'').trim()
+  if(name.length<2||emergencyName.length<2)throw Error('Enter your full name and your emergency contact’s name.')
+  if(!/^[6-9]\d{9}$/.test(phone))throw Error('Enter a valid Indian WhatsApp number.')
+  if(!/^\+[1-9]\d{7,14}$/.test(emergencyPhone))throw Error('Enter a valid emergency number. Include the country code for international numbers.')
+  if(data.get('rules')!=='on')throw Error('Confirm the StayB house rules before submitting.')
+  return {name,phone,emergencyName,emergencyPhone,rules:true}
+}
+
+export default function MonthlyStayAdmission(){
+  const [sent,setSent]=useState(false)
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+  const posting=useRef(false)
+  const attempt=useRef(null)
+  async function submit(event){
+    event.preventDefault()
+    if(posting.current||sent)return
+    setError('')
+    posting.current=true
+    setBusy(true)
+    try{
+      const data=new FormData(event.currentTarget)
+      const details=getDetails(data)
+      const proof=await encodeShortStayId(data.get('proof'))
+      const key=JSON.stringify(details)
+      if(attempt.current?.key!==key||attempt.current?.proof!==proof)
+        attempt.current={key,proof,id:crypto.randomUUID()}
+      try{
+        const answer=await callStaybDriveId('monthly-submit',attempt.current.id,{details,proof})
+        if(answer?.ok!==true)throw Error('Could not submit right now. Try again or message StayB.')
+      }catch(problem){
+        if(problem.code==='23505')throw Error('An admission was already received for this number. Message StayB if you need to change it.')
+        if(problem.code==='busy')throw Error('Please wait a minute and retry, or message StayB.')
+        if(problem.code==='22023'){attempt.current=null;throw Error('Check the details and choose a JPG, PNG, WebP or PDF, up to 5 MB.')}
+        throw Error('Could not submit right now. Retry with the same details and ID, or message StayB.')
+      }
+      attempt.current=null
+      setSent(true)
+    }catch(problem){setError(problem.message)}
+    finally{posting.current=false;setBusy(false)}
+  }
+  return <main className="min-h-screen bg-[#121914] text-[#f8f6ef] [color-scheme:dark]">
+    <header className="border-b border-white/15">
+      <div className="mx-auto max-w-xl px-5 py-5"><img src="/stayb/logo.png" width="110" height="40" alt="StayB"/></div>
+    </header>
+    <section className="mx-auto max-w-xl px-5 py-7">
+      <h1 className="text-3xl font-semibold tracking-tight">Monthly admission</h1>
+      {sent?<div className="mt-5 space-y-4" role="status">
+        <h2 className="text-xl font-semibold">Admission details received</h2>
+        <p className="text-[#d7dac6]">StayB will review your details. No payment was taken.</p>
+        <a href={chat} className={button}>Back to WhatsApp</a>
+      </div>:<>
+        <p className="mt-2 text-[#d7dac6]">Fill this in after arranging your stay with us.</p>
+        <form onSubmit={submit} className="mt-6 space-y-4">
+          <label className="block">Full name<input className={field} name="name" required maxLength={100} autoComplete="name"/></label>
+          <label className="block">WhatsApp number<input className={field} name="phone" required maxLength={20} type="tel" inputMode="tel" autoComplete="tel"/></label>
+          <fieldset className="space-y-3">
+            <legend className="font-semibold">Emergency contact</legend>
+            <label className="block">Name<input className={field} name="emergencyName" required maxLength={100}/></label>
+            <label className="block">Phone number<input className={field} name="emergencyPhone" required maxLength={24} type="tel" inputMode="tel"/></label>
+          </fieldset>
+          <label className="block">ID proof
+            <input className={field+' file:mr-3 file:rounded-md file:border-0 file:px-2 file:py-1'} name="proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required/>
+            <span className="mt-1 block text-sm text-[#d7dac6]">Photo or PDF, up to 5 MB. Kept private for admission.</span>
+          </label>
+          <label className="flex items-start gap-3"><input className="mt-1" name="rules" type="checkbox" required/><span>I agree to the StayB house rules shared with me.</span></label>
+          {error&&<p role="alert" className="text-sm text-[#ffc6bb]">{error}</p>}
+          <button className={button} type="submit" disabled={busy}>{busy?'Submitting…':'Submit admission'}</button>
+        </form>
+        <a href={chat} className="mt-5 inline-block text-sm text-[#d7dac6] underline">Need help? Message StayB</a>
+      </>}
+    </section>
+  </main>
+}

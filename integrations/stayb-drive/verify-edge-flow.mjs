@@ -68,6 +68,9 @@ const fetchMock=async (url,init)=>{
   return new Response(result,{headers:{"Content-Type":"application/json"}});
 };
 const names={
+  stayb_monthly_prepare:["p_id","p_name","p_phone","p_emergency_name","p_emergency_phone","p_rules","p_digest"],
+  stayb_monthly_finish:["p_id","p_file"],
+  stayb_monthly_drive_ref:["p_id"],
   stayb_drive_recovery:["p_ack"],
   stayb_drive_short_prepare:["p_id","p_kind","p_joining","p_resident","p_mobile","p_info","p_digest"],
   stayb_drive_short_finish:["p_id","p_file_id"],
@@ -93,7 +96,7 @@ function createClient(_url,key,opts){
         await db.exec("set test.uid='"+(auth.includes("authorized-manager")?manager:ordinary)+"'");
         const {rows}=await db.query("select public."+name+"("+keys.map((_,i)=>"$"+(i+1)).join(",")+") v",
           keys.map(k=>["p_info","p_payload"].includes(k)?JSON.stringify(args[k]):args[k]));
-        if(["stayb_drive_short_finish","stayb_drive_invite_finish","stayb_drive_staff_finish"].includes(name)&&simulateLostCommitResponse){simulateLostCommitResponse=false;return {error:{code:"XX000"}};}
+        if(["stayb_drive_short_finish","stayb_drive_invite_finish","stayb_drive_staff_finish","stayb_monthly_finish"].includes(name)&&simulateLostCommitResponse){simulateLostCommitResponse=false;return {error:{code:"XX000"}};}
         return {data:rows[0].v};
       }catch(error){return {error:{code:error.code||"fixture-error"}};}
       finally{await db.exec("reset role");}
@@ -155,6 +158,7 @@ try{
   await db.exec("begin");
   await db.exec(await readFile(new URL("../../supabase/migrations/20261221220000_stayb_drive_recovery.sql",import.meta.url),"utf8"));
   await db.exec("commit");
+  await db.exec(await readFile(new URL("../../supabase/migrations/20261221220100_stayb_monthly_admission.sql",import.meta.url),"utf8"));
   const {rows:[date]}=await db.query(`select ((now() at time zone 'Asia/Kolkata')::date)::text as joining,
     ((now() at time zone 'Asia/Kolkata')::date+1)::text as checkout`);
   const pdf=Buffer.from("%PDF-1.4\n% Synthetic mock proof; no real guest data.");
@@ -249,6 +253,27 @@ try{
   assert.equal(await tick(),204);
   for(const [file,prior] of beforeRecovery)assert.equal(file.trashed,prior);
   assert.equal((await db.query("select count(*)::int v from public.income_records")).rows[0].v,1);
+  const monthly={op:"monthly-submit",id:randomUUID(),proof:pdf.toString("base64"),details:{
+    name:"Synthetic monthly applicant",phone:"6000000002",emergencyName:"Synthetic contact",emergencyPhone:"+916000000003",rules:true}};
+  let originalFiles=files.size;
+  assert.deepEqual(await call({...monthly,details:{...monthly.details,rules:false}}),[400,{code:"invalid"}]);
+  assert.equal(files.size,originalFiles);
+  simulateLostCommitResponse=true;
+  assert.deepEqual(await call(monthly),[503,{code:"unavailable"}]);
+  assert.deepEqual(await call(monthly),[200,{ok:true}]);
+  assert.deepEqual(await call({...monthly,id:randomUUID()}),[409,{code:"duplicate"}]);
+  assert.equal(files.size,originalFiles+1);
+  assert.deepEqual(await call({op:"monthly-read",id:monthly.id},staffOrigin,"ordinary-user-fixture"),[403,{code:"forbidden"}]);
+  assert.deepEqual(await call({op:"monthly-read",id:monthly.id},staffOrigin,"authorized-manager-fixture"),
+    [200,{type:"application/pdf",base64:pdf.toString("base64")}]);
+  await db.exec("set role authenticated; set test.manager='no'");
+  assert.equal((await db.query("select id,full_name,submitted_at from public.stayb_monthly_admissions")).rows.length,0);
+  await db.exec("set test.manager='yes'");
+  assert.equal((await db.query("select id,full_name,submitted_at from public.stayb_monthly_admissions")).rows.length,1);
+  await assert.rejects(db.query("select file_id from public.stayb_monthly_admissions"),/permission denied/);
+  await db.exec("reset role");
+  assert.equal((await db.query("select phase from stayb_admission_private.drive_registry where upload=$1",[monthly.id])).rows[0].phase,"committed");
+  console.log("PASS: monthly admission fully linked, duplicate safe, emergency details private and manager ID read verified.");
   const oldObject="insert into storage.objects values('tenant-photos','" + org + "/proof.jpg')";
   await db.exec("set role authenticated");
   await db.exec(oldObject);

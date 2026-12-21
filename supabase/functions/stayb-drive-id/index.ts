@@ -130,10 +130,31 @@ Deno.serve(async req=>{
     const body=await readBody(req,maxBody);
     if(typeof body.id!=="string"||!idPattern.test(body.id))throw new RequestError("invalid",400);
     if(isGuest){
-      if(!["submit","invite-submit"].includes(body.op))throw new RequestError("forbidden",403);
+      if(!["submit","invite-submit","monthly-submit"].includes(body.op))throw new RequestError("forbidden",403);
       const { details }=body;
       if(!details||typeof details!=="object"||Array.isArray(details))throw new RequestError("invalid",400);
       const {proof,bytes,mime,digest}=await validatedProof(body.proof);
+      if(body.op==="monthly-submit"){
+        for(const [k,limit] of [["name",100],["phone",10],["emergencyName",100],["emergencyPhone",16]] as const)
+          if(typeof details[k]!=="string"||details[k].length>limit)throw new RequestError("invalid",400);
+        if(details.rules!==true)throw new RequestError("invalid",400);
+        const check=await service.rpc("stayb_monthly_prepare",{p_id:body.id,p_name:details.name,p_phone:details.phone,
+          p_emergency_name:details.emergencyName,p_emergency_phone:details.emergencyPhone,p_rules:true,p_digest:digest});
+        if(check.error){
+          if(check.error.code==="22023")return reply({code:"invalid"},400);
+          if(check.error.code==="23505")return reply({code:"duplicate"},409);
+          if(check.error.code==="55P03")return reply({code:"busy"},409);
+          throw new RequestError("unavailable",503);
+        }
+        if(check.data==="saved")return reply({ok:true});
+        if(check.data!=="ready")throw new RequestError("unavailable",503);
+        const upload=await drive("upload",body.id,mime,proof);
+        if(typeof upload.fileId!=="string"||!/^[A-Za-z0-9_-]{10,150}$/.test(upload.fileId)||upload.byteSize!==bytes.length)
+          throw new RequestError("unavailable",503);
+        const result=await service.rpc("stayb_monthly_finish",{p_id:body.id,p_file:upload.fileId});
+        if(result.error||result.data!==true)throw new RequestError("unavailable",503);
+        return reply({ok:true});
+      }
       if(body.op==="invite-submit"){
         if(typeof details.name!=="string"||details.name.length>100||typeof details.phone!=="string"||
           details.phone.length!==10||details.rules!==true)throw new RequestError("invalid",400);
@@ -203,9 +224,10 @@ Deno.serve(async req=>{
       if(finish.error||!finish.data?.path)throw new RequestError("unavailable",503);
       return reply(finish.data);
     }
-    if(!["read","remove","invite-read","staff-read"].includes(body.op))throw new RequestError("forbidden",403);
+    if(!["read","remove","invite-read","staff-read","monthly-read"].includes(body.op))throw new RequestError("forbidden",403);
     const ref=body.op==="invite-read"
       ? await caller.rpc("stayb_drive_invite_ref",{p_invite:body.id})
+      : body.op==="monthly-read" ? await caller.rpc("stayb_monthly_drive_ref",{p_id:body.id})
       : body.op==="staff-read" ? await caller.rpc("stayb_drive_staff_ref",{p_upload:body.id})
       : await caller.rpc("stayb_short_drive_ref",{p_request:body.id});
     if(ref.error)throw new RequestError(ref.error.code==="42501"?"forbidden":"unavailable",ref.error.code==="42501"?403:503);

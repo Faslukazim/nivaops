@@ -3,6 +3,7 @@ import { ReplyToRequest } from './BookingWhatsApp'
 import { SHORT_STAY_LINK, amount, isShortStay } from './ShortStayAdmission'
 import { describeShortStayRequest, isShortStayRequest } from './ShortStayRequest'
 import ShortStayAdmissionsPanel from './ShortStayAdmissionsPanel'
+import MonthlyAdmissionsPanel from './MonthlyAdmissionsPanel'
 import { FollowUpQueue } from './components/FollowUpQueue'
 import { supportsStayBEnquiries } from './utils/enquiryMatches'
 import { useEffect, useRef, useState } from 'react'
@@ -310,6 +311,7 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
           </ul>}
       </details>}
     </details>
+    {canDelete&&<MonthlyAdmissionsPanel/>}
     {canDelete&&<ShortStayAdmissionsPanel legacy={shortStays} refreshLegacy={refreshRequests}/>}
     {bookingRequests.length>0&&<details className="min-w-0 border-t border-border">
       <summary className="cursor-pointer py-3 text-sm font-semibold">Booking requests · {bookingRequests.length}</summary>
