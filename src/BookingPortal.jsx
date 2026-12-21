@@ -144,6 +144,42 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
   const [handledExpanded,setHandledExpanded]=useState(false)
   const [loadingHandled,setLoadingHandled]=useState(false)
   const [shortMessage,setShortMessage]=useState('')
+  const [idBusy,setIdBusy]=useState('')
+  const [confirmRemoveId,setConfirmRemoveId]=useState('')
+  async function requestId(row,remove=false){
+    if(idBusy)return
+    setIdBusy(row.id);setShortMessage('')
+    try{
+      const {data,error}=await supabase.rpc('stayb_short_request_id',{p_id:row.id,p_remove:remove})
+      if(error||!data)throw error||Error('No ID attached')
+      if(remove){
+        for(const update of [setRows,setHandled])update(current=>current.map(r=>r.id===row.id?{...r,short_id_attached:false}:r))
+        setConfirmRemoveId('')
+        setShortMessage('ID removed. The request was kept.')
+      }else{
+        const extension={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf'}[data.type]
+        if(!extension||!data.base64)throw Error('Unknown file')
+        const bytes=Uint8Array.from(atob(data.base64),c=>c.charCodeAt(0))
+        const url=URL.createObjectURL(new Blob([bytes],{type:data.type}))
+        const a=document.createElement('a')
+        a.href=url;a.download='stayb-guest-id.'+extension
+        document.body.appendChild(a);a.click();a.remove()
+        window.setTimeout(()=>URL.revokeObjectURL(url),30000)
+      }
+    }catch{setShortMessage(remove?'Could not remove the ID. Try again.':'Could not download the ID. Try again.')}
+    finally{setIdBusy('')}
+  }
+  function idActions(row){
+    if(!canDelete||!row.short_id_attached)return null
+    const confirming=confirmRemoveId===row.id
+    return <div className="flex flex-wrap items-center gap-x-3 text-xs">
+      <button type="button" className="min-h-11 font-semibold underline" disabled={!!idBusy}
+        onClick={()=>requestId(row)}>{idBusy===row.id?'Working…':'Download ID'}</button>
+      <button type="button" className="min-h-11 text-coral underline" disabled={!!idBusy}
+        onClick={()=>confirming?requestId(row,true):setConfirmRemoveId(row.id)}>{confirming?'Confirm remove ID':'Remove ID'}</button>
+      {confirming&&<button type="button" className="min-h-11 underline" disabled={!!idBusy} onClick={()=>setConfirmRemoveId('')}>Cancel</button>}
+    </div>
+  }
   const changingStatus=useRef(false)
   const [statusBusy,setStatusBusy]=useState(null)
   async function removeRequest(r){
@@ -189,7 +225,7 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
     if(!enabled||!expanded||!handledExpanded||!canDelete||!supabase)return
     let active=true
     setLoadingHandled(true)
-    supabase.from('stayb_requests').select('id,full_name,arrival,short_stay_resolution')
+    supabase.from('stayb_requests').select('id,full_name,arrival,short_stay_resolution,short_id_attached')
       .in('property_id',stayBRequestProperties).eq('closed',true).not('short_stay_resolution','is',null)
       .order('short_stay_resolved_at',{ascending:false}).limit(30).then(({data,error})=>{
         if(!active)return
@@ -252,6 +288,7 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
                 <option value="declined">Declined</option>
               </select>}
               {canDelete&&<button type="button" className="min-h-11 text-coral underline" disabled={!!deleting||!!statusBusy} onClick={()=>removeRequest(r)}>Delete request</button>}
+              {idActions(r)}
             </div>
           </li>
         })}
@@ -262,9 +299,10 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
         {loadingHandled?<p className="py-2 text-sm text-slate2" role="status">Loading…</p>:
           handled.length===0?<p className="py-2 text-sm text-slate2">No handled requests.</p>:
           <ul className="divide-y divide-border">
-            {handled.map(r=><li className="flex items-center justify-between gap-2 text-sm" key={r.id}>
+            {handled.map(r=><li className="flex flex-wrap items-center justify-between gap-2 text-sm" key={r.id}>
               <p className="min-w-0 break-words"><strong>{r.full_name}</strong> · {pretty(r.arrival)} · {r.short_stay_resolution==='confirmed'?'Confirmed':'Declined'}</p>
               <button type="button" className="min-h-11 shrink-0 underline" disabled={!!statusBusy||!!deleting} onClick={()=>setShortStatus(r,'open')}>Reopen</button>
+              {idActions(r)}
             </li>)}
           </ul>}
       </details>}
