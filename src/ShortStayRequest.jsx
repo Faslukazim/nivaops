@@ -205,7 +205,7 @@ export default function ShortStayRequest() {
         <label className="block min-w-0 text-sm font-semibold">Government photo ID
           <input name="proof" className={field+' text-sm file:mr-2 file:rounded-lg file:border-0 file:bg-[#f8f6ef] file:px-2 file:py-1 file:text-[#121914]'}
             type="file" accept={idTypes.join(',')} required disabled={busy} onChange={()=>setError('')}/>
-          <span className="mt-1 block text-xs font-normal text-[#d7dac6]">Photo or PDF, up to 5 MB. If using Aadhaar, upload a masked copy. StayB uses this to verify your identity. It won’t be sent on WhatsApp.</span>
+          <span className="mt-1 block text-xs font-normal text-[#d7dac6]">Photo or PDF, up to 5 MB. Your ID stays private and isn’t shared on WhatsApp.</span>
         </label>
         {estimate&&<div className="flex items-center justify-between gap-2 border-t border-white/15 pt-3" aria-live="polite">
           <div><strong className="text-sm">Estimated total</strong><p className="text-xs text-[#d7dac6]">{estimate.nights} {estimate.nights===1?'night':'nights'}{estimate.extraNights?' + '+estimate.extraNights+' timing '+(estimate.extraNights===1?'extra':'extras'):''}</p></div>
