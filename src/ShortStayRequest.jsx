@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { supabase } from './lib/supabase'
+import { callStaybDriveId, driveShortStayEnabled } from './lib/staybDriveId'
 import './shortStayRequest.css'
 import { dateInIndia } from './utils/receiptDate'
 import { amount, formatShortStayTime } from './ShortStayAdmission'
@@ -130,6 +131,7 @@ export default function ShortStayRequest() {
   const [recovery,setRecovery]=useState('')
   const [busy,setBusy]=useState(false)
   const posting=useRef(false)
+  const driveAttempt=useRef(null)
   const price=getShortStayPrice(form.room,form.food,form.arrival,form.checkout)
   const estimate=timePattern.test(form.arrivalTime)?getShortStayEstimate(price,earlyCheckInAddsNight(form.arrivalTime),false):null
   const change=(key,value)=>setForm(prev=>({
@@ -148,13 +150,24 @@ export default function ShortStayRequest() {
       let proof
       try{proof=await encodeShortStayId(idFile)}
       catch(err){setError(err.message);return}
-      const {error:failure}=await supabase.rpc('stayb_short_request_with_id',{...payload,id_base64:proof})
+      let failure
+      if(driveShortStayEnabled){
+        if(driveAttempt.current?.proof!==proof || driveAttempt.current?.details!==JSON.stringify(payload)){
+          driveAttempt.current={proof, details:JSON.stringify(payload), id:crypto.randomUUID()}
+        }
+        try { await callStaybDriveId('submit',driveAttempt.current.id,{details:payload,proof}) }
+        catch(err){ failure=err }
+      }else{
+        const result=await supabase.rpc('stayb_short_request_with_id',{...payload,id_base64:proof})
+        failure=result.error
+      }
       if(failure){
         if(failure.code==='23505')setRecovery(shortStayRecoveryWhatsApp(payload))
         else if(failure.code==='22023')setError('Check your details and choose a JPG, PNG, WebP or PDF up to 5 MB.')
         else throw failure
         return
       }
+      driveAttempt.current=null
       const url=shortStayWhatsApp(payload)
       setSent(url)
       try { window.location.assign(url) } catch { /* The saved confirmation has a manual WhatsApp link. */ }
