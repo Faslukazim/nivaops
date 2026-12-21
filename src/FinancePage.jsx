@@ -525,7 +525,13 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
     setError('');
     setExpenses([]);
     Promise.all([...financeIds.map(id => fetchExpenses(id, ym)), ...(includeShared ? [fetchCommonExpenses(organizationId, ym)] : [])]).then(results => results.flat())
-      .then(data => { if (current) setExpenses(data.filter(e => includeShared || !e.shared)); })
+      .then(data => {
+        if (!current) return;
+        setExpenses(data.filter(e => includeShared || !e.shared).sort((a, b) =>
+          (b.expenseDate || '').localeCompare(a.expenseDate || '') ||
+          String(a.id).localeCompare(String(b.id))
+        ));
+      })
       .catch(err => { if (current) setError(err.message || 'Could not load expenses.'); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
