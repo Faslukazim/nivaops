@@ -5,6 +5,7 @@ import { callStaybDriveId } from './lib/staybDriveId'
 const link='https://book.staybhostels.in/?stay=monthly'
 const date=new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'})
 const extensions={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf'}
+const fields=[['room','Room number'],['email','Email'],['address','Permanent address'],['admissionDate','Date of admission'],['rentDate','Rent date'],['bloodGroup','Blood group'],['emergencyInstitution','Emergency contact’s company / institute'],['occupation','Work or studies'],['institution','Company / institute'],['title','Job title / course'],['health','Medical notes']]
 const action='inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4'
 export default function MonthlyAdmissionsPanel(){
   const [open,setOpen]=useState(false)
@@ -18,7 +19,7 @@ export default function MonthlyAdmissionsPanel(){
     let active=true
     setRows(null);setError('')
     supabase.from('stayb_monthly_admissions')
-      .select('id,full_name,phone,emergency_name,emergency_phone,submitted_at')
+      .select('id,full_name,phone,emergency_name,emergency_phone,submitted_at,intake')
       .not('submitted_at','is',null).order('submitted_at',{ascending:false}).limit(50)
       .then(({data,error})=>{
         if(!active)return
@@ -27,20 +28,20 @@ export default function MonthlyAdmissionsPanel(){
       },()=>{if(active){setError('Could not load monthly admissions.');setRows([])}})
     return ()=>{active=false}
   },[open,revision])
-  async function download(row){
+  async function download(row,photo=false){
     if(busy)return
     setBusy(row.id);setError('')
     try{
-      const file=await callStaybDriveId('monthly-read',row.id)
+      const file=await callStaybDriveId(photo?'monthly-photo-read':'monthly-read',row.id)
       const ext=extensions[file?.type]
       if(!ext)throw Error('Missing document')
       const bytes=Uint8Array.from(atob(file.base64),c=>c.charCodeAt(0))
       const url=URL.createObjectURL(new Blob([bytes],{type:file.type}))
       const a=document.createElement('a')
-      a.href=url;a.download='stayb-monthly-id.'+ext
+      a.href=url;a.download=(photo?'stayb-monthly-photo.':'stayb-monthly-id.')+ext
       document.body.append(a);a.click();a.remove()
       setTimeout(()=>URL.revokeObjectURL(url),30000)
-    }catch{setError('Could not open the ID. Try again.')}
+    }catch{setError('Could not open the file. Try again.')}
     finally{setBusy('')}
   }
   return <details className="min-w-0 border-t border-border" onToggle={e=>setOpen(e.currentTarget.open)}>
@@ -59,7 +60,16 @@ export default function MonthlyAdmissionsPanel(){
           <p><strong>{r.full_name}</strong> · {r.phone}</p>
           <p className="text-slate2">Emergency: {r.emergency_name} · {r.emergency_phone}</p>
           <p className="text-slate2">{date.format(new Date(r.submitted_at))}</p>
-          <button className={action} type="button" disabled={!!busy} onClick={()=>download(r)}>{busy===r.id?'Opening…':'Download ID'}</button>
+          {r.intake&&<details className="mt-2"><summary className="cursor-pointer font-semibold">Admission details</summary>
+            <dl className="mt-2 grid gap-2 whitespace-pre-wrap break-words sm:grid-cols-2">
+              {fields.filter(([k])=>r.intake[k]).map(([k,label])=><div key={k}><dt className="text-slate2">{label}</dt><dd>{r.intake[k]}</dd></div>)}
+              <div><dt className="text-slate2">House rules</dt><dd>Agreed</dd></div>
+            </dl>
+          </details>}
+          <div className="flex flex-wrap gap-x-4">
+            <button className={action} type="button" disabled={!!busy} onClick={()=>download(r)}>{busy===r.id?'Opening…':'Download ID'}</button>
+            {r.intake&&<button className={action} type="button" disabled={!!busy} onClick={()=>download(r,true)}>Download photo</button>}
+          </div>
         </li>)}
       </ul>
     </div>}
