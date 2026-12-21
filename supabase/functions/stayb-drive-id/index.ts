@@ -130,7 +130,8 @@ Deno.serve(async req=>{
     const body=await readBody(req,maxBody);
     if(typeof body.id!=="string"||!idPattern.test(body.id))throw new RequestError("invalid",400);
     if(isGuest){
-      if(!["submit","invite-submit","monthly-submit","monthly-start","monthly-photo"].includes(body.op))throw new RequestError("forbidden",403);
+      if(body.op==="monthly-submit")return reply({code:"refresh_form"},410);
+      if(!["submit","invite-submit","monthly-start","monthly-photo"].includes(body.op))throw new RequestError("forbidden",403);
       if(body.op==="monthly-photo"){
         const {proof,bytes,mime,digest}=await validatedProof(body.proof);
         if(!mime.startsWith("image/"))throw new RequestError("invalid",400);
@@ -150,18 +151,20 @@ Deno.serve(async req=>{
       const { details }=body;
       if(!details||typeof details!=="object"||Array.isArray(details))throw new RequestError("invalid",400);
       const {proof,bytes,mime,digest}=await validatedProof(body.proof);
-      if(["monthly-submit","monthly-start"].includes(body.op)){
+      if(body.op==="monthly-start"){
         for(const [k,limit] of [["name",100],["phone",10],["emergencyName",100],["emergencyPhone",16]] as const)
           if(typeof details[k]!=="string"||details[k].length>limit)throw new RequestError("invalid",400);
         if(details.rules!==true)throw new RequestError("invalid",400);
-        const full=body.op==="monthly-start";
-        if(full&&(typeof body.photoDigest!=="string"||!/^[a-f0-9]{64}$/.test(body.photoDigest)||
-          !details.intake||typeof details.intake!=="object"||Array.isArray(details.intake)||JSON.stringify(details.intake).length>4200))
+        if(typeof body.photoDigest!=="string"||!/^[a-f0-9]{64}$/.test(body.photoDigest)||
+          !details.intake||typeof details.intake!=="object"||Array.isArray(details.intake)||JSON.stringify(details.intake).length>4200)
           throw new RequestError("invalid",400);
-        const check=await service.rpc(full?"stayb_monthly_full_prepare":"stayb_monthly_prepare",{
+        const required=["room","email","address","admissionDate","rentDate","bloodGroup","occupation","institution","title","emergencyInstitution","health"];
+        if(required.some(k=>typeof details.intake[k]!=="string"||!details.intake[k].trim()))
+          throw new RequestError("invalid",400);
+        const check=await service.rpc("stayb_monthly_full_prepare",{
           p_id:body.id,p_name:details.name,p_phone:details.phone,p_emergency_name:details.emergencyName,
           p_emergency_phone:details.emergencyPhone,p_rules:true,p_digest:digest,
-          ...(full?{p_photo_digest:body.photoDigest,p_intake:details.intake}:{})});
+          p_photo_digest:body.photoDigest,p_intake:details.intake});
         if(check.error){
           if(["22023","22007","22008"].includes(check.error.code))return reply({code:"invalid"},400);
           if(check.error.code==="23505")return reply({code:"duplicate"},409);
@@ -173,7 +176,7 @@ Deno.serve(async req=>{
         const upload=await drive("upload",body.id,mime,proof);
         if(typeof upload.fileId!=="string"||!/^[A-Za-z0-9_-]{10,150}$/.test(upload.fileId)||upload.byteSize!==bytes.length)
           throw new RequestError("unavailable",503);
-        const result=await service.rpc(full?"stayb_monthly_stage_id":"stayb_monthly_finish",{p_id:body.id,p_file:upload.fileId});
+        const result=await service.rpc("stayb_monthly_stage_id",{p_id:body.id,p_file:upload.fileId});
         if(result.error||result.data!==true)throw new RequestError("unavailable",503);
         return reply({ok:true});
       }

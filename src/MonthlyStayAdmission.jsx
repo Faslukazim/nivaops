@@ -18,6 +18,7 @@ function getDetails(data) {
   if(data.get('rules')!=='on')throw Error('Confirm the StayB house rules before submitting.')
   const keys=['room','email','address','admissionDate','rentDate','bloodGroup','occupation','institution','title','emergencyInstitution','health']
   const intake=Object.fromEntries(keys.map(k=>[k,String(data.get(k)||'').trim()]))
+  if(keys.some(k=>!intake[k]))throw Error('Complete every field. Enter None or Not applicable where appropriate.')
   return {name,phone,emergencyName,emergencyPhone,rules:true,intake}
 }
 
@@ -53,7 +54,7 @@ export default function MonthlyStayAdmission(){
       }catch(problem){
         if(problem.code==='23505')throw Error('An admission was already received for this number. Message StayB if you need to change it.')
         if(problem.code==='busy')throw Error('Please wait a minute and retry, or message StayB.')
-        if(problem.code==='22023'){attempt.current=null;throw Error('Check the details and choose a JPG, PNG, WebP or PDF, up to 5 MB.')}
+        if(problem.code==='22023'){attempt.current=null;throw Error('Complete every field and choose supported files up to 5 MB each.')}
         throw Error('Could not submit right now. Retry with the same details and ID, or message StayB.')
       }
       attempt.current=null
@@ -82,25 +83,25 @@ export default function MonthlyStayAdmission(){
             <label className="block min-w-0">Room number<input className={field} name="room" required maxLength={30}/></label>
             <label className="block min-w-0">Date of admission<input className={field+' appearance-none box-border [&::-webkit-date-and-time-value]:min-w-0 [&::-webkit-date-and-time-value]:text-left'} type="date" name="admissionDate" min="2000-01-01" required/></label>
             <label className="block min-w-0">Rent date<input className={field+' appearance-none box-border [&::-webkit-date-and-time-value]:min-w-0 [&::-webkit-date-and-time-value]:text-left'} type="date" name="rentDate" min="2000-01-01" required/></label>
-            <label className="block min-w-0">Blood group <span className="text-sm text-[#d7dac6]">(optional)</span>
-              <select className={field} name="bloodGroup"><option value="">Select</option>{['A+','A-','B+','B-','AB+','AB-','O+','O-','Unknown'].map(x=><option key={x}>{x}</option>)}</select>
+            <label className="block min-w-0">Blood group
+              <select className={field} name="bloodGroup" required defaultValue=""><option value="" disabled>Select</option>{['A+','A-','B+','B-','AB+','AB-','O+','O-','Unknown'].map(x=><option key={x}>{x}</option>)}</select>
             </label>
           </div>
           <fieldset className="space-y-3">
             <legend className="font-semibold">Emergency contact</legend>
             <label className="block">Name<input className={field} name="emergencyName" required maxLength={100}/></label>
             <label className="block">Phone number<input className={field} name="emergencyPhone" required maxLength={24} type="tel" inputMode="tel"/></label>
-            <label className="block">Company or institute <span className="text-sm text-[#d7dac6]">(if applicable)</span><input className={field} name="emergencyInstitution" maxLength={180}/></label>
+            <label className="block">Company or institute<input className={field} name="emergencyInstitution" required placeholder="Not applicable if none" maxLength={180}/></label>
           </fieldset>
           <fieldset className="space-y-3">
             <legend className="font-semibold">Work or studies</legend>
             <label className="block">Are you employed or studying?
               <select className={field} name="occupation" required defaultValue=""><option value="" disabled>Select</option><option>Employed</option><option>Studying</option><option>Other</option></select>
             </label>
-            <label className="block">Company or institute name <span className="text-sm text-[#d7dac6]">(if applicable)</span><input className={field} name="institution" maxLength={180}/></label>
-            <label className="block">Job title or course <span className="text-sm text-[#d7dac6]">(if applicable)</span><input className={field} name="title" maxLength={180}/></label>
+            <label className="block">Company or institute name<input className={field} name="institution" required placeholder="Not applicable if none" maxLength={180}/></label>
+            <label className="block">Job title or course<input className={field} name="title" required placeholder="Not applicable if none" maxLength={180}/></label>
           </fieldset>
-          <label className="block">Medical conditions, allergies or medications <span className="text-sm text-[#d7dac6]">(optional)</span><textarea className={field} name="health" rows={2} maxLength={600}/></label>
+          <label className="block">Medical conditions, allergies or medications<textarea className={field} name="health" required placeholder="None if there’s nothing to report" rows={2} maxLength={600}/></label>
           <label className="block">Your photo
             <input className={field+' file:mr-3 file:rounded-md file:border-0 file:px-2 file:py-1'} name="photo" type="file" accept="image/jpeg,image/png,image/webp" required/>
             <span className="mt-1 block text-sm text-[#d7dac6]">JPG, PNG or WebP, up to 5 MB.</span>
