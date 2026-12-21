@@ -68,6 +68,11 @@ const fetchMock=async (url,init)=>{
   return new Response(result,{headers:{"Content-Type":"application/json"}});
 };
 const names={
+  stayb_monthly_full_prepare:["p_id","p_name","p_phone","p_emergency_name","p_emergency_phone","p_rules","p_digest","p_photo_digest","p_intake"],
+  stayb_monthly_stage_id:["p_id","p_file"],
+  stayb_monthly_photo_prepare:["p_id","p_digest"],
+  stayb_monthly_photo_finish:["p_id","p_upload","p_file"],
+  stayb_monthly_photo_ref:["p_id"],
   stayb_monthly_prepare:["p_id","p_name","p_phone","p_emergency_name","p_emergency_phone","p_rules","p_digest"],
   stayb_monthly_finish:["p_id","p_file"],
   stayb_monthly_drive_ref:["p_id"],
@@ -95,8 +100,8 @@ function createClient(_url,key,opts){
         await db.exec(auth==="Bearer authorized-manager-fixture"?"set test.manager='yes'":"set test.manager='no'");
         await db.exec("set test.uid='"+(auth.includes("authorized-manager")?manager:ordinary)+"'");
         const {rows}=await db.query("select public."+name+"("+keys.map((_,i)=>"$"+(i+1)).join(",")+") v",
-          keys.map(k=>["p_info","p_payload"].includes(k)?JSON.stringify(args[k]):args[k]));
-        if(["stayb_drive_short_finish","stayb_drive_invite_finish","stayb_drive_staff_finish","stayb_monthly_finish"].includes(name)&&simulateLostCommitResponse){simulateLostCommitResponse=false;return {error:{code:"XX000"}};}
+          keys.map(k=>["p_info","p_payload","p_intake"].includes(k)?JSON.stringify(args[k]):args[k]));
+        if(["stayb_drive_short_finish","stayb_drive_invite_finish","stayb_drive_staff_finish","stayb_monthly_finish","stayb_monthly_photo_finish"].includes(name)&&simulateLostCommitResponse){simulateLostCommitResponse=false;return {error:{code:"XX000"}};}
         return {data:rows[0].v};
       }catch(error){return {error:{code:error.code||"fixture-error"}};}
       finally{await db.exec("reset role");}
@@ -159,6 +164,7 @@ try{
   await db.exec(await readFile(new URL("../../supabase/migrations/20261221220000_stayb_drive_recovery.sql",import.meta.url),"utf8"));
   await db.exec("commit");
   await db.exec(await readFile(new URL("../../supabase/migrations/20261221220100_stayb_monthly_admission.sql",import.meta.url),"utf8"));
+  await db.exec(await readFile(new URL("../../supabase/migrations/20261221220200_stayb_monthly_full_admission.sql",import.meta.url),"utf8"));
   const {rows:[date]}=await db.query(`select ((now() at time zone 'Asia/Kolkata')::date)::text as joining,
     ((now() at time zone 'Asia/Kolkata')::date+1)::text as checkout`);
   const pdf=Buffer.from("%PDF-1.4\n% Synthetic mock proof; no real guest data.");
@@ -274,6 +280,29 @@ try{
   await db.exec("reset role");
   assert.equal((await db.query("select phase from stayb_admission_private.drive_registry where upload=$1",[monthly.id])).rows[0].phase,"committed");
   console.log("PASS: monthly admission fully linked, duplicate safe, emergency details private and manager ID read verified.");
+  const pic=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ9sAAAAASUVORK5CYII=","base64");
+  const full={...monthly,op:"monthly-start",id:randomUUID(),photoDigest:createHash("sha256").update(pic).digest("hex"),
+    details:{...monthly.details,phone:"6000000004",intake:{room:"TEST",email:"dummy@example.invalid",address:"Synthetic address",
+      admissionDate:date.joining,rentDate:date.checkout,bloodGroup:"Unknown",occupation:"Studying",institution:"Synthetic",title:"Course",
+      emergencyInstitution:"Synthetic",health:"Synthetic only"}}};
+  const beforeFull=files.size;
+  assert.deepEqual(await call(full),[200,{ok:true}]);
+  assert.deepEqual(await call(full),[200,{ok:true}]);
+  assert.equal(files.size,beforeFull+1);
+  assert.deepEqual(await call({...full,op:"monthly-submit"}),[503,{code:"unavailable"}]);
+  assert.equal((await db.query("select submitted_at from public.stayb_monthly_admissions where id=$1",[full.id])).rows[0].submitted_at,null);
+  const photo={op:"monthly-photo",id:full.id,proof:pic.toString("base64")};
+  assert.deepEqual(await call({...photo,proof:pdf.toString("base64")}),[400,{code:"invalid"}]);
+  simulateLostCommitResponse=true;
+  assert.deepEqual(await call(photo),[503,{code:"unavailable"}]);
+  assert.deepEqual(await call(photo),[200,{ok:true}]);
+  const result=(await db.query("select submitted_at,intake,file_id from public.stayb_monthly_admissions where id=$1",[full.id])).rows[0];
+  assert.ok(result.submitted_at&&result.file_id); assert.equal(result.intake.health,"Synthetic only");
+  assert.equal(files.size,beforeFull+2);
+  assert.deepEqual(await call({op:"monthly-photo-read",id:full.id},staffOrigin,"ordinary-user-fixture"),[403,{code:"forbidden"}]);
+  assert.deepEqual(await call({op:"monthly-photo-read",id:full.id},staffOrigin,"authorized-manager-fixture"),
+    [200,{type:"image/png",base64:pic.toString("base64")}]);
+  console.log("PASS: complete monthly fields and two private uploads, atomic review, safe retry and manager boundaries.");
   const oldObject="insert into storage.objects values('tenant-photos','" + org + "/proof.jpg')";
   await db.exec("set role authenticated");
   await db.exec(oldObject);
