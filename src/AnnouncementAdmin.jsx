@@ -37,7 +37,7 @@ export default function AnnouncementAdmin(){
   const [visible,setVisible]=useState(false),[data,setData]=useState(null),[draft,setDraft]=useState(empty)
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
   const [query,setQuery]=useState(''),[review,setReview]=useState(false),[history,setHistory]=useState(false)
-  const [readiness,setReadiness]=useState(null),[checking,setChecking]=useState(false)
+  const [readiness,setReadiness]=useState(null),[checking,setChecking]=useState(false),[submitting,setSubmitting]=useState(false),[templateResult,setTemplateResult]=useState(null)
   const [poster,setPoster]=useState(null),[posterPreview,setPosterPreview]=useState(''),[posterDirty,setPosterDirty]=useState(false),[posterBusy,setPosterBusy]=useState(false)
   useEffect(()=>{
     if(!poster){setPosterPreview('');return}
@@ -67,10 +67,24 @@ export default function AnnouncementAdmin(){
     finally{setPosterBusy(false)}
   }
   async function checkBot(){
-    setChecking(true);setReadiness(null)
+    setChecking(true);setReadiness(null);setTemplateResult(null)
     try{const {data,error}=await supabase.functions.invoke('stayb-announcement-readiness',{body:{}});setReadiness(error?{state:'template_access_unavailable'}:data)}
     catch{setReadiness({state:'template_access_unavailable'})}finally{setChecking(false)}
   }
+  async function submitTemplates(){
+    if(submitting||checking)return
+    if(!window.confirm('Submit the two StayB image templates to Meta for approval? This will not send any messages to residents.'))return
+    setSubmitting(true);setTemplateResult(null)
+    try{
+      const {data,error}=await supabase.functions.invoke('stayb-announcement-readiness',{body:{action:'submit_templates',confirmed:true}})
+      if(error)throw error
+      setTemplateResult(data)
+    }catch{setTemplateResult({state:'request_unknown'})}
+    finally{setSubmitting(false)}
+  }
+  const templateLabels={stayb_resident_service_image:'Resident notice',stayb_greeting_image:'Greetings & marketing'}
+  const templateStates={APPROVED:'Approved',PENDING:'Pending Meta review',SUBMITTED:'Submitted for review',REJECTED:'Rejected by Meta',REVIEW_EXISTING:'Existing template needs review',REQUEST_FAILED:'Request failed'}
+  const setupRows=templateResult?.templates||readiness?.setup||[]
   async function run(op,payload={}){
     if(busy)return
     setBusy(true);setError('');setNotice('')
@@ -161,12 +175,24 @@ export default function AnnouncementAdmin(){
         {draft.id&&<button type="button" className="min-h-11 text-slate2" disabled={busy||posterBusy} onClick={newDraft}>New</button>}
       </div>
       <div className="border-t border-border pt-3 space-y-2">
-        <button type="button" className="font-semibold text-tint min-h-11" onClick={checkBot} disabled={checking}>{checking?'Checking Meta…':'Check bot template access'}</button>
+        <button type="button" className="font-semibold text-tint min-h-11" onClick={checkBot} disabled={checking||submitting}>{checking?'Checking Meta…':'Check bot template access'}</button>
         {readiness&&<div role="status" className="text-xs text-slate2">
           {readiness.state==='verified'?<><p>StayB notification number verified. {readiness.approved.length} approved utility or marketing templates{readiness.complete?' found.':' shown; list may be incomplete.'}</p>
             {readiness.approved.length>0&&<details className="mt-2"><summary className="cursor-pointer">Approved templates</summary><ul className="mt-1 max-h-40 overflow-y-auto">{readiness.approved.map(t=><li key={t.name+t.language} className="py-1 break-all">{t.name} · {t.category} · {t.language}{t.format==='IMAGE'?' · Image':''}</li>)}</ul></details>}</>:
             <p>{readiness.state==='account_unverified'?'The template account does not yet match the StayB notification number.':readiness.state==='missing_token'?'The notification bot token is not available.':readiness.state==='meta_permission_denied'?'Meta denied template access. Check the WhatsApp Business Management permission.':readiness.state==='meta_token_invalid'?'Meta reports an invalid or expired bot token.':readiness.state==='meta_account_access_failed'?'Meta could not access the bot’s WhatsApp Business account.': 'Meta template access could not be verified.'}</p>}
           {readiness.stage&&<p className="mt-1">Check: {readiness.stage}{readiness.code?' · Meta code '+readiness.code:''}</p>}
+        </div>}
+        {readiness?.state==='verified'&&readiness.canSubmit&&<div className="rounded-xl bg-mist p-3 space-y-2">
+          <p className="font-semibold">Announcement templates</p>
+          <p className="text-xs text-slate2">Two reusable image templates with fixed text. Meta approval is required once.</p>
+          <details className="text-xs text-slate2"><summary className="cursor-pointer">Template wording</summary>
+            <p className="mt-2"><strong>Resident notice:</strong> StayB resident service notice. Please see the attached update regarding your stay.</p>
+            <p className="mt-2"><strong>Greetings &amp; marketing:</strong> A message from StayB Hostels.</p>
+          </details>
+          {setupRows.length>0&&<ul className="space-y-1 text-xs" aria-live="polite">{setupRows.map(t=><li key={t.name}><strong>{templateLabels[t.name]||t.name}</strong> · {templateStates[t.status]||t.status}{t.stage?' · '+t.stage:''}{t.code?' (Meta '+t.code+')':''}</li>)}</ul>}
+          {templateResult&&!templateResult.templates&&<p role="alert" className="text-xs text-amber-800">{templateResult.state==='app_unverified'?'Could not verify the bot app for sample upload.':'Template submission could not be confirmed. Check access again before retrying.'}</p>}
+          <button type="button" className={primary} disabled={submitting||checking||setupRows.length===2&&setupRows.every(t=>!['REQUEST_FAILED'].includes(t.status))} onClick={submitTemplates}>{submitting?'Submitting to Meta…':'Submit both templates for approval'}</button>
+          <p className="text-xs text-slate2">For approval only. No resident message or campaign is sent.</p>
         </div>}
         <p className="text-xs text-slate2">Bot sending is not enabled yet. Approved templates and confirmed recipient permission are required. Drafts are not sent.</p>
       </div>

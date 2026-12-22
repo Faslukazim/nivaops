@@ -1,4 +1,5 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2'
+import { templateDefinitions } from './templates.ts'
 const org='d58a3cb8-9b68-4947-b743-0da9f0e27a41'
 const expectedSender='1539168735945069'
 const historicAccount='1395163468817624'
@@ -18,18 +19,24 @@ Deno.serve(async req=>{
   if(error||!data.user)return json({error:'Sign in required'},401)
   const {data:member,error:membershipError}=await db.from('memberships').select('role').eq('user_id',data.user.id).eq('organization_id',org).in('role',['owner','manager']).limit(1).maybeSingle()
   if(membershipError||!member)return json({error:'Manager access required'},403)
+  const request=await req.json().catch(()=>({}))
+  const submit=request?.action==='submit_templates'
+  if(request?.action!==undefined&&!submit)return json({error:'Invalid action'},400)
+  if(submit&&(member.role!=='owner'||request.confirmed!==true))return json({error:'Owner confirmation required'},403)
   const token=Deno.env.get('WHATSAPP_ACCESS_TOKEN')
   if(!token)return json({state:'missing_token'})
   let stage='account verification',code:number|undefined
   try{
-    const call=async(path:string)=>{
+    const call=async(path:string,init:RequestInit={})=>{
       code=undefined
-      const response=await fetch('https://graph.facebook.com/v25.0/'+path,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(7000)})
+      const headers=new Headers(init.headers)
+      if(!headers.has('Authorization'))headers.set('Authorization','Bearer '+token)
+      const response=await fetch('https://graph.facebook.com/v25.0/'+path,{...init,headers,signal:AbortSignal.timeout(12000)})
       const payload=await response.json().catch(()=>null)
       if(!response.ok||payload?.error){
         const value=payload?.error?.code
         code=Number.isInteger(value)?value:undefined
-        throw Error('Meta denied read access')
+        throw Error('Meta request failed')
       }
       if(!payload)throw Error('Invalid Meta response')
       return payload
@@ -62,13 +69,66 @@ Deno.serve(async req=>{
       if(denied)throw Error('Account access not verified')
       return json({state:'account_unverified',stage})
     }
+    if(submit){
+      // Resolve the app using subscriptions of the verified StayB WABA.
+      // Never use another WABA, an arbitrary app or user-supplied content.
+      stage='bot app verification'
+      const apps=await call(account+'/subscribed_apps')
+      const subscribed=(Array.isArray(apps.data)?apps.data:[]).map((x:any)=>x.whatsapp_business_api_data||x).filter((x:any)=>typeof x.id==='string'&&/^\d{10,25}$/.test(x.id))
+      const configuredApp=Deno.env.get('WHATSAPP_APP_ID')
+      const named=subscribed.filter((x:any)=>String(x.name||'').toLowerCase()==='stayb bot')
+      const selected=configuredApp?subscribed.filter((x:any)=>x.id===configuredApp):named.length===1?named:subscribed.length===1?subscribed:[]
+      if(selected.length!==1)return json({state:'app_unverified',stage})
+      const app=selected[0].id
+      const results=[]
+      for(const def of templateDefinitions){
+        try{
+          stage='find existing template'
+          const current=await call(account+'/message_templates?name='+encodeURIComponent(def.name)+'&fields=id,name,status,category,language,components&limit=50')
+          if(!Array.isArray(current.data))throw Error('Template list unavailable')
+          const found=current.data.find((x:any)=>x.name===def.name&&x.language===def.language)
+          if(found){
+            const header=found.components?.find((c:any)=>c.type==='HEADER')
+            const body=found.components?.find((c:any)=>c.type==='BODY')
+            const matches=header?.format==='IMAGE'&&body?.text===def.body&&found.category===def.category
+            results.push({name:def.name,category:found.category,status:matches?found.status:'REVIEW_EXISTING',existing:true})
+            continue
+          }
+          if(current.paging?.next)throw Error('Cannot verify duplicate absence')
+          const bytes=Uint8Array.from(atob(def.sample),c=>c.charCodeAt(0))
+          stage='upload sample'
+          const session=await call(app+'/uploads?file_name='+encodeURIComponent(def.name+'.jpg')+'&file_length='+bytes.length+'&file_type=image%2Fjpeg',{method:'POST'})
+          if(typeof session.id!=='string'||!session.id.startsWith('upload:')||session.id.includes('..')||!/^upload:[A-Za-z0-9_+\-=:./?&%]+$/.test(session.id))throw Error('Invalid upload session')
+          const uploaded=await call(session.id,{method:'POST',headers:{Authorization:'OAuth '+token,'file_offset':'0','Content-Type':'application/octet-stream'},body:bytes})
+          if(typeof uploaded.h!=='string'||!uploaded.h)throw Error('Missing sample handle')
+          stage='submit to Meta'
+          const created=await call(account+'/message_templates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+            name:def.name,category:def.category,language:def.language,components:[
+              {type:'HEADER',format:'IMAGE',example:{header_handle:[uploaded.h]}},
+              {type:'BODY',text:def.body}
+            ]
+          })})
+          if(!created.id)throw Error('Meta did not confirm template')
+          results.push({name:def.name,category:created.category||def.category,status:created.status||'SUBMITTED'})
+        }catch{
+          results.push({name:def.name,category:def.category,status:'REQUEST_FAILED',stage,...(code===undefined?{}:{code})})
+        }
+      }
+      // This action registers templates only. No messages API is called.
+      return json({state:'template_results',templates:results})
+    }
     stage='template listing'
-    let cursor='',approved:{name:string;category:string;language:string;format:string}[]=[],total=0,complete=false
+    let cursor='',setup:any[]=[],approved:{name:string;category:string;language:string;format:string}[]=[],total=0,complete=false
     for(let page=0;page<5;page++){
       const templates=await call(account+'/message_templates?fields=name,status,category,language,components&limit=100'+(cursor?'&after='+encodeURIComponent(cursor):''))
       if(!Array.isArray(templates.data))throw Error('Templates unavailable')
       total+=templates.data.length
       for(const t of templates.data){
+        const def=templateDefinitions.find(d=>d.name===t.name&&d.language===t.language)
+        if(def){
+          const match=t.category===def.category&&t.components?.find((c:any)=>c.type==='HEADER')?.format==='IMAGE'&&t.components?.find((c:any)=>c.type==='BODY')?.text===def.body
+          setup.push({name:t.name,category:t.category,status:match?t.status:'REVIEW_EXISTING'})
+        }
         if(t.status!=='APPROVED'||!['UTILITY','MARKETING'].includes(t.category)||typeof t.name!=='string'||typeof t.language!=='string')continue
         const header=Array.isArray(t.components)?t.components.find((c:{type:string})=>c.type==='HEADER'):null
         approved.push({name:t.name,category:t.category,language:t.language,format:header?.format==='IMAGE'?'IMAGE':'TEXT_OR_OTHER'})
@@ -77,7 +137,7 @@ Deno.serve(async req=>{
       cursor=templates.paging?.cursors?.after||''
       if(!cursor)break
     }
-    return json({state:'verified',approved:approved.slice(0,100),total,complete})
+    return json({state:'verified',approved:approved.slice(0,100),total,complete,setup,canSubmit:member.role==='owner'})
   }catch{
     const state=code===190?'meta_token_invalid':code===10||code===200?'meta_permission_denied':stage==='template listing'?'template_access_unavailable':'meta_account_access_failed'
     return json({state,stage,...(code===undefined?{}:{code})})
