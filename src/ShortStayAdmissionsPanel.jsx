@@ -93,10 +93,10 @@ export default function ShortStayAdmissionsPanel({legacy, refreshLegacy}) {
   }
 
   return <details className="min-w-0 border-t border-border" onToggle={event=>setExpanded(event.currentTarget.open)}>
-    <summary className="cursor-pointer py-3 text-sm font-semibold">Short-stay admissions</summary>
+    <summary className="cursor-pointer py-3 text-sm font-semibold">Legacy short-stay invitations</summary>
     {expanded&&<div className="pb-3 text-sm">
       <form onSubmit={createLink} className="space-y-2">
-        <p className="text-slate2">Enter the agreed timings and price. The guest link is for one submission and expires in 48 hours.</p>
+        <p className="text-slate2">Legacy invitation tool. For new short stays, use Share forms. These individual links expire in 48 hours.</p>
         <label className="block min-w-0">Check-in (IST)<input className={field} type="datetime-local" required min={today+'T00:00'} value={draft.p_in} onChange={e=>change('p_in',e.target.value)}/></label>
         <label className="block min-w-0">Checkout (IST)<input className={field} type="datetime-local" required min={today+'T00:00'} value={draft.p_out} onChange={e=>change('p_out',e.target.value)}/></label>
         <label className="block">Stay price (₹)<input className={field} type="number" min="0" max="100000" step="0.01" required value={draft.p_price} onChange={e=>change('p_price',e.target.value)}/></label>
