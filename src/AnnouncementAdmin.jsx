@@ -1,7 +1,32 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { ChevronDown, RefreshCw } from 'lucide-react'
 import { supabase } from './lib/supabase'
 
+const posterBucket='stayb-announcement-posters'
+const posterPath=id=>id+'/poster.jpg'
+const posterLimit=1024*1024
+// Re-encode photos into a bounded, WhatsApp-friendly JPEG, without EXIF.
+async function preparePoster(file){
+  if(!file?.type?.startsWith('image/')||file.type==='image/svg+xml'||file.size>20*1024*1024)throw Error('Choose a photo or image under 20 MB.')
+  const url=URL.createObjectURL(file)
+  try{
+    const img=new Image()
+    img.src=url
+    await img.decode()
+    if(!img.naturalWidth||!img.naturalHeight)throw Error('Invalid image')
+    const scale=Math.min(1,1800/Math.max(img.naturalWidth,img.naturalHeight))
+    const canvas=document.createElement('canvas')
+    canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale))
+    const ctx=canvas.getContext('2d')
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height)
+    ctx.drawImage(img,0,0,canvas.width,canvas.height)
+    for(const quality of [0.88,0.74,0.58,0.42]){
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality))
+      if(blob&&blob.size<=posterLimit)return blob
+    }
+    throw Error('Image is too large')
+  }finally{URL.revokeObjectURL(url)}
+}
 const empty={title:'',body:'',category:'notice',audience:'all',media:false}
 const field='mt-1 block min-w-0 w-full rounded-xl border border-border bg-white p-3 text-sm text-ink'
 const primary='min-h-11 rounded-xl bg-green px-4 py-2 text-sm font-semibold text-white disabled:opacity-50'
@@ -13,6 +38,34 @@ export default function AnnouncementAdmin(){
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
   const [query,setQuery]=useState(''),[review,setReview]=useState(false),[history,setHistory]=useState(false)
   const [readiness,setReadiness]=useState(null),[checking,setChecking]=useState(false)
+  const [poster,setPoster]=useState(null),[posterPreview,setPosterPreview]=useState(''),[posterDirty,setPosterDirty]=useState(false),[posterBusy,setPosterBusy]=useState(false)
+  useEffect(()=>{
+    if(!poster){setPosterPreview('');return}
+    const url=URL.createObjectURL(poster)
+    setPosterPreview(url)
+    return ()=>URL.revokeObjectURL(url)
+  },[poster])
+  async function selectPoster(file){
+    if(!file)return
+    setPosterBusy(true);setError('');setNotice('')
+    try{setPoster(await preparePoster(file));setPosterDirty(true);change('media',true)}
+    catch{setError('Could not open this image. Try a JPG or PNG under 20 MB.')}
+    finally{setPosterBusy(false)}
+  }
+  function newDraft(){
+    setDraft(empty);setPoster(null);setPosterDirty(false);setNotice('');setError('')
+  }
+  async function openDraft(d){
+    setDraft(d);setPoster(null);setPosterDirty(false);setError('');setNotice('Draft opened.')
+    if(!d.media)return
+    setPosterBusy(true)
+    try{
+      const {data,error}=await supabase.storage.from(posterBucket).download(posterPath(d.id))
+      if(error||!data)throw Error('No poster')
+      setPoster(data)
+    }catch{setError('No saved poster could be opened. Add the image again or remove it from the draft.')}
+    finally{setPosterBusy(false)}
+  }
   async function checkBot(){
     setChecking(true);setReadiness(null)
     try{const {data,error}=await supabase.functions.invoke('stayb-announcement-readiness',{body:{}});setReadiness(error?{state:'template_access_unavailable'}:data)}
@@ -22,10 +75,32 @@ export default function AnnouncementAdmin(){
     if(busy)return
     setBusy(true);setError('');setNotice('')
     try{
-      const {data:result,error:failure}=await supabase.rpc('stayb_announcement_admin',{op,payload})
-      if(failure)throw failure
-      setData(result)
-      if(op==='save'){setDraft(x=>({...x,id:result.saved}));setNotice('Draft saved. Nothing sent.')}
+      async function rpc(body){
+        const {data:result,error:failure}=await supabase.rpc('stayb_announcement_admin',{op,payload:body})
+        if(failure)throw failure
+        setData(result)
+        return result
+      }
+      if(op==='save'){
+        const prior=data?.drafts?.find(d=>d.id===payload.id)
+        // Ensure an actual draft exists before attaching an image. Preserve the
+        // previous attachment state until the new upload succeeds.
+        const result=await rpc({...payload,media:posterDirty?Boolean(prior?.media):payload.media})
+        const id=result.saved
+        setDraft(x=>({...x,id}))
+        if(posterDirty){
+          if(payload.media&&poster){
+            const {error:uploadError}=await supabase.storage.from(posterBucket).upload(posterPath(id),poster,{contentType:'image/jpeg',upsert:true,cacheControl:'0'})
+            if(uploadError){setError('Text saved, but the poster upload failed. Keep the image selected and tap Save draft to retry.');return}
+          }else{
+            const {error:removeError}=await supabase.storage.from(posterBucket).remove([posterPath(id)])
+            if(removeError){setError('Text saved, but the poster could not be removed. Tap Save draft to retry.');return}
+          }
+          await rpc({...payload,id})
+          setPosterDirty(false)
+        }
+        setNotice('Draft saved. Nothing sent.')
+      }else await rpc(payload)
       if(op==='consent')setNotice('Permission updated.')
     }catch{setError('Could not save or load announcements. Refresh and try again.')}
     finally{setBusy(false)}
@@ -56,8 +131,16 @@ export default function AnnouncementAdmin(){
       </div>
       <label className="block">Draft title<input className={field} value={draft.title} maxLength={100} placeholder="Mess holiday reminder" onChange={e=>change('title',e.target.value)}/></label>
       <label className="block">Message<textarea className={field} rows={4} value={draft.body} maxLength={1024} placeholder="Dear residents…" onChange={e=>change('body',e.target.value)}/></label>
-      <label className="flex items-center gap-2"><input type="checkbox" checked={draft.media} onChange={e=>change('media',e.target.checked)}/>Include a poster (planned)</label>
-      {draft.media&&<p className="text-xs text-slate2">Keep the image on your device. Image delivery will need an approved media template.</p>}
+      <div className="space-y-2">
+        <label className="block">Poster <span className="text-slate2">(optional)</span>
+          <input type="file" accept="image/*" className={field+" max-w-full file:mr-2 file:rounded-lg file:border-0 file:bg-mist file:px-3 file:py-2 file:text-sm"} disabled={busy||posterBusy}
+            onChange={e=>{const file=e.target.files?.[0];e.target.value='';selectPoster(file)}}/>
+        </label>
+        {posterBusy&&<p role="status" className="text-xs text-slate2">Opening image…</p>}
+        {posterPreview&&<img src={posterPreview} alt="Announcement poster preview" className="max-h-56 max-w-full rounded-xl border border-border object-contain"/>}
+        {draft.media&&<button type="button" disabled={busy||posterBusy} className="text-sm font-medium text-red-700" onClick={()=>{setPoster(null);setPosterDirty(true);change('media',false)}}>Remove poster</button>}
+        <p className="text-xs text-slate2">Saved privately with the draft. Automatic delivery still requires an approved image template.</p>
+      </div>
       {data&&<div className="rounded-xl bg-mist p-3">
         <p className="font-semibold">{scope.length} active residents · {eligible.length} eligible</p>
         <p className="mt-1 text-xs text-slate2">{noConsent} permission not confirmed · {invalid} numbers to review</p>
@@ -75,9 +158,9 @@ export default function AnnouncementAdmin(){
         </div>}
       </div>}
       <div className="flex flex-wrap gap-3">
-        <button type="button" className={primary} disabled={busy||!draft.title.trim()||!draft.body.trim()||!data} onClick={()=>run('save',draft)}>Save draft</button>
+        <button type="button" className={primary} disabled={busy||posterBusy||!draft.title.trim()||!draft.body.trim()||!data||(draft.media&&!poster)} onClick={()=>run('save',draft)}>{busy?'Saving…':'Save draft'}</button>
         <button type="button" className="min-h-11 font-semibold text-tint" disabled={!draft.body.trim()} onClick={async()=>{try{await navigator.clipboard.writeText(draft.body);setNotice('Message copied. Nothing sent.')}catch{setNotice('Select the message to copy it.')}}}>Copy text</button>
-        {draft.id&&<button type="button" className="min-h-11 text-slate2" onClick={()=>setDraft(empty)}>New</button>}
+        {draft.id&&<button type="button" className="min-h-11 text-slate2" disabled={busy||posterBusy} onClick={newDraft}>New</button>}
       </div>
       <div className="border-t border-border pt-3 space-y-2">
         <button type="button" className="font-semibold text-tint min-h-11" onClick={checkBot} disabled={checking}>{checking?'Checking Meta…':'Check bot template access'}</button>
@@ -90,7 +173,7 @@ export default function AnnouncementAdmin(){
       </div>
       {data?.drafts?.length>0&&<div className="border-t border-border pt-3">
         <button type="button" className="flex w-full items-center justify-between font-semibold" aria-expanded={history} onClick={()=>setHistory(!history)}>Saved drafts · {data.drafts.length}<ChevronDown size={16}/></button>
-        {history&&<div className="mt-2 divide-y divide-border">{data.drafts.map(d=><button type="button" key={d.id} className="block w-full py-3 text-left" onClick={()=>{setDraft(d);setNotice('Draft opened.')}}><span className="font-semibold">{d.title}</span><span className="block text-xs text-slate2">{categoryLabel(d.category)} · {audienceLabel(d.audience)} · Draft</span></button>)}</div>}
+        {history&&<div className="mt-2 divide-y divide-border">{data.drafts.map(d=><button type="button" key={d.id} className="block w-full py-3 text-left" disabled={busy||posterBusy} onClick={()=>openDraft(d)}><span className="font-semibold">{d.title}</span><span className="block text-xs text-slate2">{categoryLabel(d.category)} · {audienceLabel(d.audience)} · Draft</span></button>)}</div>}
       </div>}
     </div>}
   </section>
