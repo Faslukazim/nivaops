@@ -38,14 +38,14 @@ export async function storeStaybStaffId(kind, target, file, details = {}) {
   return callStaybDriveId('staff-submit', attempts.get(key), {kind, target, details, proof})
 }
 export function staffDriveId(path) {
-  const prefix = stayBOrg + '/drive-id/'
-  if (!path?.startsWith(prefix)) return null
+  const prefix = [stayBOrg + '/drive-id/',stayBOrg + '/monthly-id/'].find(p=>path?.startsWith(p))
+  if (!prefix) return null
   const id = path.slice(prefix.length)
   return /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id) ? id : null
 }
 export async function readStaybStaffId(path) {
   const id = staffDriveId(path)
   if (!id) return null
-  const file = await callStaybDriveId('staff-read', id)
+  const file = await callStaybDriveId(path.startsWith(stayBOrg+'/monthly-id/')?'monthly-read':'staff-read', id)
   return file ? new Blob([Uint8Array.from(atob(file.base64), c => c.charCodeAt(0))], {type:file.type}) : null
 }

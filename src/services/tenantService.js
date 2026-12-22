@@ -180,10 +180,10 @@ export async function createTenant(tenant) {
     return newTenant;
   }
 
-  const { requestId = crypto.randomUUID(), previousStayId, moveInReceipt, ...input } = tenant;
+  const { requestId = crypto.randomUUID(), previousStayId, moveInReceipt, monthlyAdmissionId, ...input } = tenant;
   const depositAmount = Number(input.depositAmount ?? 0);
   const admissionFee = Number(input.admissionFee ?? 0);
-  const { data: occupancy, error } = await supabase.rpc(moveInReceipt ? 'admit_tenant_with_receipt' : previousStayId ? 'readmit_tenant' : 'admit_tenant', {
+  const { data: occupancy, error } = await supabase.rpc(monthlyAdmissionId ? 'admit_monthly_form' : moveInReceipt ? 'admit_tenant_with_receipt' : previousStayId ? 'readmit_tenant' : 'admit_tenant', {
     ...(moveInReceipt && { p_receipt: moveInReceipt }),
     ...(previousStayId && { p_previous: previousStayId }),
     p_request: requestId,

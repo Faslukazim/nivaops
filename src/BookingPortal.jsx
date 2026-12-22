@@ -345,7 +345,7 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
           </ul>}
       </details>}
     </details>
-    {canDelete&&<MonthlyAdmissionsPanel/>}
+    {canDelete&&<MonthlyAdmissionsPanel onAssign={row=>onOpen(row,'monthly-admission')}/>}
     {canDelete&&<ShortStayAdmissionsPanel legacy={shortStays} refreshLegacy={refreshRequests}/>}
     {bookingRequests.length>0&&<details className="min-w-0 border-t border-border">
       <summary className="cursor-pointer py-3 text-sm font-semibold">Booking requests · {bookingRequests.length}</summary>
