@@ -77,7 +77,7 @@ export default function MonthlyStayAdmission(){
         <p className="mt-4 text-lg font-semibold">Submitting your admission…</p>
         <p className="mt-2 text-sm text-[#d7dac6]">Uploading your photo and ID. Please keep this page open until the submission is complete.</p>
       </div>
-    </div>
+    </div>}
     <header className="border-b border-white/15">
       <div className="mx-auto max-w-xl px-5 py-5"><img src="/stayb/logo.png" width="110" height="40" alt="StayB"/></div>
     </header>
