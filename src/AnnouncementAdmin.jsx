@@ -30,7 +30,7 @@ async function preparePoster(file){
 const empty={title:'',body:'',category:'notice',audience:'all',media:false}
 const field='mt-1 block min-w-0 w-full rounded-xl border border-border bg-white p-3 text-sm text-ink'
 const primary='min-h-11 rounded-xl bg-green px-4 py-2 text-sm font-semibold text-white disabled:opacity-50'
-const categoryLabel=c=>c==='marketing'?'Greetings & marketing':'Resident notice'
+const categoryLabel=c=>c==='marketing'?'Greetings':'Resident notice'
 const audienceLabel=a=>({all:'Both properties',stayb:'StayB',elite:'StayB Elite'})[a]
 export const eligibleRecipient=(row,category)=>Boolean(row.phone && !row.duplicate && row[category]===true)
 export default function AnnouncementAdmin(){
@@ -82,7 +82,7 @@ export default function AnnouncementAdmin(){
     }catch{setTemplateResult({state:'request_unknown'})}
     finally{setSubmitting(false)}
   }
-  const templateLabels={stayb_resident_service_image:'Resident notice',stayb_greeting_image:'Greetings & marketing'}
+  const templateLabels={stayb_resident_service_image:'Resident notice',stayb_greeting_image:'Greetings'}
   const templateStates={APPROVED:'Approved',PENDING:'Pending Meta review',SUBMITTED:'Submitted for review',REJECTED:'Rejected by Meta',REVIEW_EXISTING:'Existing template needs review',REQUEST_FAILED:'Request failed'}
   const setupRows=templateResult?.templates||readiness?.setup||[]
   async function run(op,payload={}){
@@ -138,7 +138,7 @@ export default function AnnouncementAdmin(){
       <div className="flex items-center justify-between gap-2"><strong>New draft</strong>
         <button aria-label="Refresh current residents" type="button" disabled={busy} onClick={()=>run('list')}><RefreshCw size={19}/></button></div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label>Type<select className={field} value={draft.category} onChange={e=>change('category',e.target.value)}><option value="notice">Resident notice</option><option value="marketing">Greetings &amp; marketing</option></select></label>
+        <label>Type<select className={field} value={draft.category} onChange={e=>change('category',e.target.value)}><option value="notice">Resident notice</option><option value="marketing">Greetings</option></select></label>
         <label>Audience<select className={field} value={draft.audience} onChange={e=>change('audience',e.target.value)}><option value="all">Both properties</option><option value="stayb">StayB</option><option value="elite">StayB Elite</option></select></label>
       </div>
       <label className="block">Draft title<input className={field} value={draft.title} maxLength={100} placeholder="Mess holiday reminder" onChange={e=>change('title',e.target.value)}/></label>
@@ -177,7 +177,7 @@ export default function AnnouncementAdmin(){
       <div className="border-t border-border pt-3 space-y-2">
         <button type="button" className="font-semibold text-tint min-h-11" onClick={checkBot} disabled={checking||submitting}>{checking?'Checking Meta…':'Check bot template access'}</button>
         {readiness&&<div role="status" className="text-xs text-slate2">
-          {readiness.state==='verified'?<><p>StayB notification number verified. {readiness.approved.length} approved utility or marketing templates{readiness.complete?' found.':' shown; list may be incomplete.'}</p>
+          {readiness.state==='verified'?<><p>StayB notification number verified. {readiness.approved.length} approved announcement templates{readiness.complete?' found.':' shown; list may be incomplete.'}</p>
             {readiness.approved.length>0&&<details className="mt-2"><summary className="cursor-pointer">Approved templates</summary><ul className="mt-1 max-h-40 overflow-y-auto">{readiness.approved.map(t=><li key={t.name+t.language} className="py-1 break-all">{t.name} · {t.category} · {t.language}{t.format==='IMAGE'?' · Image':''}</li>)}</ul></details>}</>:
             <p>{readiness.state==='account_unverified'?'The template account does not yet match the StayB notification number.':readiness.state==='missing_token'?'The notification bot token is not available.':readiness.state==='meta_permission_denied'?'Meta denied template access. Check the WhatsApp Business Management permission.':readiness.state==='meta_token_invalid'?'Meta reports an invalid or expired bot token.':readiness.state==='meta_account_access_failed'?'Meta could not access the bot’s WhatsApp Business account.': 'Meta template access could not be verified.'}</p>}
           {readiness.stage&&<p className="mt-1">Check: {readiness.stage}{readiness.code?' · Meta code '+readiness.code:''}</p>}
@@ -187,7 +187,7 @@ export default function AnnouncementAdmin(){
           <p className="text-xs text-slate2">Two reusable image templates with fixed text. Meta approval is required once.</p>
           <details className="text-xs text-slate2"><summary className="cursor-pointer">Template wording</summary>
             <p className="mt-2"><strong>Resident notice:</strong> StayB resident service notice. Please see the attached update regarding your stay.</p>
-            <p className="mt-2"><strong>Greetings &amp; marketing:</strong> A message from StayB Hostels.</p>
+            <p className="mt-2"><strong>Greetings:</strong> A message from StayB Hostels.</p>
           </details>
           {setupRows.length>0&&<ul className="space-y-1 text-xs" aria-live="polite">{setupRows.map(t=><li key={t.name}><strong>{templateLabels[t.name]||t.name}</strong> · {templateStates[t.status]||t.status}{t.stage?' · '+t.stage:''}{t.code?' (Meta '+t.code+')':''}</li>)}</ul>}
           {templateResult&&!templateResult.templates&&<p role="alert" className="text-xs text-amber-800">{templateResult.state==='app_unverified'?'Could not verify the bot app for sample upload.':'Template submission could not be confirmed. Check access again before retrying.'}</p>}
