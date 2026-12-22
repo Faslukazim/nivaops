@@ -15,7 +15,8 @@ const timingField = field+' appearance-none box-border [&::-webkit-date-and-time
 const checkInTime = '10:00'
 const checkoutTime = '11:00'
 const earlyChargeCutoff = '06:30'
-const requestVersion = 'short_stay_request_v5'
+const requestVersion = 'short_stay_request_v6'
+const previousArrivalVersion = 'short_stay_request_v5'
 const previousCutoffVersion = 'short_stay_request_v4'
 const previousPaidEarlyVersion = 'short_stay_request_v3'
 const priorVersion = 'short_stay_request_v2'
@@ -31,7 +32,7 @@ const dayStamp = (value) => {
 }
 const daysAfter = (value,days) => new Date(dayStamp(value)+days*day).toISOString().slice(0,10)
 const rateText = (room, food) => (room==='ac'?'AC':'Non-AC') + (food==='with'?' · With food':' · Without food')
-export const isShortStayRequest = row => [priorVersion,previousPaidEarlyVersion,previousCutoffVersion,requestVersion].includes(row.details?.flow)
+export const isShortStayRequest = row => [priorVersion,previousPaidEarlyVersion,previousCutoffVersion,previousArrivalVersion,requestVersion].includes(row.details?.flow)
 
 export function getShortStayPrice(room,food,arrival,checkout) {
   if(!Object.hasOwn(rates,room)||!Object.hasOwn(rates[room],food))return null
@@ -61,7 +62,7 @@ export function makeShortStayRequest(form,today) {
   if(!/^[6-9]\d{9}$/.test(mobile))throw Error('Enter a valid 10-digit Indian WhatsApp number.')
   const arrivalTime=form.arrivalTime
   if(typeof arrivalTime!=='string'||!timePattern.test(arrivalTime))throw Error('Choose your expected arrival time.')
-  const estimate=getShortStayEstimate(price,earlyCheckInAddsNight(arrivalTime),false)
+  const estimate=getShortStayEstimate(price,false,false)
   return {kind:room==='ac'?'ac':'standard',joining:arrival,resident,mobile,info:{
     flow:requestVersion,accepted:true,room,food,checkout,arrivalTime,early:arrivalTime<checkInTime?arrivalTime:null,late:null,
     rate:price.rate,base:price.base,nights:price.nights,extraNights:estimate.extraNights,estimatedTotal:estimate.total,
@@ -74,12 +75,13 @@ export function describeShortStayRequest(arrival,info) {
   const historical=info.flow===priorVersion
   const standardIn=historical?'11:00':checkInTime
   const legacyEarly=timePattern.test(info.early||'')&&info.early<standardIn?info.early:null
-  if(info.flow===requestVersion&&!timePattern.test(info.arrivalTime||''))return null
-  const arrivalTime=info.flow===requestVersion?info.arrivalTime:(legacyEarly||standardIn)
+  const usesArrivalTime=info.flow===requestVersion||info.flow===previousArrivalVersion
+  if(usesArrivalTime&&!timePattern.test(info.arrivalTime||''))return null
+  const arrivalTime=usesArrivalTime?info.arrivalTime:(legacyEarly||standardIn)
   const early=arrivalTime<standardIn?arrivalTime:null
   const late=(historical||info.flow===previousPaidEarlyVersion)&&timePattern.test(info.late||'')&&info.late>checkoutTime?info.late:null
   return {price,early,late,arrivalTime,historical,type:rateText(info.room,info.food),
-    estimate:historical?null:getShortStayEstimate(price,info.flow===previousPaidEarlyVersion?Boolean(early):earlyCheckInAddsNight(early),late),
+    estimate:historical?null:getShortStayEstimate(price,info.flow===requestVersion?false:info.flow===previousPaidEarlyVersion?Boolean(early):earlyCheckInAddsNight(early),late),
     checkIn:formatShortStayTime(arrival+'T'+arrivalTime),
     checkOut:formatShortStayTime(info.checkout+'T'+(late||checkoutTime))}
 }
@@ -102,7 +104,7 @@ export function shortStayWhatsApp(payload) {
     : 'Base price: '+amount(request.price.base)
   const lines=['Hi StayB! I’ve submitted my short-stay details.','',
     payload.resident+' · '+nights+' · '+room,
-    'Check-in: '+checkIn+(request.early?' (early requested)':''),
+    'Check-in: '+checkIn+(request.early?' (early requested; please confirm)':''),
     'Checkout: '+checkOut+(request.late?' (late requested)':''),
     estimate,'',
     'Please confirm the final amount and share the payment details.'
@@ -149,7 +151,7 @@ export default function ShortStayRequest() {
     const fields=new FormData(event.currentTarget)
     if(fields.get('rules')!=='on'){setError('Confirm the StayB short-stay rules before continuing.');return}
     setForm(prev=>({...prev,name:String(fields.get('name')||''),phone:String(fields.get('phone')||'')}))
-    try{payload=makeShortStayRequest({...form,arrivalTime:checkInTime,name:fields.get('name'),phone:fields.get('phone')},dateInIndia())}
+    try{payload=makeShortStayRequest({...form,name:fields.get('name'),phone:fields.get('phone')},dateInIndia())}
     catch(err){setError(err.message);return}
     const idFile=fields.get('proof')
     posting.current=true;setBusy(true)
@@ -220,6 +222,9 @@ export default function ShortStayRequest() {
             <input className={timingField} type="date" min={form.arrival?daysAfter(form.arrival,1):daysAfter(today,1)} max={form.arrival?daysAfter(form.arrival,7):undefined} value={form.checkout} onChange={e=>change('checkout',e.target.value)} required/>
           </label>
         </div>
+        <label className="block min-w-0 text-sm font-semibold">Expected check-in time (IST)
+          <input className={timingField} type="time" value={form.arrivalTime} onChange={e=>change('arrivalTime',e.target.value)} required/>
+        </label>
         <p className="text-xs leading-relaxed text-[#d7dac6]">Need an earlier check-in or later checkout? Confirm with StayB on WhatsApp.</p>
         {estimate&&<div className="flex items-center justify-between gap-2 border-t border-white/15 pt-3" aria-live="polite">
           <div><strong className="text-sm">Estimated total</strong><p className="text-xs text-[#d7dac6]">{estimate.nights} {estimate.nights===1?'night':'nights'}</p></div>
