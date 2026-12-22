@@ -25,7 +25,7 @@ export default function MonthlyAdmissionsPanel({onAssign,count,history=false,ref
         if(!active)return
         if(error||!Array.isArray(data)){setError('Could not load monthly admissions.')}
         else setRows(data)
-      }).catch(()=>{if(active){setError('Could not load monthly admissions.');setRows([])}})
+      }).catch(()=>{if(active)setError('Could not load monthly admissions.')})
       .finally(()=>{if(active)setLoading(false)})
     return ()=>{active=false}
   },[open,standalone,revision,history,refreshKey])
