@@ -791,7 +791,7 @@ const emptyIncomeForm = () => ({
   name: '', phone: '', daily_rate: '', days: '1',
 });
 
-function IncomeTab({ canReverse, financeIds, selectedPropertyId, organizationId, tenants }) {
+function IncomeTab({ canReverse, financeIds, selectedPropertyId, organizationId, tenants, rentRevision }) {
   const toast = useToast();
   const [ym, setYm] = useState(ymNow);
   const [records, setRecords] = useState([]);
@@ -812,7 +812,7 @@ function IncomeTab({ canReverse, financeIds, selectedPropertyId, organizationId,
     setLoading(true);
     Promise.all(financeIds.map(id => fetchIncomeRecords(id, ym))).then(results => results.flat())
       .then(setRecords).catch(console.error).finally(() => setLoading(false));
-  }, [financeIds, ym]);
+  }, [financeIds, ym, rentRevision]);
 
   const total = records.reduce((s, r) => s + Number(r.amount), 0);
   const byType = [
@@ -1013,7 +1013,8 @@ function IncomeTab({ canReverse, financeIds, selectedPropertyId, organizationId,
                   <p className="text-sm font-semibold text-ink">{r.type === 'day_guest' ? `${r.name} · Day Guest` : r.category}</p>
                   <p className="text-xs text-slate2">
                     {r.date}
-                    {r.type === 'day_guest' && r.days > 1 && ` · ${r.days} days @ ${fmt(r.daily_rate)}/day`}
+                    {r.type === 'day_guest' && r.days > 1 && (r.short_stay_request_id ? ` · ${r.days} nights` : ` · ${r.days} days @ ${fmt(r.daily_rate)}/day`)}
+                    {r.short_stay_receipt_method && ` · ${r.short_stay_receipt_method}${r.short_stay_receipt_reference?' · '+r.short_stay_receipt_reference:''}`}
                     {r.note && ` · ${r.note}`}
                   </p>
                 </div>
@@ -1196,7 +1197,7 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
       )}
       {tab === 'rent' && <RentTab organizationId={organizationId} rentProperties={rentProperties} tenants={tenants} rentRevision={rentRevision} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} onScheduleVacate={onScheduleVacate} onConfirmVacate={onConfirmVacate} onCancelVacateNotice={onCancelVacateNotice} checkRequest={['check', 'due'].includes(openTabRequest?.action) ? openTabRequest : null} />}
       {tab === 'expenses'  && <ExpensesTab key={entryId} organizationId={organizationId} properties={properties} financeIds={financeIds} selectedPropertyId={entryId} propertyName={scope === "all" && buildings.length > 1 ? "All StayB" : buildings.find(p => p.id === entryId)?.name ?? propertyName} addRequest={addRequest} canDelete={access.rights.includes('adjust')} includeShared={scope === 'all'} />}
-      {tab === 'income' && <IncomeTab canReverse={access.rights.includes('adjust')} key={entryId} financeIds={financeIds} selectedPropertyId={entryId} organizationId={organizationId} tenants={tenants} />}
+      {tab === 'income' && <IncomeTab canReverse={access.rights.includes('adjust')} key={entryId} financeIds={financeIds} selectedPropertyId={entryId} organizationId={organizationId} tenants={tenants} rentRevision={rentRevision} />}
       {tab === 'upcoming' && <UpcomingPayments key={organizationId} organizationId={organizationId} buildings={buildings} propertyFilter={scope === 'all' ? null : entryId} canManage={access.rights.includes('bills')} />}
       {(tab === 'pl' || tab === 'cash') && <PeriodReport cashFlow={tab==='cash'} organizationId={organizationId} properties={properties} active={active} key={tab+financeIds.join(",")} financeIds={financeIds} includeShared={scope === 'all'} />}
     </div>

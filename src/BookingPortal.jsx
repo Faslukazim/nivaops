@@ -3,6 +3,7 @@ import { ReplyToRequest } from './BookingWhatsApp'
 import { SHORT_STAY_LINK, amount, isShortStay } from './ShortStayAdmission'
 import { describeShortStayRequest, isShortStayRequest } from './ShortStayRequest'
 import ShortStayAdmissionsPanel from './ShortStayAdmissionsPanel'
+import ShortStayConfirmation from './ShortStayConfirmation'
 import MonthlyAdmissionsPanel from './MonthlyAdmissionsPanel'
 import { FollowUpQueue } from './components/FollowUpQueue'
 import { supportsStayBEnquiries } from './utils/enquiryMatches'
@@ -149,7 +150,7 @@ const disclosureIcon = 'shrink-0 text-slate2 transition-transform motion-reduce:
 
 const stayBRequestProperties=['ab8a2c26-c6fd-436d-8c10-6fa3a826743c','d9aae7c5-b59a-4281-9a7b-ccf8e3f9afd4']
 
-export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
+export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShortConfirmed}){
   const [rows,setRows]=useState([])
   const [message,notify]=useState('')
   const [deleting,setDeleting]=useState(null)
@@ -160,6 +161,7 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
   const [loadingHandled,setLoadingHandled]=useState(false)
   const [shortMessage,setShortMessage]=useState('')
   const [openShortId,setOpenShortId]=useState('')
+  const [confirmShortId,setConfirmShortId]=useState('')
   const [idBusy,setIdBusy]=useState('')
   const [confirmRemoveId,setConfirmRemoveId]=useState('')
   async function requestId(row,remove=false){
@@ -228,6 +230,9 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
     })
     return ()=>cancelAnimationFrame(frame)
   },[openMatchesRequest,canDelete,enabled])
+  const confirmDone=id=>{
+    setConfirmShortId('');setOpenShortId('');setRows(current=>current.filter(x=>x.id!==id));setShortMessage('Short stay confirmed. Payment recorded in Finance and bed checked in.');reload(v=>v+1);onShortConfirmed?.()
+  }
   const refreshRequests=()=>{notify('');setShortMessage('');reload(v=>v+1)}
   useEffect(()=>{
     if(!enabled||!expanded||!supabase)return
@@ -245,12 +250,20 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
     setLoadingHandled(true)
     supabase.from('stayb_requests').select('id,full_name,arrival,short_stay_resolution,short_id_attached')
       .in('property_id',stayBRequestProperties).eq('closed',true).not('short_stay_resolution','is',null)
-      .order('short_stay_resolved_at',{ascending:false}).limit(30).then(({data,error})=>{
+      .order('short_stay_resolved_at',{ascending:false}).limit(30).then(async ({data,error})=>{
         if(!active)return
         if(error)setShortMessage('Could not load handled requests.')
-        else setHandled(data)
+        else {
+          const ids=data.map(r=>r.id)
+          if(ids.length){
+            const result=await supabase.from('stayb_short_stays').select('source_request_id,checked_out_at').in('source_request_id',ids)
+            if(!active)return
+            if(result.error){setShortMessage('Could not check linked stays. Refresh before reopening.');setHandled([])}
+            else {const linked=new Map(result.data.map(x=>[x.source_request_id,x]));setHandled(data.map(x=>({...x,linked:linked.get(x.id)})))}
+          }else setHandled([])
+        }
         setLoadingHandled(false)
-      })
+      }).catch(()=>{if(active){setShortMessage('Could not load handled stays.');setLoadingHandled(false);}})
     return ()=>{active=false}
   },[propertyId,version,enabled,expanded,handledExpanded,canDelete])
   async function setShortStatus(r,status){
@@ -308,9 +321,11 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
             </div>
             <p className="mt-0.5 break-words text-xs text-slate2">{[request?.type,dates,request?.early?'Early check-in':null,request?.late?'Late checkout':null].filter(Boolean).join(' · ')||'Stay details not available'}</p>
             <div className="flex min-w-0 flex-wrap items-start gap-x-3">{phone&&<a className={rowAction+' text-ink'} href={'https://wa.me/91'+phone} target="_blank" rel="noopener noreferrer"><MessageCircle size={15} aria-hidden="true"/>WhatsApp</a>}
+              {canDelete&&request&&<button type="button" className={rowAction+' text-tint'} aria-expanded={confirmShortId===r.id} onClick={()=>setConfirmShortId(confirmShortId===r.id?'':r.id)}>Confirm short stay</button>}
               <button type="button" className={rowAction+' text-slate2'} aria-expanded={rowOpen} aria-controls={'short-stay-'+r.id}
                 onClick={()=>setOpenShortId(rowOpen?'':r.id)}><ChevronRight size={14} aria-hidden="true" className={disclosureIcon+(rowOpen?' rotate-90':'')}/>Details<span className="sr-only">{' for '+r.full_name}</span></button>
             </div>
+            {confirmShortId===r.id&&<ShortStayConfirmation key={r.id} row={r} onCancel={()=>setConfirmShortId('')} onDone={confirmDone}/>}
             <div hidden={!rowOpen} id={'short-stay-'+r.id} className="min-w-0 space-y-1 border-t border-border px-1 pt-2 text-xs text-slate2">
                 {r.phone&&<p>Phone: {r.phone}</p>}
                 {request&&<>
@@ -319,11 +334,7 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
                   <p>{request.price.nights} {request.price.nights===1?'night':'nights'}{(request.early||request.late)?' · Confirm the total before collecting payment.':''}</p>
                 </>}
                 {canDelete&&<div className="flex flex-wrap items-center gap-x-3">
-                  <select aria-label={'Status for '+r.full_name} value="" disabled={!!statusBusy||!!deleting} onChange={e=>setShortStatus(r,e.target.value)} className="min-h-11 min-w-0 max-w-full rounded-lg border border-border bg-white px-2 text-sm text-ink">
-                    <option value="">{statusBusy===r.id?'Saving…':'Mark as…'}</option>
-                    <option value="confirmed">Confirmed</option>
-                    <option value="declined">Declined</option>
-                  </select>
+                  <button type="button" className="min-h-11 text-slate2 underline underline-offset-4" disabled={!!statusBusy||!!deleting} onClick={()=>setShortStatus(r,'declined')}>{statusBusy===r.id?'Saving…':'Decline request'}</button>
                   {idActions(r)}
                   <button type="button" className="min-h-11 text-coral underline underline-offset-4 disabled:opacity-50" disabled={!!deleting||!!statusBusy} onClick={()=>removeRequest(r)}>{deleting===r.id?'Deleting…':'Delete request'}</button>
                 </div>}
@@ -333,13 +344,13 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest}){
       </ul>
       {canDelete&&<details className="border-t border-border" onToggle={e=>setHandledExpanded(e.currentTarget.open)}>
         <summary className="cursor-pointer py-3 text-sm font-semibold">Recently handled</summary>
-        <p className="text-xs text-slate2">Status only. It doesn’t reserve a bed or record payment.</p>
+        <p className="text-xs text-slate2">Linked check-ins and payments remain in the stay and Finance records.</p>
         {loadingHandled?<p className="py-2 text-sm text-slate2" role="status">Loading…</p>:
           handled.length===0?<p className="py-2 text-sm text-slate2">No handled requests.</p>:
           <ul className="divide-y divide-border">
             {handled.map(r=><li className="flex flex-wrap items-center justify-between gap-2 text-sm" key={r.id}>
               <p className="min-w-0 break-words"><strong>{r.full_name}</strong> · {pretty(r.arrival)} · {r.short_stay_resolution==='confirmed'?'Confirmed':'Declined'}</p>
-              <button type="button" className="min-h-11 shrink-0 underline" disabled={!!statusBusy||!!deleting} onClick={()=>setShortStatus(r,'open')}>Reopen</button>
+              {r.linked?<span className="text-xs font-semibold text-slate2">{r.linked.checked_out_at?'Checked out':'Checked in · payment recorded'}</span>:<button type="button" className="min-h-11 shrink-0 underline" disabled={!!statusBusy||!!deleting} onClick={()=>setShortStatus(r,'open')}>Reopen</button>}
               {idActions(r)}
             </li>)}
           </ul>}

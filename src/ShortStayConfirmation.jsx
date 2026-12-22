@@ -1,0 +1,83 @@
+import {useEffect,useRef,useState} from 'react'
+import {supabase} from './lib/supabase'
+import {fetchProperties,fetchRoomsWithOccupants} from './services/propertyService'
+import {supportsStayBEnquiries} from './utils/enquiryMatches'
+import {isAcRoom} from './utils/roomPricing'
+import {dateInIndia} from './utils/receiptDate'
+import {describeShortStayRequest} from './ShortStayRequest'
+import {amount} from './ShortStayAdmission'
+
+const field='mt-1 block min-h-11 w-full min-w-0 max-w-full rounded-lg border border-border bg-white px-3 py-2 text-base text-ink'
+export default function ShortStayConfirmation({row,onCancel,onDone}){
+  const quote=describeShortStayRequest(row.arrival,row.details)
+  const today=dateInIndia()
+  const future=row.arrival>today
+  const [properties,setProperties]=useState([])
+  const [property,setProperty]=useState(row.property_id)
+  const [rooms,setRooms]=useState(null)
+  const [bed,setBed]=useState('')
+  const [checkout,setCheckout]=useState((row.details?.checkout||today)+'T'+(quote?.late||'11:00'))
+  const [received,setReceived]=useState(String(quote?.estimate?.total??quote?.price?.base??''))
+  const [method,setMethod]=useState('')
+  const [reference,setReference]=useState('')
+  const [receiptDate,setReceiptDate]=useState(today)
+  const [verified,setVerified]=useState(false)
+  const [saving,setSaving]=useState(false),[error,setError]=useState('')
+  const [version,refresh]=useState(0)
+  const posting=useRef(false)
+  useEffect(()=>{
+    let active=true
+    fetchProperties().then(p=>{if(active)setProperties(p.filter(p=>supportsStayBEnquiries(p.id)))})
+      .catch(()=>{if(active)setError('Could not load properties.')})
+    return ()=>{active=false}
+  },[])
+  useEffect(()=>{
+    let active=true
+    setRooms(null)
+    if(!property)return
+    fetchRoomsWithOccupants(property,{includePayments:false}).then(r=>{if(active)setRooms(r)})
+      .catch(()=>{if(active){setRooms([]);setError('Could not load beds. Refresh before confirming.')}})
+    return ()=>{active=false}
+  },[property,version])
+  const available=(rooms??[]).flatMap(r=>r.beds.filter(b=>b.status==='available'&&!b.tenant&&!b.occupancy&&!b.booking&&!b.shortStay).map(b=>({id:b.id,label:'Room '+r.room_number+' · Bed '+b.bed_number+(isAcRoom(r.id)?' · AC':' · Non-AC'),ac:isAcRoom(r.id)})))
+  const selected=available.find(b=>b.id===bed)
+  const mismatch=selected&&quote&&(row.details?.room==='ac')!==selected.ac
+  async function save(e){
+    e.preventDefault()
+    if(posting.current||future||!verified||!selected||!method||!receiptDate||!(Number(received)>0))return
+    posting.current=true;setSaving(true);setError('')
+    try{
+      const {data,error}=await supabase.rpc('stayb_confirm_short_stay',{p_request:row.id,p_bed:selected.id,p_checkout:checkout,p_amount:Number(received),p_method:method,p_reference:reference,p_receipt_date:receiptDate})
+      if(error||data!==row.id)throw error||Error('Could not confirm. Refresh and check the record.')
+      onDone(row.id)
+    }catch(e){setError(e.message||'Could not confirm. Refresh and retry with the same details.')}
+    finally{posting.current=false;setSaving(false)}
+  }
+  return <form onSubmit={save} className="my-2 grid min-w-0 gap-3 rounded-xl border border-border bg-white p-3 text-sm text-ink">
+    <div><p className="font-semibold">Confirm short stay</p><p className="mt-1 text-xs text-slate2">{row.full_name} · {row.phone}</p>
+      {quote&&<p className="text-xs text-slate2">{quote.type} · {amount(quote.estimate?.total??quote.price.base)} estimated</p>}
+      {row.short_id_attached&&<p className="text-xs text-slate2">ID already attached to request.</p>}
+      {future&&<p role="status" className="mt-1 text-amber-800">For {row.arrival}. Check in only when the guest arrives; no bed or payment is recorded yet.</p>}
+    </div>
+    <label>Expected checkout (IST)<input required type="datetime-local" className={field+' appearance-none box-border'} value={checkout} onChange={e=>setCheckout(e.target.value)}/></label>
+    <label>Amount received (₹)<input required type="number" inputMode="decimal" min="0.01" max="100000" step="0.01" value={received} onChange={e=>{setReceived(e.target.value);setVerified(false)}} className={field}/></label>
+    <div className="grid gap-2 sm:grid-cols-2">
+      <label>Payment method<select required className={field} value={method} onChange={e=>{setMethod(e.target.value);setVerified(false)}}><option value="">Select</option>{['Cash','UPI','Bank transfer','Other'].map(x=><option key={x}>{x}</option>)}</select></label>
+      <label>Receipt date<input required className={field} type="date" max={today} min="2026-12-01" value={receiptDate} onChange={e=>{setReceiptDate(e.target.value);setVerified(false)}}/></label>
+    </div>
+    {method&&method!=='Cash'&&<label>Reference (if available)<input maxLength={100} className={field} value={reference} onChange={e=>{setReference(e.target.value);setVerified(false)}}/></label>}
+    <label>Property<select className={field} required value={property} onChange={e=>{setProperty(e.target.value);setBed('')}}>{properties.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+    <label>Available bed<select className={field} required disabled={!rooms} value={bed} onChange={e=>setBed(e.target.value)}>
+      <option value="">{rooms?(available.length?'Choose bed':'No physically free beds'):'Loading beds…'}</option>
+      {available.map(b=><option key={b.id} value={b.id}>{b.label}</option>)}
+    </select></label>
+    <button type="button" onClick={()=>{setBed('');refresh(x=>x+1)}} className="text-left text-xs text-slate2 underline">Refresh available beds</button>
+    {mismatch&&<p role="status" className="text-xs text-amber-800">Room type differs from the request. Confirm the agreed room and amount.</p>}
+    <label className="flex gap-2 text-xs text-ink"><input type="checkbox" required checked={verified} onChange={e=>setVerified(e.target.checked)}/>Guest has arrived; I verified this payment and have not already recorded it in Finance.</label>
+    {error&&<p role="alert" className="text-sm text-coral">{error}</p>}
+    <div className="flex flex-wrap items-center gap-3">
+      <button disabled={future||saving||!verified||!selected} className="min-h-11 rounded-lg bg-tint px-3 font-semibold text-white disabled:opacity-50" type="submit">{saving?'Confirming…':'Confirm payment & assign bed'}</button>
+      <button type="button" className="min-h-11 text-slate2" disabled={saving} onClick={onCancel}>Cancel</button>
+    </div>
+  </form>
+}
