@@ -53,7 +53,7 @@ function FollowUpEditor({row,busy,save,close,remove}){
  </form>;
 }
 
-export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, refreshRequests, openMatchesRequest, onBook, onChanged, selectedFilter, onCounts, show=true }) {
+export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, refreshRequests, openMatchesRequest, onBook, onChanged, selectedFilter, onCounts, show=true, refreshKey }) {
  const [items,setItems]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [loadFailed,setLoadFailed]=useState(false);
  const [token,reload]=useState(0),[limit,setLimit]=useState(8);
@@ -79,7 +79,7 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
    setLoadFailed(false);setItems(data);setLinks({});
   }).catch(()=>{if(current)setLoadFailed(true);});
   return ()=>{current=false;};
- },[active,token]);
+ },[active,token,refreshKey]);
  useEffect(()=>{
   if(!active)return;
   const refreshVisible=()=>{if(document.visibilityState==='visible')reload(n=>n+1);};
