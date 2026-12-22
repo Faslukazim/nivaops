@@ -18,7 +18,11 @@ export function readResidentPass(){
 const card='rounded-2xl border border-[#dcded4] bg-[#fffefa] p-4'
 const support='https://wa.me/919633310117?text='+encodeURIComponent('Hi StayB, I need help with my stay.')
 
-export function ResidentHome({profile,onMeals,onSignOut}){
+export function ResidentHome({profile,onMeals,onSignOut,onGoogle,onRent,ledger}){
+  const [connecting,setConnecting]=useState(false),[connectError,setConnectError]=useState('')
+  const current=ledger?.bills?.find(b=>b.month===ledger.month)
+  const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(Number(n)||0)
+  async function connect(){if(connecting||!onGoogle)return;setConnecting(true);setConnectError('');try{await onGoogle()}catch(e){setConnectError(e.message);setConnecting(false)}}
   const first=profile.name?.trim().split(/\s+/)[0]||'there'
   const details=[
     [MapPin,'Property',profile.building],
@@ -45,6 +49,9 @@ export function ResidentHome({profile,onMeals,onSignOut}){
           <dt className="flex items-center gap-2 text-sm text-[#566158]"><Icon size={17} strokeWidth={1.6} aria-hidden="true"/>{label}</dt><dd className="min-w-0 break-words text-right text-sm font-semibold">{value}</dd>
         </div>)}</dl>
       </div>
+      {ledger&&<button type="button" onClick={onRent} className={card+' flex min-h-16 w-full items-center gap-3 text-left'}><span className="flex-1"><strong className="block">Rent & receipts</strong><span className="text-xs text-[#566158]">{current?current.status==='paid'?'This month settled':money(current.outstanding)+' outstanding':'No saved bill this month'}</span></span><ChevronRight size={19} aria-hidden="true"/></button>}
+      {!ledger&&onGoogle&&!profile.test&&<button type="button" onClick={connect} disabled={connecting} className={card+' flex min-h-16 w-full items-center gap-3 text-left'}><span className="flex-1"><strong className="block">Rent & receipts</strong><span className="text-xs text-[#566158]">{connecting?'Connecting…':'Connect your Google account'}</span></span><ChevronRight size={19} aria-hidden="true"/></button>}
+      {connectError&&<p role="alert" className="text-sm">{connectError}</p>}
       {profile.food===true&&<button type="button" onClick={onMeals} className={card+' flex min-h-16 w-full items-center gap-3 text-left'}>
         <Utensils size={23} strokeWidth={1.6} aria-hidden="true"/><span className="flex-1"><strong className="block">Meals</strong><span className="text-xs text-[#566158]">Menu, skip or pack</span></span><ChevronRight size={19} aria-hidden="true"/>
       </button>}
@@ -54,7 +61,7 @@ export function ResidentHome({profile,onMeals,onSignOut}){
   </main>
 }
 
-export default function ResidentPortal({pass,renderMeals,onExit}){
+export default function ResidentPortal({pass,renderMeals,onExit,onGoogle}){
   const [profile,setProfile]=useState(null)
   const [loading,setLoading]=useState(true)
   const [error,setError]=useState('')
@@ -88,5 +95,5 @@ export default function ResidentPortal({pass,renderMeals,onExit}){
     <div className={card}>{loading?<p role="status">Checking your stay…</p>:<><p role="alert">{error}</p><a className="mt-4 block min-h-11 text-sm font-semibold underline" href={support}>Contact StayB</a><button type="button" className="min-h-11 text-sm underline" onClick={signOut}>Sign out</button></>}</div>
   </section></main>
   if(page==='meals'&&profile.food===true)return renderMeals({residentPass:pass,onBack:()=>setPage('home'),onSignOut:signOut})
-  return <ResidentHome profile={profile} onMeals={()=>setPage('meals')} onSignOut={signOut}/>
+  return <ResidentHome profile={profile} onMeals={()=>setPage('meals')} onSignOut={signOut} onGoogle={onGoogle}/>
 }
