@@ -797,8 +797,18 @@ const emptyIncomeForm = () => ({
 function IncomeTab({ canReverse, financeIds, selectedPropertyId, organizationId, tenants, rentRevision }) {
   const toast = useToast();
   const [ym, setYm] = useState(ymNow);
-  const [records, setRecords] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [snapshot,setSnapshot] = useState(null);
+  const [readState,setReadState] = useState(null);
+  const [readVersion,refreshRecords] = useState(0);
+  const scopeKey=[organizationId,ym,...financeIds.slice().sort()].join('|');
+  const scopeRef=useRef(scopeKey);scopeRef.current=scopeKey;
+  const records=snapshot?.key===scopeKey?snapshot.rows:[];
+  const loaded=snapshot?.key===scopeKey;
+  const readError=readState?.key===scopeKey?readState.error:'';
+  const loading=!loaded&&!readError;
+  const refreshing=readState?.key===scopeKey&&readState.loading;
+  const posting=useRef(false), reversing=useRef(false);
+  const setRecords=fn=>{if(scopeRef.current===scopeKey)setSnapshot(prev=>prev?.key===scopeKey?{key:scopeKey,rows:fn(prev.rows)}:prev);};
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(emptyIncomeForm);
   const [photoFile, setPhotoFile] = useState(null);
@@ -812,10 +822,14 @@ function IncomeTab({ canReverse, financeIds, selectedPropertyId, organizationId,
 
   useEffect(() => {
     if (!selectedPropertyId) return;
-    setLoading(true);
+    let active=true;
+    setReadState({key:scopeKey,loading:true,error:''});
+    setConfirmDeleteId(null);
     Promise.all(financeIds.map(id => fetchIncomeRecords(id, ym))).then(results => results.flat())
-      .then(setRecords).catch(console.error).finally(() => setLoading(false));
-  }, [financeIds, ym, rentRevision]);
+      .then(rows=>{if(active&&scopeRef.current===scopeKey){setSnapshot({key:scopeKey,rows});setReadState({key:scopeKey,loading:false,error:''});}})
+      .catch(err=>{if(active&&scopeRef.current===scopeKey)setReadState({key:scopeKey,loading:false,error:err.message||'Could not load income records.'});});
+    return ()=>{active=false;};
+  }, [scopeKey, selectedPropertyId, rentRevision, readVersion]);
 
   const total = records.reduce((s, r) => s + Number(r.amount), 0);
   const byType = [
@@ -828,6 +842,7 @@ function IncomeTab({ canReverse, financeIds, selectedPropertyId, organizationId,
 
   async function handleAdd(e) {
     e.preventDefault();
+    if(posting.current)return;
     if (isDayGuest) {
       if (!form.name?.trim()) { toast.error('Please enter the guest\'s name.'); return; }
       if (!form.daily_rate || Number(form.daily_rate) <= 0) { toast.error('Enter a daily rate greater than 0.'); return; }
@@ -837,7 +852,7 @@ function IncomeTab({ canReverse, financeIds, selectedPropertyId, organizationId,
       if (!form.amount || Number(form.amount) <= 0) { toast.error('Enter an amount greater than 0.'); return; }
     }
     if (!form.date) { toast.error('Please select a date.'); return; }
-    setSaving(true);
+    posting.current=true;setSaving(true);
     try {
       let rec;
       if (isDayGuest) {
@@ -857,20 +872,22 @@ function IncomeTab({ canReverse, financeIds, selectedPropertyId, organizationId,
         });
       }
       if (rec.date.slice(0, 7) === ym) setRecords(prev => [rec, ...prev.filter(row => row.id !== rec.id)].sort((a, b) => b.date.localeCompare(a.date)));
-      else setYm(rec.date.slice(0, 7));
+      else if(scopeRef.current===scopeKey)setYm(rec.date.slice(0, 7));
+      refreshRecords(v=>v+1);
       setForm(emptyIncomeForm()); setPhotoFile(null); setPhotoPreview(null); setShowForm(false);
       toast.success('Income recorded');
     } catch (err) { toast.error(err.message); }
-    finally { setSaving(false); }
+    finally { posting.current=false;setSaving(false); }
   }
 
   async function handleDelete(id) {
-    setDeletingId(id);
+    if(reversing.current)return;
+    reversing.current=true;setDeletingId(id);
     try {
       await reverseEntry(organizationId,'income',id,'Reverse income');
-      setRecords(prev => prev.filter(r => r.id !== id));
+      setRecords(prev => prev.filter(r => r.id !== id));refreshRecords(v=>v+1);
     } catch (err) { toast.error(err.message); }
-    finally { setDeletingId(null); }
+    finally { reversing.current=false;setDeletingId(null); }
   }
 
   const inputCls = 'w-full rounded-lg border border-border px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ink/20 focus:border-ink bg-white';
@@ -1004,9 +1021,12 @@ function IncomeTab({ canReverse, financeIds, selectedPropertyId, organizationId,
       {/* Records list */}
       <Card className="overflow-hidden !rounded-[18px] !border-0">
         <SectionHeader title="Income Records" />
+        {readError&&<div role="alert" className="px-4 py-2 text-sm text-coral">{readError} <button type="button" className="min-h-11 font-semibold underline" onClick={()=>refreshRecords(v=>v+1)}>Retry</button></div>}
+        {refreshing&&loaded&&<p role="status" className="px-4 py-2 text-xs text-slate2">Refreshing income…</p>}
         {loading ? (
-          <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-slate2" /></div>
+          <div role="status" className="flex items-center justify-center gap-2 py-8 text-sm text-slate2"><Loader2 className="h-5 w-5 motion-safe:animate-spin" aria-hidden="true"/>Loading income…</div>
         ) : records.length === 0 ? (
+          readError?null:
           <EmptyState icon={TrendingUp} title="No income recorded" body="Add extra charges or day guests above." />
         ) : (
           <div className="divide-y divide-border">
@@ -1024,7 +1044,7 @@ function IncomeTab({ canReverse, financeIds, selectedPropertyId, organizationId,
                 <span className="text-sm font-bold tabular-nums text-leaf shrink-0">{fmt(r.amount)}</span>
                 {!canReverse ? null : confirmDeleteId === r.id ? (
                   <div className="flex items-center gap-2 shrink-0">
-                    <button type="button" onClick={() => { handleDelete(r.id); setConfirmDeleteId(null); }} className="text-xs font-semibold text-coral hover:underline">Reverse</button>
+                    <button type="button" disabled={!!deletingId} onClick={() => { handleDelete(r.id); setConfirmDeleteId(null); }} className="text-xs font-semibold text-coral hover:underline">Reverse</button>
                     <button type="button" onClick={() => setConfirmDeleteId(null)} className="text-xs text-slate2 hover:underline">Cancel</button>
                   </div>
                 ) : (
