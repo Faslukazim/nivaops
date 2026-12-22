@@ -18,11 +18,13 @@ function getDetails(data) {
   if(!/^[6-9]\d{9}$/.test(phone))throw Error('Enter a valid Indian WhatsApp number.')
   if(!/^\+[1-9]\d{7,14}$/.test(emergencyPhone))throw Error('Enter a valid emergency number. Include the country code for international numbers.')
   if(data.get('rules')!=='on')throw Error('Confirm the StayB house rules before submitting.')
-  const keys=['email','address','admissionDate','rentDate','bloodGroup','occupation','institution','title','emergencyInstitution','health']
+  const keys=['email','address','admissionDate','bloodGroup','occupation','institution','title','emergencyInstitution','health']
   const intake=Object.fromEntries(keys.map(k=>[k,String(data.get(k)||'').trim()]))
   if(keys.some(k=>!intake[k]))throw Error('Complete every field. Enter None or Not applicable where appropriate.')
   // A guest can share a known room; the actual bed is assigned by StayB staff.
   intake.room=String(data.get('room')||'').trim() || 'Not assigned'
+  // The guest provides joining date once. StayB handles exceptions internally.
+  intake.rentDate=intake.admissionDate
   return {name,phone,emergencyName,emergencyPhone,rules:true,intake}
 }
 
@@ -77,7 +79,7 @@ export default function MonthlyStayAdmission(){
         <p className="text-[#d7dac6]">StayB will review your details and complete your admission.</p>
         <a href={chat} className={button}>Back to WhatsApp</a>
       </div>:<>
-        <p className="mt-2 text-[#d7dac6]">Fill this in after making your admission payment. Use the dates StayB shared with you.</p>
+        <p className="mt-2 text-[#d7dac6]">Fill this in after making your admission payment. Enter your agreed joining date.</p>
         <form onSubmit={submit} className="mt-6 space-y-4">
           <label className="block">Full name<input className={field} name="name" required maxLength={100} autoComplete="name"/></label>
           <label className="block">WhatsApp number<input className={field} name="phone" required maxLength={20} type="tel" inputMode="tel" autoComplete="tel"/></label>
@@ -85,8 +87,7 @@ export default function MonthlyStayAdmission(){
           <label className="block">Permanent address<textarea className={field} name="address" rows={2} required minLength={5} maxLength={500} autoComplete="street-address"/></label>
           <div className="grid min-w-0 gap-4 sm:grid-cols-2">
             <label className="block min-w-0">Room number<input className={field} name="room" maxLength={30} placeholder="e.g. S4"/></label>
-            <label className="block min-w-0">Date of admission<input className={field+' appearance-none box-border [&::-webkit-date-and-time-value]:min-w-0 [&::-webkit-date-and-time-value]:text-left'} type="date" name="admissionDate" min="2000-01-01" required/></label>
-            <label className="block min-w-0">Rent date<input className={field+' appearance-none box-border [&::-webkit-date-and-time-value]:min-w-0 [&::-webkit-date-and-time-value]:text-left'} type="date" name="rentDate" min="2000-01-01" required/></label>
+            <label className="block min-w-0">Joining date<input className={field+' appearance-none box-border [&::-webkit-date-and-time-value]:min-w-0 [&::-webkit-date-and-time-value]:text-left'} type="date" name="admissionDate" min="2000-01-01" required/></label>
             <label className="block min-w-0">Blood group
               <select className={field} name="bloodGroup" required defaultValue=""><option value="" disabled>Select</option>{['A+','A-','B+','B-','AB+','AB-','O+','O-','Unknown'].map(x=><option key={x}>{x}</option>)}</select>
             </label>
