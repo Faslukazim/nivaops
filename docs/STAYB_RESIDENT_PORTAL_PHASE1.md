@@ -28,3 +28,8 @@
 - Rent summary: clearly separate saved charge, amount received, outstanding and due date; read-only first, verify ledger logic and identity protection before release.
 - Tenant service requests and notices (maintenance, room change); separate status and management resolution. Do not grant resident write access to occupancy or finance data.
 - Better admission handoff: welcome and group invite after assignment; consider login/recovery/verification and longer-term access management before broad rollout.
+
+## Preview verification result (23 December 2026, IST)
+- Vercel preview build passed. Production not changed.
+- Dedicated synthetic staging transaction passed own-profile switching, old meal pass not accessing new home, food-included new and old access, no-food resident home and meals denied, scheduled notice continuing access, checkout invalidating both passes, undo not reviving them, expiry, no anonymous table access, admin denied without membership, owner issue/replace/revoke, staff denied. The test transaction and all synthetic rows/schema were rolled back; no table remained.
+- Pending: actual mobile browser interaction test with isolated preview data and owner decision to release. No production link issued or sent.
