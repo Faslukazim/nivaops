@@ -1,3 +1,4 @@
+import { supportsStayBEnquiries } from '../utils/enquiryMatches';
 import { supabase } from '../lib/supabase';
 
 export async function fetchProperties() {
@@ -216,7 +217,12 @@ export async function fetchRoomsWithOccupants(propertyId, { includePayments = tr
     .select('id, occupancy_id, month, due_day, status, amount, partial_total, amount_collected, deduction_reason, occupancy:occupancies!inner(property_id)')
     .eq('occupancy.property_id', propertyId)
     .eq('month', month) : Promise.resolve({ data: [], error: null });
-  const [{ data, error }, { data: bookings, error: bookingsError }, { data: payments, error: paymentError }] = await Promise.all([roomQuery, bookingQuery, paymentQuery]);
+  const shortQuery = supportsStayBEnquiries(propertyId)
+    ? supabase.from('stayb_short_stays').select('id,bed_id,guest_name,expected_checkout').eq('property_id', propertyId).is('checked_out_at',null)
+    : Promise.resolve({data:[],error:null});
+  const [{ data, error }, { data: bookings, error: bookingsError }, { data: payments, error: paymentError }, {data:shortStays,error:shortError}] = await Promise.all([roomQuery, bookingQuery, paymentQuery, shortQuery]);
+  if (shortError) throw shortError;
+  const shortByBed = new Map((shortStays??[]).map(stay=>[stay.bed_id,stay]));
   if (error) throw error;
 
   // Sort rooms by floor (G→F→S→T→…) then by numeric part within each floor
@@ -263,6 +269,7 @@ export async function fetchRoomsWithOccupants(propertyId, { includePayments = tr
             bookingId: activeOcc.booking_id || null,
           } : null,
           booking: pendingByBed[bed.id] ?? null,
+          shortStay: shortByBed.get(bed.id) ?? null,
         };
       }),
   }));

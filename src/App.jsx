@@ -1623,7 +1623,7 @@ function DashboardExpenses({ properties, active, onOpenExpenses }) {
   </Card>;
 }
 
-function DashboardPage({ tenants, allTenants, properties, active, revision, roomsVersion, todayRoomRead, hasRooms, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onRoomsFor, onViewTenant, onOpenFinanceTab, onAddTenant, onAddBooking, onConvertBooking, onEditNotice, onCheckout, onEnquiryMatches }) {
+function DashboardPage({ tenants, allTenants, properties, active, revision, roomsVersion, todayRoomRead, hasRooms, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onRoomsFor, onViewTenant, onOpenFinanceTab, onAddTenant, onAddBooking, onConvertBooking, onEditNotice, onCheckout, onEnquiryMatches, canManageShort, onShortChanged }) {
   const [showDetails, setShowDetails] = useState(false);
   const roomSummary = [
     `${tenants.length} occupied`,
@@ -1646,7 +1646,7 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, room
       <DailyAttention properties={properties} tenants={tenants} active={active} revision={revision} roomsVersion={roomsVersion}
         onFinance={onOpenFinanceTab} onCheckout={onCheckout} onEnquiryMatches={onEnquiryMatches} upiId={upiId} onTenant={onViewTenant}
         renderBoard={shortcuts => <TodayBoard properties={properties} tenants={allTenants ?? tenants} active={active} refreshKey={revision} roomRead={todayRoomRead}
-          onBooked={onConvertBooking} afterGrid={shortcuts}
+          onBooked={onConvertBooking} afterGrid={shortcuts} canManageShort={canManageShort} onShortChanged={onShortChanged}
           onRooms={onRoomsFor} onOpenRent={() => onOpenFinanceTab('rent', 'check')} />} />
       <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
       <section className="min-w-0 overflow-hidden rounded-[18px] bg-white shadow-card">
@@ -3163,6 +3163,8 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   revision={tenants}
                   roomsVersion={roomsVersion}
                   todayRoomRead={todayRoomRead}
+                  canManageShort={canDelete}
+                  onShortChanged={()=>setRoomsVersion(v=>v+1)}
                   hasRooms={hasRooms}
                   upiId={upiId}
                   onRoomsFor={(id, roomId) => id ? openPropertyRooms(id, roomId) : navigateTo('rooms')}
