@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { Ellipsis } from 'lucide-react'
+import ActionSheet from './components/ActionSheet'
 import { supabase } from './lib/supabase'
 import { callStaybDriveId } from './lib/staybDriveId'
 
@@ -6,24 +8,27 @@ const date=new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short'
 const extensions={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf'}
 const fields=[['room','Room number'],['email','Email'],['address','Permanent address'],['admissionDate','Joining date'],['rentDate','Rent start date'],['bloodGroup','Blood group'],['emergencyInstitution','Emergency contact’s company / institute'],['occupation','Work or studies'],['institution','Company / institute'],['title','Job title / course'],['health','Medical notes']]
 const action='inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4'
-export default function MonthlyAdmissionsPanel({onAssign,count,history=false,refreshKey}){
+export default function MonthlyAdmissionsPanel({onAssign,count,history=false,refreshKey,standalone=false}){
   const [open,setOpen]=useState(false)
   const [rows,setRows]=useState(null)
+  const [selected,setSelected]=useState('')
+  const [loading,setLoading]=useState(false)
   const [revision,refresh]=useState(0)
   const [error,setError]=useState('')
   const [busy,setBusy]=useState('')
   useEffect(()=>{
-    if(!open)return
+    if(!open&&!standalone)return
     let active=true
-    setRows(null);setError('')
+    setLoading(true);setError('')
     supabase.rpc('stayb_monthly_inbox',{p_history:history})
       .then(({data,error})=>{
         if(!active)return
-        if(error||!Array.isArray(data)){setError('Could not load monthly admissions.');setRows([])}
+        if(error||!Array.isArray(data)){setError('Could not load monthly admissions.')}
         else setRows(data)
       }).catch(()=>{if(active){setError('Could not load monthly admissions.');setRows([])}})
+      .finally(()=>{if(active)setLoading(false)})
     return ()=>{active=false}
-  },[open,revision,history,refreshKey])
+  },[open,standalone,revision,history,refreshKey])
   async function download(row,photo=false){
     if(busy)return
     setBusy(row.id);setError('')
@@ -40,32 +45,40 @@ export default function MonthlyAdmissionsPanel({onAssign,count,history=false,ref
     }catch{setError('Could not open the file. Try again.')}
     finally{setBusy('')}
   }
+  const current=rows?.find(r=>r.id===selected)
+  const content=<div className="pb-3 text-sm">
+    {!standalone&&<button className="min-h-11 text-xs text-slate2 underline" type="button" onClick={()=>refresh(x=>x+1)}>Refresh</button>}
+    {error&&<div className="flex flex-wrap items-center gap-2"><p role="alert" className="text-coral">{error}</p><button className="min-h-11 underline" onClick={()=>refresh(x=>x+1)}>Retry</button></div>}
+    {loading&&!rows?<p className="py-3 text-slate2" role="status">Loading…</p>:loading?<p className="text-xs text-slate2" role="status">Refreshing…</p>:rows&&!rows.length&&!error?<p className="py-3 text-slate2">{history?'No assigned admissions yet.':'No pending monthly admissions.'}</p>:null}
+    <ul className="divide-y divide-border">
+      {rows?.map(r=><li key={r.id} className="flex min-w-0 items-center gap-2 py-3">
+        <div className="min-w-0 flex-1">
+          <p className="break-words font-semibold">{r.full_name}</p>
+          <p className="mt-0.5 break-words text-xs text-slate2">{r.intake?.room&&r.intake.room!=='Not assigned'?'Room '+r.intake.room+' · ':''}{date.format(new Date(r.submitted_at))}</p>
+          {r.assigned&&<p className="mt-1 text-xs font-medium text-leaf">Assigned</p>}
+        </div>
+        {!r.assigned&&onAssign&&<button className="inline-flex min-h-11 shrink-0 items-center rounded-lg bg-mist px-2 text-xs font-semibold text-ink disabled:opacity-50" type="button" disabled={!!busy} onClick={()=>onAssign(r)}>Assign</button>}
+        <button className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-slate2" aria-label={'Details for '+r.full_name} type="button" onClick={()=>setSelected(r.id)}><Ellipsis size={20} aria-hidden="true"/></button>
+      </li>)}
+    </ul>
+    <ActionSheet open={!!current} title={current?.full_name??'Admission'} subtitle="Monthly admission" onClose={()=>setSelected('')}>
+      {current&&<>
+        {error&&<p role="alert" className="text-coral">{error}</p>}
+        <p className="break-words text-sm text-slate2">WhatsApp: {current.phone} · Emergency: {current.emergency_name} · {current.emergency_phone}</p>
+        {current.intake&&<dl className="grid gap-2 whitespace-pre-wrap break-words py-2 text-sm">
+          {fields.filter(([k])=>current.intake[k]&&current.intake[k]!=='Not collected').map(([k,label])=><div key={k}><dt className="text-xs text-slate2">{label}</dt><dd>{current.intake[k]}</dd></div>)}
+          <div><dt className="text-xs text-slate2">House rules</dt><dd>Agreed</dd></div>
+        </dl>}
+        <div className="flex flex-wrap gap-x-4">
+          <button className={action} type="button" disabled={!!busy} onClick={()=>download(current)}>{busy===current.id?'Opening…':'Download ID'}</button>
+          {current.intake&&<button className={action} type="button" disabled={!!busy} onClick={()=>download(current,true)}>Download photo</button>}
+        </div>
+      </>}
+    </ActionSheet>
+  </div>
+  if(standalone)return content
   return <details className="min-w-0 border-t border-border" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 py-2 text-sm font-semibold [&::-webkit-details-marker]:hidden"><span>{history?'Assigned monthly admissions':'Monthly admissions'}</span>{!history&&<span className="text-xs tabular-nums text-slate2">{count??'—'}</span>}</summary>
-    {open&&<div className="pb-3 text-sm">
-      <button className="min-h-11 text-xs text-slate2 underline" type="button" onClick={()=>refresh(x=>x+1)}>Refresh</button>
-      {error&&<p role="alert" className="text-coral">{error}</p>}
-      {!rows?<p role="status">Loading…</p>:!rows.length&&!error?<p className="text-slate2">{history?'No assigned admissions yet.':'No pending monthly admissions.'}</p>:null}
-      <ul className="divide-y divide-border">
-        {rows?.map(r=><li key={r.id} className="py-2">
-          <div className="flex flex-wrap items-start justify-between gap-2"><p className="min-w-0 break-words"><strong>{r.full_name}</strong></p>{r.assigned&&<span className="text-xs font-semibold text-leaf">Assigned</span>}</div>
-          <p className="text-xs text-slate2">{r.intake?.room?'Room '+r.intake.room+' · ':''}{date.format(new Date(r.submitted_at))}</p>
-          {r.intake&&<details className="mt-1"><summary className="cursor-pointer min-h-11 py-2 text-sm text-slate2">Details</summary>
-            <p className="text-slate2 break-words">WhatsApp: {r.phone} · Emergency: {r.emergency_name} · {r.emergency_phone}</p>
-            <dl className="mt-2 grid gap-2 whitespace-pre-wrap break-words sm:grid-cols-2">
-              {fields.filter(([k])=>r.intake[k]).map(([k,label])=><div key={k}><dt className="text-slate2">{label}</dt><dd>{r.intake[k]}</dd></div>)}
-              <div><dt className="text-slate2">House rules</dt><dd>Agreed</dd></div>
-            </dl><div className="flex flex-wrap gap-x-4">
-              <button className={action} type="button" disabled={!!busy} onClick={()=>download(r)}>{busy===r.id?'Opening…':'Download ID'}</button>
-              <button className={action} type="button" disabled={!!busy} onClick={()=>download(r,true)}>Download photo</button>
-            </div>
-          </details>}
-          <div className="flex flex-wrap gap-x-4">
-            {!r.assigned&&onAssign&&<button className="inline-flex min-h-11 items-center font-semibold text-leaf" type="button" disabled={!!busy} onClick={()=>onAssign(r)}>Assign tenant</button>}
-            {!r.intake&&<button className={action} type="button" disabled={!!busy} onClick={()=>download(r)}>{busy===r.id?'Opening…':'Download ID'}</button>}
-          </div>
-        </li>)}
-      </ul>
-    </div>}
+    {open&&content}
   </details>
 }
