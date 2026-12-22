@@ -49,6 +49,20 @@ assert.equal((await meals(k,true,0,log)).meals[1].log.served,3)
 await assert.rejects(meals(k,true,0,{...log,served:6}))
 await issue(stay)
 await assert.rejects(meals(a,false,2),/invalid/)
+// Test the holiday only after the preexisting flow succeeds. Keep original choices intact.
+const holidayFile=fs.readdirSync('supabase/migrations').find(f=>f.endsWith('_stayb_christmas_meal_closure.sql'))
+await db.exec(fs.readFileSync('supabase/migrations/'+holidayFile,'utf8'))
+const renewed=await issue(stay)
+const holiday=(pass,kitchen,change=null)=>call(`stayb_meals('${pass}',${kitchen},'2026-12-24',${change?"'"+JSON.stringify(change)+"'":"null"})`)
+const today=(await db.query("select (now() at time zone 'Asia/Kolkata')::date::text d")).rows[0].d
+if(today>='2026-12-18'&&today<='2026-12-24'){
+  const closed=await holiday(k,true)
+  assert.equal(closed.closed,true)
+  assert.equal(closed.meals[0].counts.eat,0)
+  assert.equal((await holiday(renewed,false)).meals[0].open,false)
+  await assert.rejects(holiday(renewed,false,{meal:0,choice:'skip'}),/Mess closed/)
+  await assert.rejects(holiday(k,true,log),/Mess closed/)
+}
 await db.exec('set role anon')
 await assert.rejects(db.query('select * from stayb_passes'),/permission denied/)
 console.log('Meal permissions, counts, cutoff and service log passed')

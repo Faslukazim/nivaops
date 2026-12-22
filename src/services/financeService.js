@@ -74,7 +74,7 @@ function toUiExpense(r) {
 
 export async function fetchCommonExpenses(organizationId, yearMonth) {
   if (!organizationId || !hasSupabaseConfig) return [];
-  const q = supabase.from('expenses').select('*').eq('organization_id', organizationId).eq('is_shared', true).is('property_id', null);
+  const q = supabase.from('expenses').select('*').eq('organization_id', organizationId).eq('is_shared', true).is('property_id', null).is('reversed_at', null);
   if (yearMonth) {
     const [y, m] = yearMonth.split('-').map(Number);
     q.gte('expense_date', yearMonth + '-01').lt('expense_date', new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10));

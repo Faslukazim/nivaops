@@ -123,6 +123,7 @@ function Meals(){
   }
   function changeDate(d){if(date!==d){pick(d);mark(null);fail('')}}
   const names=ml?['പ്രഭാതഭക്ഷണം','ഉച്ചഭക്ഷണം','അത്താഴം']:['Breakfast','Lunch','Dinner']
+  const closed=data?.closed??(date>='2026-12-24'&&date<='2026-12-27')
   const unknown=data?.meals[0].counts?.unknown
   return <main lang={ml?'ml':'en'} className="min-h-screen bg-[#efeadf] pb-10 font-['Inter_Tight',Arial,sans-serif] text-[#17221a]">
     <header className="bg-[#0f1712] text-[#f2eee5]">
@@ -152,7 +153,7 @@ function Meals(){
       </div>
       <p className="text-sm">{t('Changes close at 9 PM IST the previous evening for all three meals.','മൂന്ന് നേരത്തേക്കും തലേ ദിവസം രാത്രി 9 മണി വരെ മാറ്റാം.')}</p>
       {unknown>0&&<p className="rounded-xl bg-[#f7e593] p-4 font-semibold">{unknown} {t('residents awaiting meal plan review. They are excluded from counts.','പേരുടെ ഭക്ഷണ പദ്ധതി പരിശോധിക്കണം. അവരെ കണക്കിൽ ഉൾപ്പെടുത്തിയിട്ടില്ല.')}</p>}
-      <div className="grid items-start gap-4 lg:grid-cols-3">{dishes.map((dish,i)=>{
+      {closed?<div className={card} role="status"><h3 className="text-xl font-semibold">{t('Mess closed','മെസ്സ് അടച്ചിരിക്കുന്നു')}</h3><p>{t('Christmas holidays · 24–27 December. Meals resume on 28 December.','ക്രിസ്മസ് അവധി · ഡിസംബർ 24–27. ഡിസംബർ 28 ന് ഭക്ഷണം പുനരാരംഭിക്കും.')}</p></div>:<div className="grid items-start gap-4 lg:grid-cols-3">{dishes.map((dish,i)=>{
         const Icon=[Sunrise,Sun,Moon][i]
         const meal=data?.meals[i],c=meal?.counts,log=meal?.log
         return <article key={date+i} className={card}>
@@ -173,7 +174,7 @@ function Meals(){
           </>}
           {meal&&<small className="flex items-center gap-2">{saved===i&&<><Check size={16}/>{t('Saved','സൂക്ഷിച്ചു')} · </>}{meal.open?t('Open for changes','മാറ്റാം'):t('Changes closed','സമയം കഴിഞ്ഞു')}</small>}
         </article>
-      })}</div>
+      })}</div>}
       <p className="text-sm">{t('Menu may change with ingredient availability.','സാധനങ്ങളുടെ ലഭ്യത അനുസരിച്ച് മെനു മാറാം.')}</p>
       <footer className="text-center text-xs">StayB Hostels · Powered by NivaOps</footer>
     </section>

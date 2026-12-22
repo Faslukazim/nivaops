@@ -1,3 +1,4 @@
+import { normalizeIndianMobile } from './utils/indianMobile';
 import { useRef, useState } from 'react'
 import { callStaybDriveId, encodeShortStayId } from './lib/staybDriveId'
 import './shortStayRequest.css'
@@ -5,11 +6,12 @@ import './shortStayRequest.css'
 const field='mt-1 block w-full min-w-0 max-w-full rounded-xl border border-[#5b614d] bg-[#151e25] px-3 py-3 text-base text-[#f8f6ef]'
 const button='inline-flex w-full justify-center rounded-full bg-[#e8cd3e] px-4 py-3 font-semibold text-[#121914] disabled:opacity-50'
 const chat='https://wa.me/919633310117'
-const normalize = value => value.trim().replace(/[\s().-]/g,'')
+const normalize = value => value.normalize('NFKC').replace(/[\s().\-\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'')
 function getDetails(data) {
-  const phone=normalize(String(data.get('phone')||'')).replace(/^\+91(?=\d{10}$)/,'')
+  const phone=normalizeIndianMobile(data.get('phone'))
   const number=normalize(String(data.get('emergencyPhone')||''))
-  const emergencyPhone=/^[6-9]\d{9}$/.test(number)?'+91'+number:number
+  const domestic=normalizeIndianMobile(number)
+  const emergencyPhone=/^[6-9]\d{9}$/.test(domestic)?'+91'+domestic:number
   const name=String(data.get('name')||'').trim()
   const emergencyName=String(data.get('emergencyName')||'').trim()
   if(name.length<2||emergencyName.length<2)throw Error('Enter your full name and your emergency contact’s name.')

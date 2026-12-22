@@ -29,7 +29,8 @@ import { CalendarDays as BookingIcon } from 'lucide-react'
 import { Requests } from './BookingPortal'
 import { supportsStayBEnquiries } from './utils/enquiryMatches';
 import { fetchBookings, saveFutureBooking } from './services/bookingService';
-import { hasSupabaseConfig } from './lib/supabase';
+import { hasSupabaseConfig, supabase } from './lib/supabase';
+import { periodTotals } from './utils/periodTotals';
 import { STATUS, computeRecordStatus, computeTenantStatus } from './utils/paymentStatus';
 import { isAcRoom, defaultMonthlyRent } from './utils/roomPricing';
 import { monthlyAdmissionPrefill } from './utils/monthlyAdmission';
@@ -1418,7 +1419,7 @@ function DeductionReport({ properties, currentMonth, currentReceipts, onClose })
   </section>;
 }
 
-function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
+function LegacyBusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
   const [showDeductions, setShowDeductions] = useState(false);
   const [showAccountDetails, setShowAccountDetails] = useState(false);
   const [revealedProfitKey, setRevealedProfitKey] = useState(null);
@@ -1505,6 +1506,57 @@ function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
     </div>
     {showDeductions && <DeductionReport properties={properties} currentMonth={ym} currentReceipts={data.receipts} onClose={()=>setShowDeductions(false)} />}
     <div className="p-3"><Btn className="w-full" onClick={()=>onOpenFinanceTab('pl')}>View P&L</Btn></div>
+  </Card>;
+}
+
+// Use the same read-only accounting report as Finance; never label cash flow as profit.
+function BusinessHealth({ properties, active, revision, onOpenFinanceTab }) {
+  if (properties[0]?.is_demo || !hasSupabaseConfig) return <LegacyBusinessHealth {...{properties,active,revision,onOpenFinanceTab}} />;
+  return <BusinessReportSummary {...{properties,active,revision,onOpenFinanceTab}} />;
+}
+
+function BusinessReportSummary({properties,active,revision,onOpenFinanceTab}) {
+  const company=properties[0]?.organization_id;
+  const [today,setToday]=useState(()=>dateInIndia());
+  const month=today.slice(0,7);
+  const [report,setReport]=useState(null);
+  const [retry,refresh]=useState(0);
+  const [visible,setVisible]=useState(false);
+  useEffect(()=>{
+    setVisible(false);
+    if(!active)return;
+    const focus=()=>{setToday(dateInIndia());refresh(n=>n+1)};
+    window.addEventListener('focus',focus);
+    const timer=setInterval(()=>setToday(dateInIndia()),60000);
+    return ()=>{window.removeEventListener('focus',focus);clearInterval(timer)};
+  },[active,company,month]);
+  useEffect(()=>{
+    if(!active||!company)return;
+    let current=true;
+    setReport(null);
+    supabase.rpc('finance_period',{company,period:month}).then(({data,error})=>{
+      if(current)setReport({company,month,data,error});
+    }).catch(error=>{if(current)setReport({company,month,error})});
+    return ()=>{current=false};
+  },[active,company,month,today,revision,retry]);
+  const current=report?.company===company&&report?.month===month?report:null;
+  if(!current?.data)return <Card className="p-4"><p role={current?.error?'alert':'status'} className="text-sm text-slate2">{current?.error?'Finance summary unavailable.':'Loading finance summary…'}</p>{current?.error&&<Btn variant="secondary" onClick={()=>refresh(n=>n+1)}>Retry</Btn>}</Card>;
+  const t=periodTotals(current.data,[],true);
+  const label=new Date(month+'-02T12:00:00Z').toLocaleDateString('en-IN',{month:'long',year:'numeric',timeZone:'Asia/Kolkata'});
+  return <Card className="overflow-hidden">
+    <SectionHeader title={label+' · Finance'} />
+    <div className="px-4 pb-4">
+      <dl className="divide-y divide-border text-sm">
+        <div className="flex items-center justify-between gap-3 py-3"><dt className="text-slate2">Billed charges after deductions</dt><dd className="font-semibold tabular-nums">{fmt(t.field('gross')-t.field('deductions'))}</dd></div>
+        <div className="flex items-center justify-between gap-3 py-3"><dt className="text-slate2">Cash received minus paid</dt><dd className="font-semibold tabular-nums">{fmt(t.net,2)}</dd></div>
+        <div className="flex items-center justify-between gap-3 py-3"><dt className="text-slate2">Estimated operating profit</dt><dd><button type="button" aria-label={visible?'Hide operating profit':'Show operating profit'} className="min-h-11 font-semibold tabular-nums" onClick={()=>setVisible(v=>!v)}>{visible?fmt(t.profit,2):'₹ •••••'}</button></dd></div>
+      </dl>
+      <p className="text-xs text-slate2">Profit includes unpaid and estimated operating costs. Cash is recorded movement, not bank balance.</p>
+      <div className="mt-3 flex gap-3">
+        <Btn variant="secondary" className="flex-1" onClick={()=>onOpenFinanceTab('pl')}>View P&amp;L</Btn>
+        <Btn variant="secondary" className="flex-1" onClick={()=>onOpenFinanceTab('expenses','view')}>Expenses</Btn>
+      </div>
+    </div>
   </Card>;
 }
 
@@ -1678,12 +1730,10 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, room
           </button>
         ))}
       </section>
-      <HomeMoveOuts tenants={tenants} properties={properties} bookings={pendingBookings}
-        onEditNotice={onEditNotice} onBooked={onConvertBooking} />
       </div>
       <h2 className="mb-0 mt-4 px-0.5 font-display text-[22px] font-bold tracking-tight text-ink">Accounts</h2>
       <BusinessHealth properties={properties} active={active} revision={revision} onOpenFinanceTab={onOpenFinanceTab} />
-      <DashboardExpenses properties={properties} active={active} onOpenExpenses={() => onOpenFinanceTab('expenses', 'view')} />
+      {(properties[0]?.is_demo || !hasSupabaseConfig) && <DashboardExpenses properties={properties} active={active} onOpenExpenses={() => onOpenFinanceTab('expenses', 'view')} />}
       <SetupChecklist
         hasRooms={hasRooms}
         tenantCount={tenants.length}
@@ -1697,6 +1747,7 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, room
           <summary className="group flex min-h-12 cursor-pointer list-none items-center justify-between px-4 py-3.5 text-sm font-semibold text-ink [&::-webkit-details-marker]:hidden">Reports and activity <ChevronDown className="h-4 w-4 text-slate2" aria-hidden="true"/></summary>
           {showDetails && (
             <div className="flex flex-col gap-4 border-t border-border p-3 sm:p-4">
+              <HomeMoveOuts tenants={tenants} properties={properties} bookings={pendingBookings} onEditNotice={onEditNotice} onBooked={onConvertBooking} />
               <PendingBookings bookings={pendingBookings} onConvertBooking={onConvertBooking} properties={properties} />
               <MovedOutThisMonth tenants={movedOutThisMonth} properties={properties} />
               <RecentActivity properties={properties} revision={revision} />
@@ -3241,7 +3292,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   />
                 )}
               </div>
-              {page==='bookings' && <Bookings properties={businessProperties} onNew={handleNewBooking} onOpen={handleConvertBooking} onChanged={()=>{setRoomsVersion(v=>v+1);loadBusinessBookings().then(setPendingBookings).catch(e=>toast.error(e.message));}} manager={isOwner||role==='manager'} onMessage={id=>setWhatsappDraft({id})} />}
+              {page==='bookings' && <Bookings properties={businessProperties} onNew={handleNewBooking} onOpen={handleConvertBooking} onChanged={()=>{setRoomsVersion(v=>v+1);loadBusinessBookings().then(setPendingBookings).catch(e=>toast.error(e.message));}} manager={isOwner||role==='manager'} onMessage={id=>setWhatsappDraft({id})} onEnquiries={supportsStayBEnquiries(selectedPropertyId)?()=>{setEnquiryOpenRequest({});navigateTo('tenants')}:undefined} />}
               <div className={page !== 'tenants' ? 'hidden' : enteringPage === 'tenants' ? 'page-enter' : undefined}>
                 {addedTenant && (
                   <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-green/20 bg-green/5 p-3">
