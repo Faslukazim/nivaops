@@ -47,7 +47,7 @@ export function RentHistory({ledger,onBack}){
   </main>
 }
 
-export default function ResidentGooglePortal({pass,renderMeals,onExit}){
+export default function ResidentGooglePortal({pass,renderMeals,onExit,onBasic}){
   const [account,setAccount]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[page,setPage]=useState('home')
   const started=useRef(false)
   const sequence=useRef(0)
@@ -91,6 +91,7 @@ export default function ResidentGooglePortal({pass,renderMeals,onExit}){
   return <main className="min-h-dvh bg-[#efeadf] text-[#17221a]"><section className="mx-auto max-w-md space-y-4 px-5 py-8"><h1 className="text-3xl font-semibold">My StayB</h1><div className={card+' space-y-3'}>
     {error?<><p role="alert">{error}</p><button className="min-h-11 underline text-sm" onClick={()=>setRetry(v=>v+1)}>Retry</button></>:!account?<p role="status">Checking your StayB account…</p>:account.status==='pending'?<><h2 className="font-semibold">Waiting for StayB approval</h2><p className="text-sm text-[#566158]">Management must verify your Google account before your rent information is available. This page will update automatically.</p></>:<><h2 className="font-semibold">No linked stay</h2><p className="text-sm text-[#566158]">Open your private invite from StayB to connect your account. Checkout ends resident access.</p></>}
     {pass&&account?.status==='unlinked'&&<button type="button" className={button} disabled={busy} onClick={connect}>{busy?'Connecting…':'Connect this invite with Google'}</button>}
+    {pass&&account?.status==='pending'&&onBasic&&<button type="button" className="block min-h-11 text-sm underline" onClick={onBasic}>Continue to basic portal</button>}
     <button className="inline-flex min-h-11 items-center gap-2 text-sm underline" onClick={signOut}><LogOut size={16}/>Sign out</button>
   </div></section></main>
 }
