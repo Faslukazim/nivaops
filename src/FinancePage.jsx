@@ -17,7 +17,6 @@ import ActionSheet from './components/ActionSheet';
 import FinanceOverview from './FinanceOverview';
 import UpcomingPayments from './UpcomingPayments';
 import MonthlyReview from './components/MonthlyReview';
-import ReceiptMatching from './components/ReceiptMatching';
 import ExpenseBreakdown from './components/ExpenseBreakdown';
 import { useToast } from './lib/toast.jsx';
 import { supabase } from './lib/supabase';
@@ -1110,15 +1109,22 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
       {lines.map(([label,value,strong])=><div key={label} className={'flex items-center justify-between gap-4 py-3 text-sm '+(strong?'font-bold':'text-slate2')}>
         <span>{label}</span><span className="shrink-0 tabular-nums">{fmt(value,2)}</span></div>)}
     </Card>
-    <Card className="space-y-2 p-4 text-sm">
-      <div className="flex justify-between gap-3 font-semibold"><span>Shared expenses included</span><span>{fmt(cashFlow ? totals.shared : totals.operating.filter(e=>e.shared).reduce((n,e)=>n+e.amount,0),2)}</span></div>
-      <p className="text-xs text-slate2">Kitchen costs use food-eligible days. Other shared costs use occupied bed-days. Checkout day is excluded.</p>
-      {data.properties.map(p=><p key={p.id}>{p.name} · {p.beds} bed-days · {p.meals} food days</p>)}
-      {unknown && <p className="text-xs text-due-ink">Estimated allocation. Unclassified meal plans count as eligible. Transfers use the stay’s recorded property.</p>}
-      {totals.unallocated>0 && <p role="alert">{fmt(totals.unallocated)} has no eligible days and appears only in combined totals.</p>}
-      {field('missing')>0 && <p role="alert">{field('missing')} active stays have no bill for this month.</p>}
-    </Card>
-    {cashFlow && data.manager && includeShared && <ReceiptMatching key={organizationId} organizationId={organizationId}/>}
+    {!includeShared&&<Card className="overflow-hidden px-4 text-sm">
+      <details className="group min-w-0">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 py-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+          <span className="flex min-w-0 items-center gap-2"><ChevronRight size={15} aria-hidden="true" className="shrink-0 text-slate2 group-open:rotate-90"/>Common costs allocated</span>
+          <span className="shrink-0 tabular-nums">{fmt(cashFlow ? totals.shared : totals.operating.filter(e=>e.shared).reduce((n,e)=>n+e.amount,0),2)}</span>
+        </summary>
+        <div className="space-y-2 border-t border-border pb-3 pt-2">
+          <p className="text-xs text-slate2">This property’s share of costs used by both buildings. Already included above.</p>
+          {data.properties.map(p=><p key={p.id} className="text-xs text-slate2">{p.name} · {p.beds} bed-days · {p.meals} food days</p>)}
+          <p className="text-xs text-slate2">Kitchen costs use food-eligible days; other costs use occupied bed-days. Checkout day is excluded.</p>
+          {unknown && <p className="text-xs text-due-ink">Estimated allocation. Unclassified meal plans count as eligible. Transfers use the stay’s recorded property.</p>}
+        </div>
+      </details>
+    </Card>}
+    {totals.unallocated>0 && <p role="alert" className="px-2 text-xs text-due-ink">{fmt(totals.unallocated)} in common costs appears only in combined totals.</p>}
+    {field('missing')>0 && <p role="alert" className="px-2 text-xs text-due-ink">{field('missing')} active stays have no bill for this month.</p>}
     {cashFlow && !data.closed && includeShared && <>
       <p className="px-2 text-xs text-slate2">Confirmed move-in fees and deposits use the joining date when the receipt date is unknown.</p>
       <MonthlyReview ym={ym} records={[]} incomeRecs={totals.cash.map(row=>({date:row.day,amount:row.value}))} expenses={totals.expenses} financeIds={financeIds} organizationId={organizationId} includeShared/>
