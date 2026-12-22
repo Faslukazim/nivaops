@@ -20,10 +20,17 @@ export function makePayload(changes) {
   const date=/^\d{4}-\d{2}-\d{2}$/.test(r.arrival||'')
     ? new Date(r.arrival+'T12:00:00Z').toLocaleDateString('en-IN',{day:'numeric',month:'short',timeZone:'Asia/Kolkata'}) : '';
   const label=[beds+' '+type+(beds===1?' bed':' beds'),date].filter(Boolean).join(' · ').replace(/  +/g,' ');
-  const situation=({free:'Available now',notice:'Expected vacancy',short:'After short stay',relocate:'Short-stay relocation needed',alternative:'Separate-room alternative',none:'No exact match yet'})[r.kind]||'Check availability';
+  const situation=({free:'Available now',notice:'Expected vacancy',short:'After short stay',relocate:'Short-stay relocation needed',alternative:'Separate-room alternative',staged:'Staged option',partial:'Partial match',none:'No exact match yet'})[r.kind]||'Check availability';
+  const isFallback=['alternative','staged','partial'].includes(r.kind);
+  const byDate=Number(r.count)||0,total=Number(r.total)||byDate,free=Number(r.free)||0;
+  const option=isFallback&&total>0
+    ? situation+' · '+(byDate>0?byDate+' of '+beds+' by move-in':'none by move-in')+(free>0?' ('+free+' free now)':'')+
+      (byDate>free?' · checkout pending':'')+(total>byDate&&r.later?' · '+(total-byDate)+' expected by '+r.later:'')+
+      ((r.split===true||r.split==='true')&&r.kind!=='alternative'?' · separate rooms':'')
+    : situation;
   const title=n>1?'StayB: '+n+' enquiry updates':r.event==='new'?'New StayB enquiry':'StayB vacancy match';
-  const body=n>1?'Review new enquiries and availability in NivaOps.':label+' · '+situation+(r.property?' · '+r.property:'');
-  const waiting=changes.every(x=>x.kind==='none'||x.kind==='alternative');
+  const body=n>1?'Review new enquiries and availability in NivaOps.':label+' · '+option+(r.property?' · '+r.property:'');
+  const waiting=changes.every(x=>x.kind==='none');
   return {title,body,tag:'stayb-enquiry',url:waiting?'/?enquiries=1&view=waiting':'/?enquiries=1'};
 }
 export const testPayload={title:'NivaOps test notification',body:'Enquiry alerts are ready on this device.',tag:'stayb-test',url:'/?enquiries=1'};

@@ -4,4 +4,52 @@ const STAYB_ENQUIRY_PROPERTIES = new Set([
 ]);
 
 export const supportsStayBEnquiries = propertyId => STAYB_ENQUIRY_PROPERTIES.has(propertyId);
-export const isVacancyMatch = row => row.match_kind === 'free' || row.match_kind === 'notice' || row.match_kind === 'short' || row.match_kind === 'relocate';
+const exactKinds = new Set(['free','notice','short','relocate']);
+export const isFallbackMatch = row => ['alternative','staged','partial'].includes(row.match_kind);
+export const isVacancyMatch = row => exactKinds.has(row.match_kind) || isFallbackMatch(row);
+const bedCount = n => n+' '+(n===1?'bed':'beds');
+
+export function fallbackMatchLabel(row,fmtDate){
+  const now=Number(row.match_free_count)||0, byDate=Number(row.match_count)||0;
+  const total=Number(row.match_total_count)||byDate, requested=Number(row.beds);
+  const parts=[byDate>0?byDate+' of '+requested+' by '+fmtDate(row.target_date):'No beds for '+fmtDate(row.target_date)];
+  if(now>0)parts.push(bedCount(now)+' available now');
+  if(byDate>now)parts.push(bedCount(byDate-now)+' expected');
+  if(total>byDate&&row.match_later_on)parts.push(bedCount(total-byDate)+(byDate?' more':'')+' expected by '+fmtDate(row.match_later_on));
+  if(total<requested)parts.push(bedCount(requested-total)+' still needed');
+  if(row.match_split)parts.push('Separate rooms');
+  return parts.join(' · ');
+}
+export function fallbackEnquiryReply(row,first,fmtDate){
+  const now=Number(row.match_free_count)||0, byDate=Number(row.match_count)||0;
+  const total=Number(row.match_total_count)||byDate, requested=Number(row.beds);
+  const preference=({ac:'AC ',nonac:'non-AC '})[row.room_type]||'';
+  const qty=n=>n+' '+preference+(n===1?'bed':'beds');
+  const parts=['Hi '+first+', thanks for your enquiry.'];
+  if(row.match_property)parts.push('At '+row.match_property+':');
+  if(!byDate)parts.push('We don’t currently have availability for your requested move-in on '+fmtDate(row.target_date)+'.');
+  if(now>0)parts.push('We currently have '+qty(now)+' available for '+fmtDate(row.target_date)+'.');
+  if(byDate>now)parts.push('We expect '+qty(byDate-now)+(now?' more':'')+' by '+fmtDate(row.target_date)+', subject to checkout.');
+  if(total>byDate&&row.match_later_on)parts.push((byDate?'A further ':'We expect ')+qty(total-byDate)+(byDate?' may be available by ':' to become available by ')+fmtDate(row.match_later_on)+', subject to checkout.');
+  if(total<requested)parts.push('We’re still checking availability for the remaining '+qty(requested-total)+'.');
+  if(row.match_split)parts.push('These would be in separate rooms. A later room change is not guaranteed.');
+  parts.push('Would this option work for you?');
+  return parts.join(' ');
+}
+
+export function exactEnquiryReply(row,first,fmtDate){
+  const type=({ac:'AC ',nonac:'non-AC '})[row.room_type]||'';
+  const requested=Number(row.beds)||1, free=Number(row.match_free_count)||0;
+  const qty=n=>(n===1?'a':String(n))+' '+type+(n===1?'bed':'beds');
+  const date=fmtDate(row.target_date),greeting='Hi '+first+', thanks for your enquiry. ';
+  const visit=' Would you be able to visit and confirm your booking?';
+  if(row.match_kind==='free')return greeting+'We currently have '+qty(requested)+' available for your move-in on '+date+'.'+visit;
+  if(row.match_kind==='notice'||row.match_kind==='short'){
+    const text=free>0&&free<requested
+     ?'We have '+qty(free)+' available now and expect '+qty(requested-free)+' more by '+date+', subject to checkout.'
+     :'We expect '+qty(requested)+' to be available for your move-in on '+date+', subject to checkout.';
+    return greeting+text+visit;
+  }
+  if(row.match_kind==='relocate')return greeting+'We may be able to arrange '+qty(requested)+' for your move-in on '+date+'.'+visit;
+  return greeting+'We’re checking availability for '+qty(requested)+' from '+date+'. We’ll update you once available.';
+}
