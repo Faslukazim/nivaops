@@ -18,9 +18,11 @@ function getDetails(data) {
   if(!/^[6-9]\d{9}$/.test(phone))throw Error('Enter a valid Indian WhatsApp number.')
   if(!/^\+[1-9]\d{7,14}$/.test(emergencyPhone))throw Error('Enter a valid emergency number. Include the country code for international numbers.')
   if(data.get('rules')!=='on')throw Error('Confirm the StayB house rules before submitting.')
-  const keys=['email','address','admissionDate','bloodGroup','occupation','institution','title','emergencyInstitution','health']
+  const keys=['email','address','admissionDate','bloodGroup','occupation','institution','title','health']
   const intake=Object.fromEntries(keys.map(k=>[k,String(data.get(k)||'').trim()]))
   if(keys.some(k=>!intake[k]))throw Error('Complete every field. Enter None or Not applicable where appropriate.')
+  // The old intake contract retains this key. It is no longer collected from guests.
+  intake.emergencyInstitution='Not collected'
   // A guest can share a known room; the actual bed is assigned by StayB staff.
   intake.room=String(data.get('room')||'').trim() || 'Not assigned'
   // The guest provides joining date once. StayB handles exceptions internally.
@@ -96,7 +98,6 @@ export default function MonthlyStayAdmission(){
             <legend className="font-semibold">Emergency contact</legend>
             <label className="block">Name<input className={field} name="emergencyName" required maxLength={100}/></label>
             <label className="block">Phone number<input className={field} name="emergencyPhone" required maxLength={24} type="tel" inputMode="tel"/></label>
-            <label className="block">Emergency contact’s company or institute<input className={field} name="emergencyInstitution" required maxLength={180}/></label>
           </fieldset>
           <fieldset className="space-y-3">
             <legend className="font-semibold">Work or studies</legend>
