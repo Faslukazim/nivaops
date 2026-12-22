@@ -1,3 +1,4 @@
+import ShortStayRelocation from './ShortStayRelocation';
 import { supabase } from '../lib/supabase';
 import { supportsStayBEnquiries } from '../utils/enquiryMatches';
 import { useEffect, useRef, useState } from 'react';
@@ -187,10 +188,21 @@ function RentMeter({ model, month, onOpenRent }) {
   );
 }
 
-export function TodayBoard({ properties, tenants, active, refreshKey, roomRead, onRooms, onBooked, onOpenRent, afterGrid, canManageShort, onShortChanged }) {
+export function TodayBoard({ properties, tenants, active, refreshKey, roomRead, onRooms, onBooked,onBookNew, onOpenRent, afterGrid, canManageShort, onShortChanged }) {
   const ym = kolkataToday().slice(0, 7);
   const rooms = roomRead.snapshot;
   const rent = useTodayRent({ rooms, active, refreshKey, ym });
+  const [unassigned,setUnassigned]=useState([]),[unassignedError,setUnassignedError]=useState(false);
+  const scopedIds=properties.filter(p=>supportsStayBEnquiries(p.id)).map(p=>p.id).join(',');
+  useEffect(()=>{
+    if(!active||!scopedIds||!supabase)return;
+    let current=true;
+    supabase.from('stayb_short_stays').select('id,guest_name,expected_checkout,property_id,bed_id')
+      .in('property_id',scopedIds.split(',')).is('checked_out_at',null).is('bed_id',null)
+      .order('checked_in_at').then(({data,error})=>{if(current){setUnassignedError(!!error);if(!error)setUnassigned(data??[]);}})
+      .catch(()=>{if(current)setUnassignedError(true);});
+    return ()=>{current=false;};
+  },[active,scopedIds,rooms,refreshKey]);
   if (!properties.length) return afterGrid ?? null;
   if (!rooms || rooms.error) {
     return (
@@ -213,7 +225,7 @@ export function TodayBoard({ properties, tenants, active, refreshKey, roomRead, 
   const rentStatus = rent.value?.status ?? 'loading';
   const data = { groups: rent.value?.groups ?? rooms.groups, rentStatus };
   return <TodayBoardView model={buildModel(data, tenants, properties, ym)} month={month} onBooked={onBooked} onRooms={onRooms}
-    onOpenRent={onOpenRent} afterGrid={afterGrid} canManageShort={canManageShort} onShortChanged={onShortChanged} rentStatus={rentStatus} onRentRetry={rent.retry} />;
+    onOpenRent={onOpenRent} onBookNew={onBookNew} unassigned={scopedIds?unassigned:[]} unassignedError={!!scopedIds&&unassignedError} afterGrid={afterGrid} canManageShort={canManageShort} onShortChanged={onShortChanged} rentStatus={rentStatus} onRentRetry={rent.retry} />;
 }
 
 const shortDate = value => value && new Date(value + 'T12:00:00').toLocaleDateString('en-GB', {
@@ -221,7 +233,7 @@ const shortDate = value => value && new Date(value + 'T12:00:00').toLocaleDateSt
 });
 
 function ShortStayActions({bed,onChanged}){
-  const [editing,setEditing]=useState(false);
+  const [editing,setEditing]=useState(false),[moving,setMoving]=useState(false);
   const [name,setName]=useState('');
   const [checkout,setCheckout]=useState(()=>{
     const d=new Date(kolkataToday()+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+1);
@@ -246,7 +258,11 @@ function ShortStayActions({bed,onChanged}){
     finally{posting.current=false;setBusy(false)}
   }
   return <div className="mt-1">
-    {bed.shortStay?<button type="button" disabled={busy} onClick={save} className="min-h-11 text-sm font-semibold text-blue-700">Confirm short-stay checkout</button>:
+    {bed.shortStay?(moving?<ShortStayRelocation stay={bed.shortStay} fromBed={bed.id??null} onCancel={()=>setMoving(false)} onDone={onChanged}/>:
+      <div className="flex flex-wrap items-center gap-x-4">
+        <button type="button" disabled={busy} className="min-h-11 text-sm font-semibold text-tint" onClick={()=>setMoving(true)}>{bed.id?'Move short stay':'Assign bed'}</button>
+        <button type="button" disabled={busy} onClick={save} className="min-h-11 text-sm font-semibold text-blue-700">Confirm checkout</button>
+      </div>):
       !editing?<button type="button" className="min-h-11 text-sm font-semibold text-blue-700" onClick={()=>setEditing(true)}>Start short stay</button>:
       <form onSubmit={save} className="grid gap-2 border-t border-border pt-2">
         <label className="text-xs font-medium">Guest name<input required minLength={2} maxLength={100} value={name} onChange={e=>setName(e.target.value)} className="mt-1 block w-full rounded-lg border border-border p-2 text-base"/></label>
@@ -258,7 +274,7 @@ function ShortStayActions({bed,onChanged}){
   </div>;
 }
 
-function BedDetails({ title, rows, onClose, onBooked, onRoom, onOpenRoom, canManageShort, onShortChanged }) {
+function BedDetails({ title, rows, onClose, onBooked,onBookNew, onRoom, onOpenRoom, canManageShort, onShortChanged }) {
   const dialog = useRef(null);
   useEffect(() => {
     const node = dialog.current;
@@ -274,16 +290,20 @@ function BedDetails({ title, rows, onClose, onBooked, onRoom, onOpenRoom, canMan
           <h2 className="font-display text-lg font-bold">{title}</h2>
           <button type="button" onClick={onClose} className="min-h-11 px-2 text-sm font-semibold text-tint">Close</button>
         </div>
+        {!rows.length&&<p className="py-3 text-sm text-slate2">No beds in this list.</p>}
         {rows.map(({property, room, bed}) => (
           <div key={bed.id} className="border-t border-border py-3 text-sm">
             <p className="font-semibold">{property.name} · Room {room.number} · Bed {bed.number}</p>
             <p className="mt-1 text-slate2">{[bed.resident, BED_STATES.find(s => s.key === bed.state).label].filter(Boolean).join(' · ')}</p>
-            {bed.shortStay&&<p className="mt-1 text-blue-700">{bed.booking?'Monthly booking retained':'Monthly vacancy'} · Checkout expected {bed.shortStay.expected_checkout?.slice(0,10)} at {bed.shortStay.expected_checkout?.slice(11,16)} IST. {bed.booking?'Booked after confirmed checkout.':'Free after confirmed checkout.'}</p>}
+            {bed.shortStay&&<p className="mt-1 text-blue-700">{bed.booking?'Monthly booking retained':'Monthly vacancy · Relocation required'} · Checkout expected {bed.shortStay.expected_checkout?.slice(0,10)} at {bed.shortStay.expected_checkout?.slice(11,16)} IST. {bed.booking?'Move guest before monthly check-in.':'Monthly booking can be made now.'}</p>}
             {canManageShort&&supportsStayBEnquiries(property.id)&&(bed.shortStay||bed.canStartShort)&&
               <ShortStayActions bed={bed} onChanged={()=>{onClose();onShortChanged?.();}}/>}
             {bed.notice && <p className="mt-1 text-departure">Vacating {shortDate(bed.notice)}</p>}
             {bed.booking && <p className="mt-1 text-reservation">{bed.booking.name || 'Booked'} · Joining {shortDate(bed.booking.expected_join_date)}</p>}
             <div className="flex gap-5 font-semibold text-tint">
+              {onBookNew&&!bed.booking&&(bed.state==='empty'||bed.shortStay||(bed.notice&&bed.notice>=kolkataToday()))&&<button type="button" className="min-h-11" onClick={()=>{
+                onClose();onBookNew({propertyId:property.id,roomId:room.id,bedId:bed.id,notice:bed.notice});
+              }}>Book bed</button>}
               {onRoom && <button type="button" className="min-h-11" onClick={() => onRoom(room.id)}>View room</button>}
               {bed.booking && onBooked && <button type="button" className="min-h-11" onClick={() => {
                 onClose();
@@ -303,7 +323,7 @@ function BedDetails({ title, rows, onClose, onBooked, onRoom, onOpenRoom, canMan
   );
 }
 
-export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent, rentStatus = 'ready', onRentRetry, afterGrid, canManageShort, onShortChanged }) {
+export function TodayBoardView({ model, month, onRooms, onBooked,onBookNew, unassigned=[],unassignedError=false,onOpenRent, rentStatus = 'ready', onRentRetry, afterGrid, canManageShort, onShortChanged }) {
   const [shown, setShown] = useState('all');
   const visible = shown === 'all' ? model.props : model.props.filter(p => p.id === shown);
   const counts = countStates(visible);
@@ -312,6 +332,8 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent, re
   const beds = visible.flatMap(property => property.floors.flatMap(([, rooms]) =>
     rooms.flatMap(room => room.beds.map(bed => ({ property, room, bed })))));
   const notices = beds.filter(x => x.bed.notice);
+  const monthlyVacancies=beds.filter(x=>!x.bed.booking&&(x.bed.state==='empty'||x.bed.shortStay));
+  const visibleUnassigned=unassigned.filter(x=>shown==='all'||x.property_id===shown);
   const overlap = beds.filter(x => x.bed.future);
   const shortVacancies=beds.filter(x=>x.bed.shortStay&&!x.bed.booking).length;
   counts.book += overlap.length;
@@ -319,7 +341,8 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent, re
   const dateFor = x => panel?.key === 'book' ? x.bed.booking?.expected_join_date : x.bed.notice;
   const rows = !panel ? [] : panel.roomId
     ? beds.filter(x => x.room.id === panel.roomId)
-    : beds.filter(x => panel.key === 'book' ? x.bed.booking : x.bed.notice)
+    : panel.key==='vacancy'?monthlyVacancies.sort((a,b)=>Number(!!a.bed.shortStay)-Number(!!b.bed.shortStay)):
+      beds.filter(x => panel.key === 'book' ? x.bed.booking : x.bed.notice)
       .sort((a, b) => (dateFor(a) || '').localeCompare(dateFor(b) || ''));
   const staying = counts.paid + counts.due + counts.late + counts.ok + counts.pending + counts.short;
   const many = model.props.length > 1;
@@ -331,8 +354,11 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent, re
           {staying}<span className="ml-2 font-sans text-[17px] font-medium tracking-normal text-slate2">staying tonight</span>
         </p>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 text-sm text-slate2"><span>
-          <b className="font-semibold text-ink">{counts.empty} available now</b> of {total} beds</span>
-        {counts.short>0&&<span><b className="font-semibold text-ink">{counts.empty+shortVacancies} monthly vacancies</b> · {counts.short} short stay</span>}
+          <b className="font-semibold text-ink">{counts.empty} physically free</b> of {total} beds</span>
+        <button type="button" onClick={()=>setPanel({key:'vacancy'})} className="inline-flex min-h-11 items-center gap-1 text-tint font-semibold">
+          {monthlyVacancies.length} monthly vacancies <ChevronRight size={14} aria-hidden="true"/>
+        </button>
+        {shortVacancies>0&&<span className="text-xs">{shortVacancies} short-stay beds</span>}
         {(counts.book > 0 || notices.length > 0) && (
           <div className="flex flex-wrap gap-x-1 text-xs font-semibold min-[390px]:gap-x-2 min-[390px]:text-[13px]">
             {counts.book > 0 && <button type="button" className="flex min-h-11 items-center text-reservation" aria-label={counts.book + (counts.book === 1 ? " upcoming booking" : " upcoming bookings")} onClick={() => setPanel({key:'book'})}>
@@ -349,10 +375,10 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent, re
         )}
         </div>
         {panel && <BedDetails key={panel.roomId || panel.key} rows={rows}
-          title={panel.roomId ? 'Room ' + (rows[0]?.room.number ?? '') : panel.key === 'book' ? 'Upcoming bookings' : 'Upcoming departures'}
+          title={panel.roomId ? 'Room ' + (rows[0]?.room.number ?? '') : panel.key === 'book' ? 'Upcoming bookings' : panel.key==='vacancy'?'Monthly vacancies':'Upcoming departures'}
           onRoom={panel.roomId ? null : openRoom}
           onOpenRoom={panel.roomId && rows[0] && onRooms ? () => onRooms(rows[0].property.id, panel.roomId) : undefined}
-          onBooked={onBooked} canManageShort={canManageShort} onShortChanged={onShortChanged} onClose={() => setPanel(null)} />}
+          onBooked={onBooked} onBookNew={onBookNew} canManageShort={canManageShort} onShortChanged={onShortChanged} onClose={() => setPanel(null)} />}
         {many && (
           <div className="mt-4 flex gap-0.5 rounded-[10px] bg-ink/[0.06] p-0.5" role="group" aria-label="Filter the room map by property">
             {[{ id: 'all', name: 'All' }, ...model.props].map(p => (
@@ -389,6 +415,15 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent, re
           </button>
         )}
       </section>
+      {(visibleUnassigned.length>0||unassignedError)&&<section className="rounded-xl border border-border bg-white px-4 py-3">
+        <h3 className="text-sm font-semibold text-ink">Unassigned short stays · {visibleUnassigned.length}</h3>
+        {unassignedError&&<p role="alert" className="text-xs text-coral">Could not refresh unassigned stays.</p>}
+        {visibleUnassigned.map(stay=><div key={stay.id} className="border-t border-border pt-2 mt-2 text-sm">
+          <p className="font-semibold">{stay.guest_name}</p>
+          <p className="text-xs text-slate2">{model.props.find(p=>p.id===stay.property_id)?.name} · Bed unassigned · Checkout {stay.expected_checkout?.slice(0,10)} {stay.expected_checkout?.slice(11,16)} IST</p>
+          {canManageShort&&<ShortStayActions bed={{id:null,shortStay:stay}} onChanged={onShortChanged}/>}
+        </div>)}
+      </section>}
       {afterGrid}
       {rentStatus === 'ready' ? <RentMeter model={model} month={month} onOpenRent={onOpenRent} /> :
         <section className="rounded-[18px] bg-white p-4 text-sm text-slate2 shadow-card">

@@ -1,3 +1,4 @@
+import ShortStayRelocation from './components/ShortStayRelocation';
 import HomeMoveOuts from './components/HomeMoveOuts';
 import { ReturningTenant, useStayLookup } from './components/ReturningTenant';
 import { checkInStatus } from './utils/checkInStatus';
@@ -560,10 +561,7 @@ function BedSelector({ rooms, loadingRooms, properties, propertyId, roomId, bedI
   const notice = b => b?.status==='occupied' && b.occupancy?.notice_end_date;
   const departure = notice(selectedRoom?.beds.find(b=>b.id===bedId));
   const shortUntil=b=>b?.status==='occupied'&&!b.occupancy&&!b.tenant&&b.shortStay?.expected_checkout;
-  const shortEligible=b=>{
-    const until=shortUntil(b);
-    return Boolean(bookingMode&&until&&joinDate>until.slice(0,10)&&Date.parse(until.replace(' ','T')+'+05:30')>Date.now()&&!b.booking);
-  };
+  const shortEligible=b=>Boolean(shortUntil(b)&&!b.booking);
   const selectedShort=shortUntil(selectedRoom?.beds.find(b=>b.id===bedId));
   const isSelectableBed = b =>
     (b.status === 'available' && !b.booking) ||
@@ -592,7 +590,7 @@ function BedSelector({ rooms, loadingRooms, properties, propertyId, roomId, bedI
         const free = r.beds?.filter(isSelectableBed).length ?? 0;
         const leaving = r.beds.filter(b=>isSelectableBed(b) && notice(b)).length;
         const gaps=r.beds.filter(shortEligible).length;
-        return { value: r.id, label: `Room ${r.room_number}${isAcRoom(r.id) ? ' · AC · ₹9,000' : ''} (${free-leaving-gaps} free${leaving?' · '+leaving+' on notice':''}${gaps?' · '+gaps+' after short stay':''})`, disabled: free === 0 };
+        return { value: r.id, label: `Room ${r.room_number}${isAcRoom(r.id) ? ' · AC · ₹9,000' : ''} (${free-leaving-gaps} free${leaving?' · '+leaving+' on notice':''}${gaps?' · '+gaps+' short stay':''})`, disabled: free === 0 };
       }).sort((a,b)=>Number(a.disabled)-Number(b.disabled)),
       placeholder: loadingRooms ? 'Loading…' : 'Select room',
     },
@@ -630,7 +628,7 @@ function BedSelector({ rooms, loadingRooms, properties, propertyId, roomId, bedI
           </div>
         </label>
       ))}
-      {selectedShort&&<p role="status" className="sm:col-span-2 rounded-lg border border-border p-3 text-sm text-slate2">Short stay until {selectedShort.slice(0,10)}. Reserve only for a later joining date; check in after actual checkout.</p>}
+      {selectedShort&&<p role="status" className="sm:col-span-2 rounded-lg border border-border p-3 text-sm text-slate2">Short stay until {selectedShort.slice(0,10)}. Monthly booking takes priority. Relocate the guest before actual monthly check-in.</p>}
       {departure && !editingBedId && <p role="status" className="sm:col-span-2 rounded-xl bg-violet-50 p-3 text-sm text-violet-900">
         {bookingMode ? (joinDate<departure ? 'Choose a joining date on or after '+departure+'.' : 'On notice until '+departure+'. The current tenant stays active until checkout.') : 'Complete the current tenant’s checkout before check-in.'}
       </p>}
@@ -655,7 +653,7 @@ function newDayGuest() {
   return { name: '', phone: '', daily_rate: '', days: '1', date: dateInIndia() };
 }
 
-function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onSubmit, onCancel, saving, onAddDayGuest, canRecordMoveIn }) {
+function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onSubmit, onCancel, saving, onAddDayGuest, canRecordMoveIn, onShortMove }) {
   const admissionRequest = useRef(null);
   const dirty=useRef(false);
   useEffect(()=>{
@@ -670,6 +668,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
   const [receipt, setReceipt] = useState({method:'UPI',reference:''});
   const [checkIn, setCheckIn] = useState(false);
   const [roomData, setRoomData] = useState(null);
+  const [roomRevision,setRoomRevision]=useState(0),[relocating,setRelocating]=useState(false);
   const propertyId = form.propertyId;
   const bookingId = prefill?.bookingId;
   const [bookingMessageId, setBookingMessageId] = useState(null);
@@ -683,10 +682,11 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
       .then(rooms => { if (active) setRoomData({ propertyId, rooms }); })
       .catch(() => { if (active) setRoomData({ propertyId, rooms: [], error: true }); });
     return () => { active = false; };
-  }, [propertyId, bookingId]);
+  }, [propertyId, bookingId,roomRevision]);
   const loadingRooms = !!propertyId && roomData?.propertyId !== propertyId;
   const rooms = loadingRooms ? [] : roomData?.rooms ?? [];
   const selectedBed = rooms.find(r => r.id === form.roomId)?.beds.find(b => b.id === form.bedId);
+  useEffect(()=>setRelocating(false),[form.bedId]);
   const readiness = loadingRooms ? 'Checking availability…' :
     prefill?.holdUntil || prefill?.submission ? 'Verify advance first' :
     checkInStatus(selectedBed, bookingId, prefill?.originalArrival || form.joinDate, dateInIndia());
@@ -852,9 +852,8 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
       setPhoneError('Join date cannot be in the future');
       return;
     }
-    if(bookingMode&&selectedBed?.shortStay&&(
-      !selectedBed.shortStay.expected_checkout||form.joinDate<=selectedBed.shortStay.expected_checkout.slice(0,10))){
-      setPhoneError('Choose a joining date after the short-stay checkout date.');return;
+    if(!bookingMode&&selectedBed?.shortStay){
+      setPhoneError('Relocate the short-stay guest before assigning the monthly tenant.');return;
     }
     if (!bookingMode && blocked) {
       setPhoneError(readiness);
@@ -1065,6 +1064,11 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                 editingBedId={initialTenant?.bedId}
                 reservedBedId={prefill?.bedId}
               />}
+              {!initialTenant&&selectedBed?.shortStay&&canRecordMoveIn&&(!bookingId||prefill?.originalArrival<=dateInIndia())&&
+                <div className="mt-2">
+                  {!relocating?<button type="button" className="min-h-11 font-semibold text-tint" onClick={()=>setRelocating(true)}>Move short stay / release bed</button>:
+                    <ShortStayRelocation stay={selectedBed.shortStay} fromBed={selectedBed.id} onCancel={()=>setRelocating(false)} onDone={()=>{setRelocating(false);setPhoneError('');setRoomRevision(v=>v+1);onShortMove?.();}}/>}
+                </div>}
             </FormSection>
             <FormSection kind="rent" title="Rent and fees">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1250,7 +1254,8 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
               </button>
             )}
             {roomData?.error && <p role="alert">Could not load beds. Reopen the form to retry.</p>}
-            {bookingId && readiness === 'Awaiting checkout' && <p role="status" className="text-sm text-amber-800">Awaiting checkout. Check out the current tenant in Rooms first.</p>}
+            {bookingId && selectedBed?.shortStay && prefill?.originalArrival<=dateInIndia() && <p role="status" className="text-sm text-amber-800">Relocate the short-stay guest above to continue monthly check-in.</p>}
+            {bookingId && readiness === 'Awaiting checkout' && !selectedBed?.shortStay && <p role="status" className="text-sm text-amber-800">Awaiting checkout. Check out the current tenant in Rooms first.</p>}
             {checkIn && !blocked && <p role="status" className="text-sm">Confirm check-in to start rent on {form.joinDate}.</p>}
             {bookingMode ? (
               <p role="status" className="rounded-xl bg-mist p-3 text-sm text-ink">
@@ -1273,7 +1278,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
             {phoneError && <p role="alert" className="text-sm text-coral">{phoneError}</p>}
             <Btn
               variant="primary"
-              disabled={saving || Boolean(admissionIssue) || (!bookingMode && blocked)}
+              disabled={saving || Boolean(admissionIssue) || (!bookingMode && (blocked||Boolean(selectedBed?.shortStay)))}
               className="w-full !bg-tint py-3 justify-center hover:!bg-green-hover"
               onClick={undefined}
               {...{ type: 'submit' }}
@@ -1658,7 +1663,7 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, room
       <DailyAttention properties={properties} tenants={tenants} active={active} revision={revision} roomsVersion={roomsVersion}
         onFinance={onOpenFinanceTab} onCheckout={onCheckout} onEnquiryMatches={onEnquiryMatches} upiId={upiId} onTenant={onViewTenant}
         renderBoard={shortcuts => <TodayBoard properties={properties} tenants={allTenants ?? tenants} active={active} refreshKey={revision} roomRead={todayRoomRead}
-          onBooked={onConvertBooking} afterGrid={shortcuts} canManageShort={canManageShort} onShortChanged={onShortChanged}
+          onBooked={onConvertBooking} onBookNew={x=>onAddBooking(x,'vacancy-booking')} afterGrid={shortcuts} canManageShort={canManageShort} onShortChanged={onShortChanged}
           onRooms={onRoomsFor} onOpenRent={() => onOpenFinanceTab('rent', 'check')} />} />
       <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
       <section className="min-w-0 overflow-hidden rounded-[18px] bg-white shadow-card">
@@ -2277,6 +2282,7 @@ function TenantsPage({
             saving={saving}
             onAddDayGuest={onAddDayGuest}
             canRecordMoveIn={canRecordMoveIn}
+            onShortMove={onShortConfirmed}
           />
         </div>
       )}
@@ -2850,6 +2856,10 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   }
 
   function handleNewBooking(request, action = 'booking') {
+    if(request?.bedId&&action==='vacancy-booking'){
+      setEditingTenant(null);setRoomPrefill({bookingOnly:true,propertyId:request.propertyId,roomId:request.roomId,bedId:request.bedId,joinDate:request.notice?new Date(Date.parse(request.notice+'T00:00Z')+86400000).toISOString().slice(0,10):dateInIndia()});
+      navigateTo('tenants');return;
+    }
     if (request?.id && action === 'followup-booking' && request.kind==='enquiry' && request.beds===1) {
       setEditingTenant(null);
       setRoomPrefill({
