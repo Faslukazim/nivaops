@@ -9,23 +9,37 @@ const rules=[
 ];
 const button='inline-flex min-h-12 w-full items-center justify-center gap-1 rounded-full bg-[#e8cd3e] px-4 py-3 font-semibold text-[#121914]';
 
-export function ShortStayRulesIntro({onContinue}){
+export function StayRulesIntro({onContinue,ruleList=rules,continueLabel='Continue to short stay'}){
   const [step,setStep]=useState(0);
-  const rule=rules[step],Icon=rule.Icon,last=step===rules.length-1;
+  const rule=ruleList[step],Icon=rule.Icon,last=step===ruleList.length-1;
   return <section className="mt-6 space-y-5" aria-label="Read StayB short-stay rules">
-    <div className="flex items-center justify-between text-sm font-medium text-[#d7dac6]"><span>House rules</span><span>Rule {step+1} of {rules.length}</span></div>
-    <div className="flex gap-1.5" aria-hidden="true">{rules.map((_,i)=><span key={i} className={'h-1.5 flex-1 rounded-full '+(i<=step?'bg-[#e8cd3e]':'bg-white/15')}/>)}</div>
-    <div key={step} className="motion-safe:animate-fade-in flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-white/15 bg-[#151e25] px-5 py-7 text-center" aria-live="polite">
-      <div className="mb-5 grid h-16 w-16 place-items-center rounded-2xl bg-[#e8cd3e]/10 text-[#e8cd3e]"><Icon size={31} strokeWidth={1.6} aria-hidden="true"/></div>
-      <h2 className="text-xl font-semibold">{rule.title}</h2>
-      <p className="mt-3 text-base leading-relaxed text-[#d7dac6]">{rule.text}</p>
+    <style>{`
+      @keyframes stayb-card-in {from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+      @keyframes stayb-icon-in {from{opacity:0;transform:scale(.78) rotate(-8deg)}to{opacity:1;transform:scale(1) rotate(0)}}
+      @keyframes stayb-text-in {from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+      @media (prefers-reduced-motion:no-preference){
+        .stayb-rule-card{animation:stayb-card-in 330ms cubic-bezier(.2,.7,.2,1) both}
+        .stayb-rule-icon{animation:stayb-icon-in 430ms cubic-bezier(.2,.7,.2,1) 80ms both}
+        .stayb-rule-text{animation:stayb-text-in 300ms ease-out 140ms both}
+        .stayb-rule-progress{transition:background-color 240ms ease,box-shadow 240ms ease}
+      }
+    `}</style>
+    <p className="text-sm leading-relaxed text-[#d7dac6]">A few things to know before you settle in.</p>
+    <div className="flex items-center justify-between text-sm font-medium text-[#d7dac6]"><span>House rules</span><span>Rule {step+1} of {ruleList.length}</span></div>
+    <div className="flex gap-1.5" aria-hidden="true">{ruleList.map((_,i)=><span key={i} className={'stayb-rule-progress h-1.5 flex-1 rounded-full '+(i===step?'bg-[#e8cd3e] shadow-[0_0_8px_#e8cd3e60]':i<step?'bg-[#e8cd3e]/70':'bg-white/15')}/>)}</div>
+    <div key={step} className="stayb-rule-card flex min-h-[290px] flex-col items-center justify-center rounded-2xl border border-white/15 bg-[radial-gradient(ellipse_at_top,#273629,#151e25_70%)] px-5 py-7 text-center" aria-live="polite">
+      <div className="stayb-rule-icon mb-5 grid h-20 w-20 place-items-center rounded-2xl bg-[#e8cd3e]/10 text-[#e8cd3e]"><Icon size={38} strokeWidth={1.6} aria-hidden="true"/></div>
+      <div className="stayb-rule-text"><h2 className="text-xl font-semibold">{rule.title}</h2>
+      <p className="mt-3 text-base leading-relaxed text-[#d7dac6]">{rule.text}</p></div>
     </div>
     <div className="flex gap-3">
       {step>0&&<button type="button" onClick={()=>setStep(n=>Math.max(0,n-1))} className="inline-flex min-h-12 items-center justify-center gap-1 rounded-full border border-white/20 px-4 font-semibold"><ChevronLeft size={18} aria-hidden="true"/>Back</button>}
-      <button type="button" className={button} onClick={()=>last?onContinue():setStep(n=>Math.min(rules.length-1,n+1))}>{last?'Continue to short stay':'Next'}<ChevronRight size={18} aria-hidden="true"/></button>
+      <button type="button" className={button} onClick={()=>last?onContinue():setStep(n=>Math.min(ruleList.length-1,n+1))}>{last?continueLabel:'Next'}<ChevronRight size={18} aria-hidden="true"/></button>
     </div>
   </section>;
 }
+
+export function ShortStayRulesIntro({onContinue}){return <StayRulesIntro onContinue={onContinue}/>}
 
 export function ShortStayRulesReview(){
   return <section className="rounded-2xl border border-white/15 bg-[#151e25] p-4">
