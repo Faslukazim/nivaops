@@ -71,6 +71,13 @@ export default function MonthlyStayAdmission(){
     finally{posting.current=false;setBusy(false)}
   }
   return <main className="min-h-screen bg-[#121914] text-[#f8f6ef] [color-scheme:dark]">
+    {busy&&<div className="fixed inset-0 z-50 grid place-items-center bg-[#121914]/90 px-6" role="status" aria-live="polite">
+      <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#151e25] p-6 text-center shadow-xl">
+        <div aria-hidden="true" className="mx-auto h-9 w-9 rounded-full border-[3px] border-[#e8cd3e]/25 border-t-[#e8cd3e] animate-spin motion-reduce:animate-none"/>
+        <p className="mt-4 text-lg font-semibold">Submitting your admission…</p>
+        <p className="mt-2 text-sm text-[#d7dac6]">Uploading your photo and ID. Please keep this page open until the submission is complete.</p>
+      </div>
+    </div>
     <header className="border-b border-white/15">
       <div className="mx-auto max-w-xl px-5 py-5"><img src="/stayb/logo.png" width="110" height="40" alt="StayB"/></div>
     </header>
@@ -82,7 +89,7 @@ export default function MonthlyStayAdmission(){
         <a href={chat} className={button}>Back to WhatsApp</a>
       </div>:<>
         <p className="mt-2 text-[#d7dac6]">Fill this in after making your admission payment. Enter your agreed joining date.</p>
-        <form onSubmit={submit} className="mt-6 space-y-4">
+        <form onSubmit={submit} aria-busy={busy} className="mt-6 space-y-4">
           <label className="block">Full name<input className={field} name="name" required maxLength={100} autoComplete="name"/></label>
           <label className="block">WhatsApp number<input className={field} name="phone" required maxLength={20} type="tel" inputMode="tel" autoComplete="tel"/></label>
           <label className="block">Email<input className={field} type="email" name="email" required maxLength={160} autoComplete="email"/></label>
