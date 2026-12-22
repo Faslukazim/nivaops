@@ -4,4 +4,4 @@ const STAYB_ENQUIRY_PROPERTIES = new Set([
 ]);
 
 export const supportsStayBEnquiries = propertyId => STAYB_ENQUIRY_PROPERTIES.has(propertyId);
-export const isVacancyMatch = row => row.match_kind === 'free' || row.match_kind === 'notice' || row.match_kind === 'short';
+export const isVacancyMatch = row => row.match_kind === 'free' || row.match_kind === 'notice' || row.match_kind === 'short' || row.match_kind === 'relocate';

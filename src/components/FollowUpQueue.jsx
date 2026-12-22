@@ -166,7 +166,7 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
    {visible.slice(0,limit).map(row=><li className="min-w-0 pt-2.5 pb-1 text-sm" key={row.id}>
      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
        <strong className="min-w-0 break-words">{row.contact_name}</strong>
-       <span className="text-xs text-slate2">{[row.match_kind==='notice'?'Expected':row.match_kind==='short'?'After short stay':row.match_kind==='free'?'Free now':null,row.status==='offered'||!row.match_kind?status[row.status]:null].filter(Boolean).join(' · ')}</span>
+       <span className="text-xs text-slate2">{[row.match_kind==='notice'?'Expected':row.match_kind==='relocate'?'Relocation required':row.match_kind==='short'?'After short stay':row.match_kind==='free'?'Free now':null,row.status==='offered'||!row.match_kind?status[row.status]:null].filter(Boolean).join(' · ')}</span>
      </div>
      <p className="mt-0.5 break-words text-xs text-slate2">
        {[row.kind==='shift'?'Room shift':null,row.beds+(type[row.room_type]?' '+type[row.room_type]:'')+(row.beds===1?' bed':' beds'),shortDay(row.target_date),
@@ -183,7 +183,7 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
      {editing===row.id&&<FollowUpEditor row={row} busy={busy} save={changes=>update(row.id,changes)} remove={()=>remove(row.id)} close={()=>setEditing(null)}/>}
    </li>)}
    </ul>
-   {visible.slice(0,limit).some(row=>row.match_kind)&&<p className="pb-2 text-xs text-slate2">Expected availability is not confirmed until checkout.</p>}
+   {visible.slice(0,limit).some(row=>row.match_kind)&&<p className="pb-2 text-xs text-slate2">Expected beds need checkout; short-stay beds may require relocation.</p>}
    {limit<visible.length&&<button className="min-h-11 text-sm underline" type="button" onClick={()=>setLimit(n=>n+8)}>Show more</button>}
  </section>;
 }

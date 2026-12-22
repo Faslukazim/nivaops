@@ -245,7 +245,10 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
     <span className="rounded-lg bg-blue-50 px-2 py-1 text-blue-700">{bed.bed_number}</span>
     <div><p className="font-semibold">{bed.shortStay.guest_name}</p><p className="text-xs text-slate2">Short stay · {bed.booking?'Booked '+bed.booking.expected_join_date:'Monthly vacancy'}</p>
     <p className="text-xs text-slate2">Expected checkout: {bed.shortStay.expected_checkout?.slice(0,10)} {bed.shortStay.expected_checkout?.slice(11,16)} IST</p>
-    <p className="text-xs text-slate2">Confirm checkout in Today grid.</p></div></div>;
+    {bed.booking?<button type="button" className="min-h-11 font-semibold text-tint" onClick={()=>onConvertBooking({...bed.booking,room_id:roomId,bed_id:bed.id})}>Open monthly booking</button>:
+      <div className="flex flex-wrap gap-3"><button type="button" className="min-h-11 font-semibold text-tint" onClick={onBook}>Book bed</button>
+        {onAssign&&<button type="button" className="min-h-11 font-semibold text-tint" onClick={()=>onAssign(bed.id)}>Assign monthly tenant</button>}</div>}
+    <p className="text-xs text-slate2">Relocate or confirm checkout before monthly check-in.</p></div></div>;
   if (!tenant) {
     // Booked bed
     if (booking) {
@@ -1011,11 +1014,11 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
             onClick={() => { setPropertyScope(null); setRoomFilter('all'); setRoomQuery(''); setRequestedRoom(null); setBedFocus(null); }}>Show all properties</button>}
         </div>}
         <div className="flex flex-wrap items-baseline gap-x-2">
-          <span className="font-display text-[40px] font-bold leading-none tracking-tight tabular-nums text-ink">{stats.vacant}</span>
-          <span className="font-medium text-slate2">{stats.vacant === 1 ? 'bed' : 'beds'} available now</span>
+          <span className="font-display text-[40px] font-bold leading-none tracking-tight tabular-nums text-ink">{stats.vacant+stats.shortVacancies}</span>
+          <span className="font-medium text-slate2">{stats.vacant+stats.shortVacancies===1?'bed':'beds'} available for monthly</span>
         </div>
         <p className="mt-2 text-[13px] text-slate2">
-          <strong className="font-semibold text-ink">{occupancy}% monthly occupied</strong>{stats.shortCount>0&&<span> · {stats.vacant+stats.shortVacancies} monthly vacancies</span>}
+          <strong className="font-semibold text-ink">{occupancy}% monthly occupied</strong><span> · {stats.vacant} physically free</span>{stats.shortVacancies>0&&<span> · {stats.shortVacancies} short stays</span>}
           {' · '}{stats.totalBeds} {stats.totalBeds === 1 ? 'bed' : 'beds'} across {scopedRooms.length} {scopedRooms.length === 1 ? 'room' : 'rooms'}
         </p>
         <div aria-hidden="true" className="mt-4 grid h-3 grid-cols-[repeat(24,minmax(0,1fr))] gap-[3px]">
