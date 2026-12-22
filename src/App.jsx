@@ -348,7 +348,7 @@ function orgInitials(name) {
   return (caps.length >= 2 ? caps : String(name || 'N').replace(/\s+/g, '')).slice(0, 2).toUpperCase();
 }
 
-export function Header({ organizationName, properties, selectedPropertyId, onPropertyChange, onOpenPropertyRooms, loadingProperties, onSignOut, isAdmin, onOpenAdmin, canAddProperty, onAddProperty, onArchiveProperty, onRenameProperty, onGoHome, showProperty = true, isOwner = true, search, pageTitle, scrolled }) {
+export function Header({ organizationName, properties, selectedPropertyId, onPropertyChange, onOpenPropertyRooms, loadingProperties, onSignOut, isAdmin, onOpenAdmin, canAddProperty, onAddProperty, onArchiveProperty, onRenameProperty, onGoHome, showProperty = true, isOwner = true, canManagePush = false, search, pageTitle, scrolled }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
@@ -480,6 +480,7 @@ export function Header({ organizationName, properties, selectedPropertyId, onPro
                 <h3 className="mb-2 px-1 text-[13px] font-semibold text-slate2">App & account</h3>
                 <div className="rounded-[18px] bg-white p-2 shadow-card">
                   <UpdateAppButton className="w-full !justify-start !gap-3 !border-0 !px-2 !text-sm [&>svg]:h-8 [&>svg]:w-8 [&>svg]:rounded-[10px] [&>svg]:bg-tint/10 [&>svg]:p-2 [&>svg]:text-tint" />
+                  {canManagePush && <EnquiryPushSettings/>}
                   {isAdmin && <MenuAction icon={ShieldCheck} onClick={() => runMenuAction(onOpenAdmin)}>Admin panel</MenuAction>}
                   {onSignOut && <MenuAction icon={LogOut} danger onClick={() => runMenuAction(() => setSignOutOpen(true))}>Sign out</MenuAction>}
                 </div>
@@ -2239,7 +2240,7 @@ function ListingSettings({ property }) {
 function TenantsPage({
   tenants, properties, selectedPropertyId, editingTenant, saving, roomPrefill, onViewTenant,
   onAddBooking, onAddTenant, onUpdateTenant, onCancelEdit, onReadmit, onReturnDeposit, onForfeitDeposit,
-  onAddDayGuest, onUndoVacate, canDelete, canRecordMoveIn, canManagePush, enquiryOpenRequest, onShortConfirmed,
+  onAddDayGuest, onUndoVacate, canDelete, canRecordMoveIn, enquiryOpenRequest, onShortConfirmed,
 }) {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -2344,7 +2345,6 @@ function TenantsPage({
         <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink px-0.5 pt-1">Tenants</h1>
         {!showForm && <MealAdmin key={selectedPropertyId} propertyId={selectedPropertyId}/>}
         {!showForm && canRecordMoveIn && properties.some(p=>p.organization_id===stayBOrg&&!p.is_demo) && <AnnouncementAdmin/>}
-        {!showForm && canManagePush && <EnquiryPushSettings/>}
         {(!showForm || enquiryOpenRequest) && <Requests canDelete={canDelete} key={selectedPropertyId} propertyId={selectedPropertyId} onOpen={onAddBooking} openMatchesRequest={enquiryOpenRequest} onShortConfirmed={onShortConfirmed}/>}
         <section aria-label="Tenant directory" className="today-deck space-y-4 rounded-[22px] p-4 sm:p-5">
           <div aria-live="polite" className="flex flex-wrap items-baseline gap-x-2 text-slate2">
@@ -3203,6 +3203,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         onRenameProperty={handleRenameProperty}
         onGoHome={() => navigateTo('dashboard')}
         isOwner={isOwner}
+        canManagePush={isOwner && businessProperties.some(p=>p.organization_id===stayBOrg&&!p.is_demo)}
         scrolled={scrolled}
         pageTitle={page === 'dashboard' ? 'Today' : PAGES.find(p => p.id === page)?.label}
         search={!loading && !loadingProperties && businessProperties.length > 0 && <WorkspaceSearch tenants={tenants} properties={businessProperties} onTenant={setViewingTenantId} onNavigate={navigateTo} onFinance={openFinanceTab} onAddTenant={()=>{setEditingTenant(null);setRoomPrefill({propertyId:selectedPropertyId});navigateTo('tenants');}}/>}
@@ -3319,7 +3320,6 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   editingTenant={editingTenant}
                   saving={saving}
                   roomPrefill={roomPrefill}
-                  canManagePush={isOwner && businessProperties.some(p=>p.organization_id===stayBOrg&&!p.is_demo)}
                   enquiryOpenRequest={page === 'tenants' ? enquiryOpenRequest : null}
                   onViewTenant={setViewingTenantId}
                   onAddBooking={handleNewBooking}
