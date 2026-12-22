@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from './lib/supabase'
+import {useToast} from './lib/toast.jsx'
 import {fetchProperties,fetchRoomsWithOccupants} from './services/propertyService'
 import {supportsStayBEnquiries} from './utils/enquiryMatches'
 import {isAcRoom} from './utils/roomPricing'
@@ -10,6 +11,7 @@ import {shortStayBedEligibility} from './utils/shortStayAvailability'
 
 const field='mt-1 block min-h-11 w-full min-w-0 max-w-full rounded-lg border border-border bg-white px-3 py-2 text-base text-ink'
 export default function ShortStayConfirmation({row,onCancel,onDone}){
+  const toast=useToast()
   const quote=describeShortStayRequest(row.arrival,row.details)
   const today=dateInIndia()
   const future=row.arrival>today
@@ -44,7 +46,7 @@ export default function ShortStayConfirmation({row,onCancel,onDone}){
     const gap=shortStayBedEligibility(b,checkout)
     if(!gap)return []
     const booked=gap.bookedFrom?new Date(gap.bookedFrom+'T00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'}):'No joining date'
-    return [{id:b.id,ac:isAcRoom(r.id),...gap,label:'Room '+r.room_number+' · Bed '+b.bed_number+(isAcRoom(r.id)?' · AC':' · Non-AC')+(b.booking?' · '+(gap.bookedFrom?'Booked '+booked:booked)+(gap.eligible?'':' (overlap)'):'')}]
+    return [{id:b.id,roomNumber:r.room_number,bedNumber:b.bed_number,ac:isAcRoom(r.id),...gap,label:'Room '+r.room_number+' · Bed '+b.bed_number+(isAcRoom(r.id)?' · AC':' · Non-AC')+(b.booking?' · '+(gap.bookedFrom?'Booked '+booked:booked)+(gap.eligible?'':' (overlap)'):'')}]
   }))
   const available=options.filter(b=>b.eligible)
   const selected=available.find(b=>b.id===bed)
@@ -56,6 +58,7 @@ export default function ShortStayConfirmation({row,onCancel,onDone}){
     try{
       const {data,error}=await supabase.rpc('stayb_confirm_short_stay',{p_request:row.id,p_bed:selected.id,p_checkout:checkout,p_amount:Number(received),p_method:method,p_reference:reference,p_receipt_date:receiptDate})
       if(error||data!==row.id)throw error||Error('Could not confirm. Refresh and check the record.')
+      toast.success('Short stay confirmed · '+(properties.find(p=>p.id===property)?.name||'')+' Room '+selected.roomNumber+' Bed '+selected.bedNumber+' · '+amount(Number(received))+' recorded')
       onDone(row.id)
     }catch(e){setError(e.message||'Could not confirm. Refresh and retry with the same details.')}
     finally{posting.current=false;setSaving(false)}
