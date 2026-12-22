@@ -6,6 +6,7 @@ import ShortStayAdmissionsPanel from './ShortStayAdmissionsPanel'
 import ShortStayConfirmation from './ShortStayConfirmation'
 import MonthlyAdmissionsPanel from './MonthlyAdmissionsPanel'
 import { FollowUpQueue } from './components/FollowUpQueue'
+import ActionSheet from './components/ActionSheet'
 import { supportsStayBEnquiries } from './utils/enquiryMatches'
 import { useEffect, useRef, useState } from 'react'
 import { MessageCircle, Check, ArrowRight, Snowflake, Fan, ChevronRight, RefreshCw, Ellipsis } from 'lucide-react'
@@ -152,6 +153,12 @@ const stayBRequestProperties=['ab8a2c26-c6fd-436d-8c10-6fa3a826743c','d9aae7c5-b
 export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShortConfirmed,expanded,onExpandedChange}){
   const [rows,setRows]=useState([])
   const [requestLoading,setRequestLoading]=useState(false)
+  const [requestsLoaded,setRequestsLoaded]=useState(false)
+  const [view,setView]=useState(canDelete?'attention':'short')
+  useEffect(()=>{if(!canDelete)setView('short')},[canDelete])
+  const [workspaceMenu,setWorkspaceMenu]=useState(false)
+  const [leadCounts,setLeadCounts]=useState(null)
+  const chooseView=next=>{setView(next);setWorkspaceMenu(false);setOpenShortId('');setConfirmShortId('');setHistoryOpen(next==='history');if(next!=='history')setHandledExpanded(false)}
   const [message,notify]=useState('')
   const [deleting,setDeleting]=useState(null)
   const [followRequest,setFollowRequest]=useState(null)
@@ -231,6 +238,7 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
   useEffect(()=>{
     if(!openMatchesRequest||!canDelete||!enabled)return
     onExpandedChange(true)
+    chooseView(openMatchesRequest.filter==='all'?'all':'attention')
     const frame=requestAnimationFrame(()=>{
       summary.current?.focus({preventScroll:true})
       details.current?.scrollIntoView({block:'start'})
@@ -270,7 +278,7 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
       if(!active)return
       setRequestLoading(false)
       if(error)notify('Unable to load requests.')
-      else setRows(data??[])
+      else {setRows(data??[]);setRequestsLoaded(true)}
     }).catch(()=>{if(active){setRequestLoading(false);notify('Unable to load requests.')}})
     return ()=>{active=false}
   },[propertyId,version,enabled,expanded])
@@ -323,18 +331,30 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
       <ChevronRight size={16} aria-hidden="true" className={expanded?'shrink-0 rotate-90 text-slate2':'shrink-0 text-slate2'}/>
       Enquiries &amp; follow-ups <span className="ml-auto text-xs font-normal text-slate2">All properties</span>
     </summary>
-    {canDelete&&<FollowUpQueue active={expanded} openMatchesRequest={openMatchesRequest} websiteRequest={followRequest} clearWebsiteRequest={()=>setFollowRequest(null)} refreshRequests={refreshRequests} onChanged={()=>reload(v=>v+1)} onBook={row=>onOpen(row,'followup-booking')}/>}
-    {!canDelete&&rows.length>0&&<button type="button" className="min-h-11 text-sm underline" onClick={refreshRequests}>Refresh requests</button>}
-    {message&&<p className="pb-2 text-sm text-slate2" role="status">{message}</p>}
-    {shortMessage&&<p className="pb-2 text-sm text-slate2" role="status">{shortMessage}</p>}
-    <details className="group/short min-w-0 border-t border-border">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 py-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-        <span className="flex items-center gap-2"><ChevronRight size={15} aria-hidden="true" className="shrink-0 text-slate2 group-open/short:rotate-90"/>Short stays</span>
-        <span className="text-xs tabular-nums text-slate2">{inboxCounts?.short??(requestLoading?'—':shortRequests.length)}</span>
-      </summary>
-
-      {requestLoading&&<p className="pb-3 text-sm text-slate2">Loading…</p>}
-      {!requestLoading&&shortRequests.length===0&&<p className="pb-3 text-sm text-slate2">No open short-stay requests.</p>}
+    {expanded&&<div className="min-w-0 pb-2">
+      <div className="flex min-w-0 items-center justify-between gap-1 border-b border-border">
+        <div className="flex min-w-0 flex-1 items-stretch gap-0.5" role="group" aria-label="Enquiry workspace">
+          {(canDelete?[['attention','To do',leadCounts?.attention],['all','Waiting',leadCounts?.waiting],['short','Short stays',inboxCounts?.short??(requestsLoaded?shortRequests.length:null)],['monthly','Monthly',inboxCounts?.monthly]]:[['short','Short stays',requestsLoaded?shortRequests.length:null],['website','Requests',requestsLoaded?bookingRequests.length:null]]).map(([key,label,count])=>
+            <button type="button" key={key} aria-pressed={view===key} onClick={()=>chooseView(key)} className="min-h-11 min-w-0 flex-1 rounded-lg px-0.5 py-1 text-[11px] leading-tight font-medium text-slate2 aria-pressed:bg-mist aria-pressed:font-semibold aria-pressed:text-ink">{label}{count!=null&&<span className="block text-[10px] tabular-nums">{count}</span>}</button>)}
+        </div>
+        <button type="button" aria-label="More enquiry tools" title="More" onClick={()=>setWorkspaceMenu(true)} className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-slate2"><Ellipsis size={20} aria-hidden="true"/></button>
+      </div>
+      <ActionSheet open={workspaceMenu} title="Enquiries & follow-ups" onClose={()=>setWorkspaceMenu(false)}>
+        <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium" onClick={()=>{refreshRequests();setWorkspaceMenu(false)}}><RefreshCw size={16} aria-hidden="true"/>Refresh</button>
+        {canDelete&&<><button type="button" className="min-h-11 w-full rounded-xl px-3 text-left text-sm font-medium" onClick={()=>copyForm(SHORT_STAY_LINK)}>Copy short-stay form link</button>
+        <button type="button" className="min-h-11 w-full rounded-xl px-3 text-left text-sm font-medium" onClick={()=>copyForm(monthlyLink)}>Copy monthly form link</button>
+        {copyNote&&<p className="break-all px-3 text-xs text-slate2" role="status">{copyNote}</p>}
+        <button type="button" className="min-h-11 w-full rounded-xl px-3 text-left text-sm font-medium" onClick={()=>chooseView('history')}>History</button></>}
+        <button type="button" className="min-h-11 w-full rounded-xl px-3 text-left text-sm font-medium" onClick={()=>chooseView('website')}>Website requests{requestsLoaded?' · '+bookingRequests.length:''}</button>
+        <button type="button" className="min-h-11 w-full rounded-xl px-3 text-left text-sm font-medium" onClick={()=>chooseView('tools')}>Booking tools</button>
+      </ActionSheet>
+      {canDelete&&bookingRequests.length>0&&view==='attention'&&<button type="button" className="flex min-h-11 w-full items-center justify-between border-b border-border text-sm font-medium" onClick={()=>chooseView('website')}>Website requests <span className="flex items-center gap-2 text-xs text-slate2">{bookingRequests.length}<ChevronRight size={15}/></span></button>}
+      {canDelete&&<FollowUpQueue active={expanded} selectedFilter={view==='all'?'all':'attention'} show={view==='attention'||view==='all'} refreshKey={version} onCounts={setLeadCounts} openMatchesRequest={openMatchesRequest} websiteRequest={followRequest} clearWebsiteRequest={()=>setFollowRequest(null)} refreshRequests={refreshRequests} onChanged={()=>reload(v=>v+1)} onBook={row=>onOpen(row,'followup-booking')}/>}
+      {message&&<p className="pb-2 text-sm text-slate2" role="status">{message}</p>}
+      {shortMessage&&<p className="pb-2 text-sm text-slate2" role="status">{shortMessage}</p>}
+      {view==='short'&&<section className="min-w-0" aria-label="Short stays">
+      {!requestsLoaded&&!message&&<p className="py-3 text-sm text-slate2">Loading…</p>}
+      {requestsLoaded&&!requestLoading&&shortRequests.length===0&&<p className="pb-3 text-sm text-slate2">No open short-stay requests.</p>}
       <ul className="divide-y divide-border">
         {shortRequests.map(r=>{
           const request=describeShortStayRequest(r.arrival,r.details)
@@ -342,19 +362,20 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
           const dates=compactStayDates(r.arrival,r.details?.checkout)
           const rowOpen=openShortId===r.id
           const quote=request?(request.estimate?amount(request.estimate.total):amount(request.price.base)):''
-          return <li className="min-w-0 py-2 text-sm" key={r.id}>
-            <div className="flex min-w-0 items-start justify-between gap-3">
-              <strong className="min-w-0 break-words font-semibold">{r.full_name}</strong>
-              {quote&&<span className="shrink-0 text-right font-semibold tabular-nums">{quote}<span className="ml-1 text-xs font-normal text-slate2">{request.estimate?'est.':'base'}</span></span>}
-            </div>
-            <p className="mt-0.5 break-words text-xs text-slate2">{[request?.type,dates,request?.early?'Early check-in':null,request?.late?'Late checkout':null].filter(Boolean).join(' · ')||'Stay details not available'}</p>
-            <div className="flex min-w-0 flex-wrap items-start gap-x-3">{phone&&<a className={rowAction+' text-ink'} href={'https://wa.me/91'+phone} target="_blank" rel="noopener noreferrer"><MessageCircle size={15} aria-hidden="true"/>WhatsApp</a>}
-              {canDelete&&request&&<button type="button" className={rowAction+' text-tint'} aria-expanded={confirmShortId===r.id} onClick={()=>setConfirmShortId(confirmShortId===r.id?'':r.id)}>Confirm short stay</button>}
-              <button type="button" className={rowAction+' ml-auto min-w-11 justify-center text-slate2'} aria-label={'Details for '+r.full_name} title="Details" aria-expanded={rowOpen} aria-controls={'short-stay-'+r.id}
-                onClick={()=>setOpenShortId(rowOpen?'':r.id)}><Ellipsis size={18} aria-hidden="true"/></button>
+          return <li className="min-w-0 py-3 text-sm" key={r.id}>
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="break-words font-semibold">{r.full_name}</p>
+                <p className="mt-0.5 break-words text-xs text-slate2">{[request?.type,dates,request?.early?'Early check-in':null,request?.late?'Late checkout':null].filter(Boolean).join(' · ')||'Stay details not available'}</p>
+                {quote&&<p className="mt-1 text-xs font-medium tabular-nums">{quote} <span className="font-normal text-slate2">{request.estimate?'est.':'base'}</span></p>}
+              </div>
+              {canDelete&&request?<button type="button" className="min-h-11 shrink-0 rounded-lg bg-mist px-2 text-xs font-semibold" onClick={()=>setConfirmShortId(r.id)}>Confirm</button>:phone?<a className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg bg-mist px-2 text-xs font-semibold" href={'https://wa.me/91'+phone} target="_blank" rel="noopener noreferrer"><MessageCircle size={16}/>Reply</a>:null}
+              <button type="button" className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-slate2" aria-label={'Details for '+r.full_name} title="Details" onClick={()=>setOpenShortId(r.id)}><Ellipsis size={20} aria-hidden="true"/></button>
             </div>
             {confirmShortId===r.id&&<ShortStayConfirmation key={r.id} row={r} onCancel={()=>setConfirmShortId('')} onDone={confirmDone}/>}
-            <div hidden={!rowOpen} id={'short-stay-'+r.id} className="min-w-0 space-y-1 border-t border-border px-1 pt-2 text-xs text-slate2">
+            <ActionSheet open={rowOpen} title={r.full_name} subtitle={dates} onClose={()=>{setOpenShortId('');setConfirmRemoveId('')}}>
+                {shortMessage&&<p role="status" className="text-sm text-slate2">{shortMessage}</p>}
+                {phone&&<a className={rowAction+' text-ink'} href={'https://wa.me/91'+phone} target="_blank" rel="noopener noreferrer"><MessageCircle size={15} aria-hidden="true"/>WhatsApp</a>}
                 {r.phone&&<p>Phone: {r.phone}</p>}
                 {request&&<>
                   <p>Check-in: {request.checkIn} IST{request.early?' · early requested':''}</p>
@@ -366,22 +387,14 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
                   {idActions(r)}
                   <button type="button" className="min-h-11 text-coral underline underline-offset-4 disabled:opacity-50" disabled={!!deleting||!!statusBusy} onClick={()=>removeRequest(r)}>{deleting===r.id?'Deleting…':'Delete request'}</button>
                 </div>}
-            </div>
+            </ActionSheet>
           </li>
         })}
       </ul>
-    </details>
-    {canDelete&&<MonthlyAdmissionsPanel count={inboxCounts?.monthly} refreshKey={version} onAssign={row=>onOpen(row,'monthly-admission')}/>}
-    {canDelete&&<details className="min-w-0 border-t border-border">
-      <summary className="cursor-pointer min-h-11 py-3 text-sm font-semibold">Share forms</summary>
-      <div className="flex flex-wrap gap-x-4 pb-2 text-sm">
-        <button type="button" className={rowAction+' text-tint'} onClick={()=>copyForm(SHORT_STAY_LINK)}>Copy short-stay link</button>
-        <button type="button" className={rowAction+' text-tint'} onClick={()=>copyForm(monthlyLink)}>Copy monthly link</button>
-        {copyNote&&<p className="w-full break-all text-xs text-slate2" role="status">{copyNote}</p>}
-      </div>
-    </details>}
-    {canDelete&&<details className="border-t border-border" onToggle={e=>setHistoryOpen(e.currentTarget.open)}>
-      <summary className="cursor-pointer min-h-12 py-3 text-sm font-semibold">History</summary>
+      </section>}
+      {canDelete&&view==='monthly'&&<MonthlyAdmissionsPanel standalone count={inboxCounts?.monthly} refreshKey={version} onAssign={row=>onOpen(row,'monthly-admission')}/>}
+      {canDelete&&view==='history'&&<section className="border-t border-border">
+        <p className="py-3 text-sm font-semibold">History</p>
       <details className="border-t border-border">
         <summary className="cursor-pointer py-3 text-sm font-semibold">Closed enquiries</summary>
         {closedLeads===null?<p className="text-xs text-slate2">Loading…</p>:closedLeads===false?<p className="text-sm text-coral">Could not load history.</p>:!closedLeads.length?<p className="text-xs text-slate2">No closed enquiries.</p>:
@@ -402,9 +415,10 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
       </details>
       <MonthlyAdmissionsPanel history refreshKey={version}/>
       <ShortStayAdmissionsPanel legacy={shortStays} refreshLegacy={refreshRequests}/>
-    </details>}
-    {bookingRequests.length>0&&<details className="min-w-0 border-t border-border">
-      <summary className="cursor-pointer py-3 text-sm font-semibold">Booking requests · {bookingRequests.length}</summary>
+    </section>}
+    {view==='website'&&<section className="min-w-0">
+      <p className="py-3 text-sm font-semibold">Website requests{requestsLoaded?' · '+bookingRequests.length:''}</p>
+      {!requestsLoaded&&!message&&<p className="text-sm text-slate2">Loading…</p>}{requestsLoaded&&!bookingRequests.length&&<p className="text-sm text-slate2">No website requests.</p>}
       <ul className="divide-y divide-border">
         {bookingRequests.map(r=><li className="min-w-0" key={r.id}><details className="break-words text-sm">
           <summary className="cursor-pointer py-3"><strong>{r.full_name}</strong> · {plans[r.plan]?.[1]} · {pretty(r.arrival)}</summary>
@@ -413,7 +427,7 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
             {fields.slice(2).map(f=>r.details?.[f] && <p key={f} className="text-slate2">{f} · {String(r.details[f])}</p>)}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <ReplyToRequest request={r} type={plans[r.plan]?.[1]}/>
-              {canDelete&&<button type="button" className="min-h-11 underline underline-offset-4" onClick={()=>setFollowRequest({...r})}>Track follow-up</button>}
+              {canDelete&&<button type="button" className="min-h-11 underline underline-offset-4" onClick={()=>{setFollowRequest({...r});chooseView('attention')}}>Track follow-up</button>}
               <button type="button" className="min-h-11 underline underline-offset-4" disabled={deleting===r.id} onClick={()=>onOpen(r,'booking')}>Create booking</button>
               <button type="button" className="min-h-11 underline underline-offset-4" disabled={deleting===r.id} onClick={()=>onOpen(r,'tenant')}>Add tenant</button>
               {canDelete&&<button type="button" className="min-h-11 text-coral underline underline-offset-4 disabled:opacity-50" disabled={!!deleting} onClick={()=>removeRequest(r)}>
@@ -423,12 +437,13 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
           </div>
         </details></li>)}
       </ul>
-    </details>}
-    <details className="border-t border-border">
-      <summary className="cursor-pointer py-3 text-sm text-slate2">Booking tools</summary>
+    </section>}
+    {view==='tools'&&<section className="border-t border-border">
+      <h3 className="py-3 text-sm font-semibold">Booking tools</h3>
       <div className="pb-3"><ShareBooking standard={standard}/>
         {!canDelete&&rows.length===0&&<button type="button" className="min-h-11 text-sm underline" onClick={refreshRequests}>Refresh requests</button>}
       </div>
-    </details>
+    </section>}
+    </div>}
   </details>
 }
