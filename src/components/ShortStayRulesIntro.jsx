@@ -28,9 +28,9 @@ export function StayRulesIntro({onContinue,ruleList=rules,continueLabel='Continu
         <div className="stayb-minimal-progress h-full rounded-full bg-[#e8cd3e]" style={{width:`${(step+1)/ruleList.length*100}%`}}/>
       </div>
     </div>
-    <div className="flex min-h-[212px] flex-col justify-center rounded-2xl border border-white/10 px-5 py-6 sm:min-h-[228px]" aria-live="polite" aria-atomic="true">
+    <div className="flex min-h-[228px] flex-col justify-center rounded-2xl border border-white/10 px-5 py-6 sm:min-h-[244px]" aria-live="polite" aria-atomic="true">
       <div key={step} className="stayb-minimal-rule">
-        <Icon size={32} strokeWidth={1.6} className="mb-5 text-[#e8cd3e]" aria-hidden="true"/>
+        <Icon size={48} strokeWidth={1.5} className="mb-4 text-[#e8cd3e]" aria-hidden="true"/>
         <h2 className="text-2xl font-semibold leading-tight tracking-tight">{rule.title}</h2>
         <p className="mt-3 text-base leading-relaxed text-[#d7dac6]">{rule.text}</p>
       </div>
