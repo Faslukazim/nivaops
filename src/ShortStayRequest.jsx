@@ -1,3 +1,4 @@
+import {ShortStayRulesIntro,ShortStayRulesReview,ShortStayUploadProgress} from './components/ShortStayRulesIntro';
 import { normalizeIndianMobile } from './utils/indianMobile';
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Loader2 } from 'lucide-react'
@@ -122,6 +123,7 @@ export default function ShortStayRequest() {
   const [sent,setSent]=useState('')
   const [recovery,setRecovery]=useState('')
   const [busy,setBusy]=useState(false)
+  const [rulesSeen,setRulesSeen]=useState(false)
   const posting=useRef(false)
   const driveAttempt=useRef(null)
   const redirectTimer=useRef(null)
@@ -141,10 +143,11 @@ export default function ShortStayRequest() {
   }))
   async function submit(event){
     event.preventDefault()
-    if(posting.current||sent||recovery)return
+    if(posting.current||sent||recovery||!rulesSeen)return
     setError('')
     let payload
     const fields=new FormData(event.currentTarget)
+    if(fields.get('rules')!=='on'){setError('Confirm the StayB short-stay rules before continuing.');return}
     setForm(prev=>({...prev,name:String(fields.get('name')||''),phone:String(fields.get('phone')||'')}))
     try{payload=makeShortStayRequest({...form,name:fields.get('name'),phone:fields.get('phone')},dateInIndia())}
     catch(err){setError(err.message);return}
@@ -179,9 +182,10 @@ export default function ShortStayRequest() {
     finally{posting.current=false;setBusy(false)}
   }
   return <main className="stayb-short-request min-h-screen w-full min-w-0 overflow-x-clip bg-[#121914] font-['Inter_Tight',Arial,sans-serif] text-[#f8f6ef] [color-scheme:dark]">
+    {busy&&<ShortStayUploadProgress/>}
     <section className="mx-auto box-border w-full min-w-0 max-w-md px-4 py-5 sm:px-5 sm:py-8">
       <a href="https://staybhostels.in" className="mb-3 inline-block"><img src="/stayb/logo.png" width="74" height="27" alt="StayB"/></a>
-      <h1 className="font-['Instrument_Serif',Georgia,serif] text-4xl leading-none">Book a short stay</h1>
+      <h1 className="font-['Instrument_Serif',Georgia,serif] text-4xl leading-none">{!rulesSeen&&!sent&&!recovery?"Welcome to StayB.":"Book a short stay"}</h1>
       {recovery ? <div className="mt-4 space-y-3" role="status">
         <h2 className="text-lg font-semibold">Request already received</h2>
         <p className="text-sm text-[#d7dac6]">This number already has an open request for that date. Continue on WhatsApp to follow up.</p>
@@ -192,7 +196,7 @@ export default function ShortStayRequest() {
         <h2 className="text-xl font-semibold">Request received</h2>
         <p className="text-sm text-[#d7dac6]">Your details are saved. Continue on WhatsApp for payment.</p>
         <a className={button} href={sent} onClick={()=>window.clearTimeout(redirectTimer.current)}>Continue on WhatsApp</a>
-      </div> : <form onSubmit={submit} aria-busy={busy} className="mt-3 space-y-3">
+      </div> : !rulesSeen ? <ShortStayRulesIntro onContinue={()=>{setRulesSeen(true);window.scrollTo(0,0)}}/> : <form onSubmit={submit} aria-busy={busy} className="mt-3 space-y-3">
         <p className="text-sm text-[#d7dac6]">10 a.m. check-in · 11 a.m. checkout</p>
         <label className="block text-sm font-semibold">Room &amp; meals <span className="font-normal text-[#d7dac6]">· Four sharing</span>
           <select className={field} aria-label="Room and meals" value={form.room+'-'+form.food} onChange={e=>{
@@ -229,6 +233,7 @@ export default function ShortStayRequest() {
           <div><strong className="text-sm">Estimated total</strong><p className="text-xs text-[#d7dac6]">{estimate.nights} {estimate.nights===1?'night':'nights'}{estimate.extraNights?' + '+estimate.extraNights+' timing '+(estimate.extraNights===1?'extra':'extras'):''}</p></div>
           <strong>{amount(estimate.total)}</strong>
         </div>}
+        <ShortStayRulesReview/>
         {error&&<p role="alert" className="text-sm text-[#ffb4a9]">{error}</p>}
         {busy&&<p role="status" className="text-center text-sm text-[#d7dac6]">Uploading your ID and saving your request. Please wait.</p>}
         <button className={button+' items-center gap-2'} type="submit" disabled={busy||!price}>{busy?<><Loader2 size={20} className="motion-safe:animate-spin" aria-hidden="true"/>Saving request…</>:'Continue on WhatsApp'}</button>

@@ -1,3 +1,4 @@
+import {ShortStayRulesIntro,ShortStayRulesReview,ShortStayUploadProgress} from './components/ShortStayRulesIntro';
 import { useEffect, useRef, useState } from 'react'
 import { callStaybDriveId, driveShortStayEnabled, encodeShortStayId } from './lib/staybDriveId'
 import { supabase } from './lib/supabase'
@@ -28,6 +29,7 @@ export default function ShortStayAdmission() {
   const [loadError, setLoadError] = useState(false)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [rulesSeen,setRulesSeen]=useState(false)
   const [error, setError] = useState('')
   const submitting = useRef(false)
   const uploaded = useRef(false)
@@ -53,14 +55,14 @@ export default function ShortStayAdmission() {
 
   async function submit(event) {
     event.preventDefault()
-    if (!quote || saved || submitting.current) return
+    if (!quote || saved || submitting.current || !rulesSeen) return
     setError('')
     const values = new FormData(event.currentTarget)
     const name = String(values.get('name') || '').trim()
     const phone = String(values.get('phone') || '').replace(/[\s()-]/g,'').replace(/^\+91/,'')
     const file = values.get('proof')
     if (name.length < 2 || name.length > 100 || !/^[6-9]\d{9}$/.test(phone)) return setError('Enter your name and a valid Indian WhatsApp number.')
-    if (values.get('rules') !== 'on') return setError('Confirm the house rules shared with you.')
+    if (values.get('rules') !== 'on') return setError('Confirm the StayB short-stay rules before submitting.')
     if (!uploaded.current && (!file?.size || file.size > 5242880 || !types.includes(file.type))) return setError('Choose a photo or PDF of your ID, up to 5 MB.')
     submitting.current = true
     setBusy(true)
@@ -89,17 +91,18 @@ export default function ShortStayAdmission() {
   }
 
   return <main className="min-h-screen bg-[#121914] font-['Inter_Tight',Arial,sans-serif] text-[#f8f6ef] [color-scheme:dark]">
+    {busy&&<ShortStayUploadProgress admission/>}
     <header className="border-b border-white/15">
       <div className="mx-auto max-w-xl px-5 py-5"><img src="/stayb/logo.png" width="110" height="40" alt="StayB"/></div>
     </header>
     <section className="mx-auto max-w-xl px-5 py-8 sm:py-12">
       <p className="text-xs uppercase tracking-[0.14em] text-[#d7dac6]">StayB · Kakkanad</p>
-      <h1 className="mt-2 font-['Instrument_Serif',Georgia,serif] text-5xl leading-none sm:text-6xl">Short-stay admission</h1>
+      <h1 className="mt-2 font-['Instrument_Serif',Georgia,serif] text-5xl leading-none sm:text-6xl">{!rulesSeen&&!saved&&quote?"Welcome to StayB.":"Short-stay admission"}</h1>
       {loading ? <p role="status" className="mt-5">Loading your stay…</p> : loadError ?
         <div className="mt-5"><p role="alert">Could not load your stay.</p><button type="button" className="mt-2 min-h-11 underline" onClick={()=>setRetry(v=>v+1)}>Try again</button></div> :
         saved ? <div role="status" className="mt-5 rounded-2xl bg-[#f8f6ef] p-5 text-[#121914]">
           <h2 className="text-xl font-semibold">Details received</h2><p className="mt-2">Thanks! Follow the check-in instructions agreed on WhatsApp. No payment was taken through this form.</p>
-        </div> : !quote ? <p className="mt-5">Please use the individual admission link sent by StayB on WhatsApp. If it has expired, ask for a new one.</p> : <>
+        </div> : !quote ? <p className="mt-5">Please use the individual admission link sent by StayB on WhatsApp. If it has expired, ask for a new one.</p> : !rulesSeen ? <ShortStayRulesIntro onContinue={()=>{setRulesSeen(true);window.scrollTo(0,0)}}/> : <>
           <dl className="mt-5 space-y-2 rounded-2xl border border-[#5b614d] p-4 text-sm">
             <div><dt className="inline font-semibold">Check-in: </dt><dd className="inline">{formatShortStayTime(quote.check_in)} IST</dd></div>
             <div><dt className="inline font-semibold">Checkout: </dt><dd className="inline">{formatShortStayTime(quote.check_out)} IST</dd></div>
@@ -108,7 +111,7 @@ export default function ShortStayAdmission() {
             {Number(quote.late_fee)>0 && <div className="flex justify-between gap-3"><dt>Late checkout</dt><dd>{amount(quote.late_fee)}</dd></div>}
             <div className="flex justify-between gap-3 border-t border-white/15 pt-2 text-base font-semibold"><dt>Agreed total</dt><dd>{amount(quoteTotal(quote))}</dd></div>
           </dl>
-          <form onSubmit={submit} className="mt-6 space-y-4">
+          <form onSubmit={submit} aria-busy={busy} className="mt-6 space-y-4">
             <label className="block text-sm font-semibold">Full name
               <input className={input} name="name" autoComplete="name" required minLength={2} maxLength={100}/>
             </label>
@@ -119,10 +122,7 @@ export default function ShortStayAdmission() {
               <input className={input+' file:mr-3 file:rounded-lg file:border-0 file:bg-[#f8f6ef] file:px-2 file:py-1 file:text-[#121914]'} name="proof" type="file" accept={types.join(',')} required={!uploaded.current} disabled={busy || uploaded.current}/>
               <span className="mt-1 block text-xs font-normal text-[#d7dac6]">Photo or PDF, up to 5 MB. If using Aadhaar, upload a masked copy.</span>
             </label>
-            <label className="flex items-start gap-3 text-sm">
-              <input className="mt-1 h-4 w-4 shrink-0" name="rules" type="checkbox" required/>
-              <span>I agree to the StayB house rules shared with me on WhatsApp.</span>
-            </label>
+            <ShortStayRulesReview/>
             <p className="text-sm text-[#d7dac6]">Your ID is for StayB staff to review. This form doesn’t reserve a bed or take payment.</p>
             {error && <p role="alert" className="text-sm text-[#ffb4a9]">{error}</p>}
             <button type="submit" disabled={busy} className="w-full rounded-full bg-[#e8cd3e] px-4 py-4 font-semibold text-[#121914] disabled:opacity-50">

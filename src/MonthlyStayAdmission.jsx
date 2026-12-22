@@ -1,6 +1,7 @@
+import {StayRulesIntro} from './components/ShortStayRulesIntro';
 import { normalizeIndianMobile } from './utils/indianMobile';
 import { useRef, useState } from 'react'
-import { CalendarDays, Utensils, Ban, ShieldCheck, ReceiptText, Wallet, ChevronLeft, ChevronRight } from 'lucide-react'
+import { CalendarDays, Utensils, Ban, ShieldCheck, ReceiptText, Wallet } from 'lucide-react'
 import { callStaybDriveId, encodeShortStayId } from './lib/staybDriveId'
 import './shortStayRequest.css'
 
@@ -15,23 +16,7 @@ const houseRules=[
   {title:'Pay on time',Icon:ReceiptText,text:'Rent and other charges must be paid on or before the due date.'},
   {title:'Deposit and refunds',Icon:Wallet,text:'The security deposit is refundable subject to the rules. Admission fees and room rent, once paid, are non-refundable.'},
 ];
-function RulesIntro({onContinue}){
-  const [step,setStep]=useState(0);
-  const rule=houseRules[step],Icon=rule.Icon,last=step===houseRules.length-1;
-  return <section className="mt-6 space-y-5" aria-label="Read StayB house rules">
-    <div className="flex items-center justify-between text-sm font-medium text-[#d7dac6]"><span>House rules</span><span>Rule {step+1} of {houseRules.length}</span></div>
-    <div className="flex gap-1.5" aria-hidden="true">{houseRules.map((_,i)=><span key={i} className={'h-1.5 flex-1 rounded-full '+(i<=step?'bg-[#e8cd3e]':'bg-white/15')}/>)}</div>
-    <div key={step} className="motion-safe:animate-fade-in flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-white/15 bg-[#151e25] px-5 py-7 text-center" aria-live="polite">
-      <div className="mb-5 grid h-16 w-16 place-items-center rounded-2xl bg-[#e8cd3e]/10 text-[#e8cd3e]"><Icon size={31} strokeWidth={1.6} aria-hidden="true"/></div>
-      <h2 className="text-xl font-semibold">{rule.title}</h2>
-      <p className="mt-3 text-base leading-relaxed text-[#d7dac6]">{rule.text}</p>
-    </div>
-    <div className="flex gap-3">
-      {step>0&&<button type="button" onClick={()=>setStep(n=>n-1)} className="inline-flex min-h-12 items-center justify-center gap-1 rounded-full border border-white/20 px-4 font-semibold"><ChevronLeft size={18} aria-hidden="true"/>Back</button>}
-      <button type="button" className={button+' min-h-12 items-center gap-1'} onClick={()=>last?onContinue():setStep(n=>n+1)}>{last?'Continue to admission':'Next'}<ChevronRight size={18} aria-hidden="true"/></button>
-    </div>
-  </section>
-}
+
 const normalize = value => value.normalize('NFKC').replace(/[\s().\-\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'')
 function getDetails(data) {
   const phone=normalizeIndianMobile(data.get('phone'))
@@ -109,12 +94,12 @@ export default function MonthlyStayAdmission(){
       <div className="mx-auto max-w-xl px-5 py-5"><img src="/stayb/logo.png" width="110" height="40" alt="StayB"/></div>
     </header>
     <section className="mx-auto max-w-xl px-5 py-7">
-      <h1 className="text-3xl font-semibold tracking-tight">Monthly admission</h1>
+      <h1 className="text-3xl font-semibold tracking-tight">{!rulesSeen&&!sent?"Welcome to StayB.":"Monthly admission"}</h1>
       {sent?<div className="mt-5 space-y-4" role="status">
         <h2 className="text-xl font-semibold">Admission details received</h2>
         <p className="text-[#d7dac6]">StayB will review your details and complete your admission.</p>
         <a href={chat} className={button}>Back to WhatsApp</a>
-      </div>:!rulesSeen?<RulesIntro onContinue={()=>{setRulesSeen(true);window.scrollTo({top:0,behavior:"instant"})}}/>:<>
+      </div>:!rulesSeen?<StayRulesIntro ruleList={houseRules} continueLabel="Continue to admission" onContinue={()=>{setRulesSeen(true);window.scrollTo({top:0,behavior:"instant"})}}/>:<>
         <p className="mt-2 text-[#d7dac6]">Fill this in after making your admission payment. Enter your agreed joining date.</p>
         <form onSubmit={submit} aria-busy={busy} className="mt-6 space-y-4">
           <label className="block">Full name<input className={field} name="name" required maxLength={100} autoComplete="name"/></label>
