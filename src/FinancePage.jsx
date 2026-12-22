@@ -1,3 +1,4 @@
+import { extensionMessageContext } from './utils/paymentMessage';
 import { compareRentDueDates, noticeRenewal, rentRecordDueDate } from './utils/noticeRenewal';
 import FinanceControls, {useFinanceAccess} from './FinanceControls';
 import { askReason, reverseEntry } from './services/financialControls';
@@ -238,6 +239,9 @@ export function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid,
       </div>
       <div className="mt-3 flex items-center gap-2">
         {extensionOnly ? (
+          <>
+          {isExtension && <WhatsAppLink organizationId={organizationId} name={r.name} phone={r.phone} roomNumber={r.roomNumber} bedNumber={r.bedNumber}
+            rent={noticeBill.quote.due} extension={extensionMessageContext(noticeBill,tenant)} upiId={upiId} className="min-h-11 min-w-11 shrink-0" />}
           <Btn size="sm" variant="secondary" className="min-h-11 min-w-0 flex-1"
             onClick={() => {
               if (reviewExtension) onViewTenant?.(r.tenantId);
@@ -245,11 +249,11 @@ export function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid,
               else onScheduleVacate?.(tenant, notice);
             }}>
             {reviewExtension ? 'View tenant' : notice <= today ? 'Review checkout' : 'Edit notice'}
-          </Btn>
+          </Btn></>
         ) : st !== STATUS.PAID ? (
           <>
             {r.phone && !renewalOnNotice && <WhatsAppLink organizationId={organizationId} name={r.name} phone={r.phone} roomNumber={r.roomNumber} bedNumber={r.bedNumber}
-              rent={r.amount} label="WhatsApp" upiId={upiId} advance={r.isMoveInMonth ? r.bookingAdvance : 0}
+              rent={r.amount} partialTotal={r.partialTotal} label="WhatsApp" upiId={upiId} advance={r.isMoveInMonth ? r.bookingAdvance : 0}
               billMonth={ymLabel(ym)} className="min-h-11 min-w-0 flex-1 !px-2" />}
             <Btn size="sm" variant={renewalOnNotice ? 'secondary' : 'primary'} className="min-h-11 min-w-0 flex-1 justify-center text-center leading-tight !px-2" onClick={() => onMarkPaid(r)}>Record payment</Btn>
           </>

@@ -1,3 +1,4 @@
+import { extensionMessageContext } from './utils/paymentMessage';
 import { noticeRenewal } from './utils/noticeRenewal';
 import { checkInStatus } from './utils/checkInStatus';
 
@@ -213,6 +214,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
     dueDay: rentPayment?.due_day ?? occ.rent_due_day,
     partialTotal: rentPayment?.partial_total,
     amountCollected: rentPayment?.amount_collected,
+    installments: rentPayment?.installments, paidAt: rentPayment?.paid_at,
   }, {
     occupancyId: occ.id, noticeEndDate: occ.notice_end_date, extensionFrom: occ.extension_from,
     monthlyRent: occ.monthly_rent, joinDate: occ.start_date,
@@ -402,7 +404,9 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
       </div>}
       <div className="mt-3 flex items-center gap-2">
         {!isPaid && tenant.phone && !occ.notice_end_date && <WhatsAppLink organizationId={organizationId} name={tenant.name} phone={tenant.phone} roomNumber={roomNumber} bedNumber={bed.bed_number}
-          rent={rentPayment?.amount ?? roomRentFinancials(occ, tenant.bookingAdvance).balance} label="WhatsApp" upiId={upiId} advance={occ.start_date?.startsWith(dateInIndia().slice(0, 7)) ? tenant.bookingAdvance : 0} className="min-h-11 min-w-0 flex-1 !px-2" />}
+          rent={rentPayment?.amount ?? roomRentFinancials(occ, tenant.bookingAdvance).balance} label="WhatsApp" partialTotal={rentPayment?.partial_total} upiId={upiId} advance={occ.start_date?.startsWith(dateInIndia().slice(0, 7)) ? tenant.bookingAdvance : 0} className="min-h-11 min-w-0 flex-1 !px-2" />}
+        {extension && rentPayment && <WhatsAppLink organizationId={organizationId} name={tenant.name} phone={tenant.phone} roomNumber={roomNumber} bedNumber={bed.bed_number}
+          rent={noticeBill.quote.due} extension={extensionMessageContext(noticeBill,{extensionFrom:occ.extension_from,noticeEndDate:occ.notice_end_date,extensionDailyRate:occ.extension_daily_rate})} upiId={upiId} className="min-h-11 min-w-11 shrink-0" />}
         {extension || reviewExtension ? <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold text-ink">{extension ? 'Extension · '+fmt(noticeBill.quote.due) : 'Review extension before collecting'}</p>
           {!reviewExtension && <Btn variant="ghost" size="sm" className="min-h-11"

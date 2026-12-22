@@ -1,3 +1,4 @@
+import { extensionMessageContext } from '../utils/paymentMessage';
 import { noticeRenewal } from '../utils/noticeRenewal';
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -91,13 +92,20 @@ export function DailyAttention({properties,tenants,active,revision,roomsVersion,
       {shortcut({label:'Checkouts pending',Icon:DoorOpen,value:checkout.length,action:()=>setCheckoutOpen(v=>!v),expanded:checkoutOpen})}
       <div id="today-pending-checkouts" hidden={!checkoutOpen}>
         {checkout.length ? <ul className="divide-y divide-border px-3">
-          {checkout.map(t=><li key={t.occupancyId??t.id} className="flex flex-wrap items-center justify-between gap-x-3 py-2">
+          {checkout.map(t=>{
+            const record=ready&&state.records.find(r=>r.occupancyId===t.occupancyId);
+            const notice=record&&noticeRenewal(record,t,ym);
+            const extension=extensionMessageContext(notice,t);
+            return <li key={t.occupancyId??t.id} className="flex flex-wrap items-center justify-between gap-x-3 py-2">
             <div className="min-w-0">
               <p className="break-words text-sm font-semibold">{t.name}</p>
               <p className="text-xs text-slate2">{propName(t.propertyId)} · Room {t.roomNumber} · Bed {t.bedNumber}</p>
             </div>
-            <button type="button" className="min-h-11 text-sm font-semibold text-tint" onClick={()=>onCheckout(t)}>Review checkout</button>
-          </li>)}
+            <div className="flex items-center gap-2">
+              {extension && <WhatsAppLink name={t.name} phone={t.phone} roomNumber={t.roomNumber} bedNumber={t.bedNumber} rent={notice.quote.due} extension={extension} organizationId={org} upiId={upiId} className="min-h-11 min-w-11"/>}
+              <button type="button" className="min-h-11 text-sm font-semibold text-tint" onClick={()=>onCheckout(t)}>Review checkout</button>
+            </div>
+          </li>})}
         </ul> : <p className="px-3 py-3 text-sm text-slate2">No checkouts pending.</p>}
       </div>
       {hasEnquiries&&shortcut({label:'Enquiry matches',Icon:ClipboardList,value:matches?.org===org?matches?.count:null,action:onEnquiryMatches})}
@@ -116,7 +124,7 @@ export function DailyAttention({properties,tenants,active,revision,roomsVersion,
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-late/15 font-display text-sm font-bold text-late">{r.name.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase()}</span>
           <span className="min-w-0"><span className="block truncate text-[15px] font-semibold text-ink">{r.name}</span><span className="block truncate text-[13px] text-slate2">{propName(r.propertyId)} · Room {r.roomNumber} · Bed {r.bedNumber}</span><span className="block text-[13px] text-slate2">{fmt(r.amount)} · {r.days} {r.days===1?'day':'days'} late</span></span>
         </button>
-        {r.phone&&<WhatsAppLink name={r.name} phone={r.phone} roomNumber={r.roomNumber} bedNumber={r.bedNumber} rent={Math.max(0,r.amount-Number(r.amountCollected||0))} upiId={upiId} organizationId={org} label="Remind" className="shrink-0 min-h-9"/>}
+        {r.phone&&<WhatsAppLink name={r.name} phone={r.phone} roomNumber={r.roomNumber} bedNumber={r.bedNumber} rent={r.amount} partialTotal={r.partialTotal} upiId={upiId} organizationId={org} label="Remind" className="shrink-0 min-h-9"/>}
       </div>)}
     </section>}
   </>;

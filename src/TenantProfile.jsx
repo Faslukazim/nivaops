@@ -1,4 +1,6 @@
-import StayMessage from './components/StayMessage';
+import ActionSheet from './components/ActionSheet';
+import { paymentDraft, tenantPaymentOptions } from './utils/paymentMessage';
+import { whatsapp } from './utils/staybMessage';
 import MenuAction from './components/MenuAction';
 import { nextRenewal, received } from './utils/stayReview';
 import { earlierStay, mealPlan } from './services/tenantService';
@@ -139,6 +141,44 @@ function Transfer({tenant,properties,onMove}) {
   </>;
 }
 
+function TenantWhatsApp({tenant,property,phone}) {
+  const [open,setOpen]=useState(false);
+  const [history,setHistory]=useState(null);
+  const [failed,setFailed]=useState(false);
+  const [retry,setRetry]=useState(0);
+  const trigger=useRef(null);
+  useEffect(()=>{
+    if(!open)return;
+    let current=true;
+    setHistory(null);setFailed(false);
+    fetchTenantPaymentHistory(tenant.id).then(rows=>{if(current)setHistory(rows);})
+      .catch(()=>{if(current)setFailed(true);});
+    return ()=>{current=false;};
+  },[open,tenant.id,retry]);
+  const options=tenantPaymentOptions(history,tenant,dateInIndia());
+  const close=()=>{setOpen(false);requestAnimationFrame(()=>trigger.current?.focus());};
+  const linkClass="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold hover:bg-mist";
+  return <>
+    <button ref={trigger} type="button" aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)}
+      className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-leaf/20 bg-leaf/5 text-sm font-semibold text-green-hover hover:bg-leaf/10">
+      <MessageCircle className="h-4 w-4" aria-hidden="true"/> WhatsApp
+    </button>
+    <ActionSheet title="WhatsApp" subtitle={tenant.name} open={open} onClose={close}>
+      {failed ? <button className={linkClass} onClick={()=>setRetry(n=>n+1)}>Couldn’t load payments · Retry</button> : history===null ?
+        <p role="status" className="px-3 py-2 text-sm text-slate2">Checking saved payments…</p> : options.map(option=>{
+        const message=paymentDraft({name:tenant.name,roomNumber:tenant.roomNumber,bedNumber:tenant.bedNumber,organizationId:property?.organization_id,upiId:property?.upi_id,...option});
+        return message&&<a key={option.month} target="_blank" rel="noreferrer" href={whatsapp(phone,message)} className={linkClass}>
+          <MessageCircle size={17} className="shrink-0 text-green-hover" aria-hidden="true"/>
+          <span className="min-w-0 flex-1">{option.extension?'Additional stay charge':option.partialTotal>0?'Rent balance':'Rent reminder'}<span className="block text-xs font-normal text-slate2">{option.extension?`${option.extension.days} nights · Checkout ${option.extension.end}`:formatMonth(option.month)}</span></span>
+          <span className="shrink-0 tabular-nums">{fmt(option.rent,2)}</span>
+        </a>;
+      })}
+      <a className={linkClass} target="_blank" rel="noreferrer" href={`https://wa.me/${phone}`}><MessageCircle size={17} className="text-slate2" aria-hidden="true"/>Open chat</a>
+      {!tenant.noticeEndDate && <a className={linkClass} target="_blank" rel="noreferrer" href={whatsapp(phone,`Hi ${tenant.name}, welcome to ${property?.name || 'your new home'}! You’re checked in to Room ${tenant.roomNumber}, Bed ${tenant.bedNumber}. If meals are included, we’ll share your private meal link separately. For help with your stay or rent, reply here.`)}> <MessageCircle size={17} className="text-slate2" aria-hidden="true"/>Welcome message</a>}
+    </ActionSheet>
+  </>;
+}
+
 export default function TenantProfile({ tenant, booking, onMove, properties, onClose, onOpenRent, onEdit, onVacate, onCancelNotice, onScheduleVacate }) {
   const dialog = useRef(null);
   const titleId = useId();
@@ -227,10 +267,7 @@ export default function TenantProfile({ tenant, booking, onMove, properties, onC
               <a href={`tel:+${phone}`} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-border bg-white text-sm font-semibold hover:bg-mist">
                 <Phone className="h-4 w-4" aria-hidden="true" /> Call
               </a>
-              <a href={`https://wa.me/${phone}`} target="_blank" rel="noreferrer"
-                className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-leaf/20 bg-leaf/5 text-sm font-semibold text-green-hover hover:bg-leaf/10">
-                <MessageCircle className="h-4 w-4" aria-hidden="true" /> WhatsApp
-              </a>
+              <TenantWhatsApp tenant={tenant} phone={phone} property={property}/>
             </div>
           )}
 
@@ -284,10 +321,7 @@ export default function TenantProfile({ tenant, booking, onMove, properties, onC
               <MenuAction icon={Pencil} onClick={()=>onEdit(tenant)}>Edit tenant</MenuAction>
               {onMove && <Transfer key={'transfer:'+(tenant.occupancyId??tenant.id)} tenant={tenant} properties={properties} onMove={onMove}/>}
               <MenuAction icon={CalendarDays} onClick={()=>onScheduleVacate(tenant)}>{tenant.noticeEndDate?'Edit vacate notice':'Schedule vacate'}</MenuAction>
-              {phone && <div className="px-2"><StayMessage phone={tenant.phone}
-            text={`Hi ${tenant.name}, welcome to ${property?.name || 'your new home'}! You’re checked in to Room ${tenant.roomNumber}, Bed ${tenant.bedNumber}. If meals are included, we’ll share your private meal link separately. For help with your stay or rent, reply here.`}>
-            WhatsApp welcome
-          </StayMessage></div>}
+
               {!tenant.noticeEndDate && <MenuAction icon={DoorOpen} danger onClick={()=>onVacate(tenant)}>Vacate tenant</MenuAction>}
             </div>
           </details>
