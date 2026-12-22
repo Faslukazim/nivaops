@@ -196,6 +196,14 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
      const match=row.match_kind?(isFallbackMatch(row)?fallbackMatchLabel(row,shortDay):row.match_kind==='free'?'Available now':row.match_kind==='notice'||row.match_kind==='short'?((row.match_free_count>0&&row.match_free_count<row.beds)?row.match_free_count+' available now · '+(row.beds-row.match_free_count)+' expected '+shortDay(row.match_available_on):(row.match_kind==='notice'?'Expected vacancy: ':'After short stay: ')+shortDay(row.match_available_on)):'Short stay needs relocation'):null;
      const follow=row.follow_on?(row.follow_on<=dateInIndia()?'Follow-up due':'Follow up '+shortDay(row.follow_on)):'';
      const matchType=({alternative:'Alternative',staged:'Staged availability',partial:'Partial match',relocate:'Relocation needed'})[row.match_kind];
+     const free=Number(row.match_free_count)||0, byDate=Number(row.match_count)||0, total=Number(row.match_total_count)||byDate;
+     const compactMatch=isFallbackMatch(row)?[
+       free>0?free+' free':null,
+       byDate>free?(byDate-free)+' expected':null,
+       total>byDate&&row.match_later_on?(total-byDate)+' expected '+shortDay(row.match_later_on):null,
+       total<Number(row.beds)?(Number(row.beds)-total)+' still needed':null,
+       row.match_split?'Separate rooms':null,
+     ].filter(Boolean).join(' · '):match;
      return <li className="min-w-0 py-3 text-sm" key={row.id}>
        <div className="flex min-w-0 items-center gap-2">
          <p className="min-w-0 flex-1 break-words font-semibold">{row.contact_name}{row.status==='offered'&&<span className="ml-2 text-xs font-normal text-slate2">Offered</span>}</p>
@@ -205,10 +213,9 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
            onClick={()=>{setError('');setEditing(row.id);}}><Ellipsis size={20} aria-hidden="true"/></button>
        </div>
        <p className="mt-0.5 break-words text-xs text-slate2">{description}</p>
-       {match?<p className={'mt-1 break-words text-xs font-medium '+(row.match_kind==='free'?'text-tint':'text-amber-800')}>{matchType?matchType+' · ':''}{match}{row.match_property?' · '+row.match_property:''}{row.match_room&&!isFallbackMatch(row)?' · '+row.match_room:''}</p>:<p className="mt-1 text-xs text-slate2">No suitable bed yet{follow?' · '+follow:''}</p>}
-       {match&&follow&&<p className="mt-1 text-xs text-slate2">{follow}</p>}
+       {match?<p className={'mt-1 break-words text-xs font-medium '+(row.match_kind==='free'?'text-tint':'text-amber-800')}>{compactMatch}{!isFallbackMatch(row)&&row.match_room?' · '+row.match_room:''}</p>:<p className="mt-1 text-xs text-slate2">No suitable bed yet{follow?' · '+follow:''}</p>}
        <ActionSheet open={editing===row.id} title={row.contact_name} subtitle={description} onClose={()=>{if(!busy)setEditing(null);}}>
-         {match&&<p className="text-sm font-medium text-ink">{match}{row.match_property?' · '+row.match_property:''}{row.match_room?' · '+row.match_room:''}</p>}
+         {match&&<p className="text-sm font-medium text-ink">{matchType?matchType+' · ':''}{match}{row.match_property?' · '+row.match_property:''}{row.match_room?' · '+row.match_room:''}</p>}
          {follow&&<p className="text-xs text-slate2">{follow}</p>}
          {error&&<p role="alert" className="text-sm text-coral">{error}</p>}
          {onBook&&row.kind==='enquiry'&&row.beds===1&&!isFallbackMatch(row)&&<button type="button" className="min-h-11 w-full rounded-xl bg-mist px-3 text-left font-semibold text-ink disabled:opacity-50" disabled={busy} onClick={()=>book(row)}>{row.match_kind==='free'?'Book bed':'Check booking options'}</button>}

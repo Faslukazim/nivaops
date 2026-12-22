@@ -1,5 +1,5 @@
-import {useState,useEffect} from 'react'
-import {MoreHorizontal,RefreshCw} from 'lucide-react'
+import {useState,useEffect,useRef} from 'react'
+import {MoreHorizontal,RefreshCw,Loader2} from 'lucide-react'
 import {supabase} from './lib/supabase'
 import {Btn,fmt,normalizePhone} from './components/ui'
 import {manage,cancelBooking} from './services/bookingService'
@@ -16,24 +16,35 @@ function label(b,today){
   return b.hold_until?'On hold':b.expected_join_date<today?'Overdue':b.expected_join_date===today?'Today':'Confirmed'
 }
 export default function Bookings({properties,onNew,onOpen,manager,onChanged,onMessage,onEnquiries}){
-  const [rows,set]=useState([]),[filter,choose]=useState('Active'),[error,fail]=useState(''),[busy,wait]=useState(false)
+  const [snapshot,setSnapshot]=useState(null),[filter,choose]=useState('Active'),[error,fail]=useState(''),[busy,wait]=useState(false)
   const [version,refresh]=useState(0),[query,search]=useState('')
-  const [alerts,setAlerts]=useState([])
-  const today=dateInIndia(),scope=properties.map(p=>p.id).join(',')
+  const [alertSnapshot,setAlertSnapshot]=useState(null)
+  const [readState,setReadState]=useState(null)
+  const posting=useRef(false)
+  const today=dateInIndia(),scope=properties.map(p=>p.id).sort().join(',')
+  const rows=snapshot?.scope===scope?snapshot.rows:[]
+  const alerts=alertSnapshot?.scope===scope?alertSnapshot.rows:[]
+  const loaded=snapshot?.scope===scope
+  const readError=readState?.scope===scope?readState.error:''
+  const refreshing=readState?.scope===scope&&readState.loading
+  const initial=!!scope&&!!supabase&&!loaded&&!readError
   useEffect(()=>{
     if(!scope||!supabase)return
     let active=true
+    setReadState({scope,loading:true,error:''})
     allRows(supabase.from('bookings').select('*,room:rooms(room_number),bed:beds(bed_number)').in('property_id',scope.split(',')).order('expected_join_date').order('id'))
-      .then(data=>{if(active)set(data)}).catch(e=>{if(active)fail(e.message)})
+      .then(data=>{if(active){setSnapshot({scope,rows:data??[]});setReadState({scope,loading:false,error:''})}})
+      .catch(e=>{if(active)setReadState({scope,loading:false,error:e.message||'Could not load bookings.'})})
     supabase.rpc('admission_alerts').then(({data,error})=>{
-      if(active){if(error)fail(error.message);else setAlerts(data.filter(a=>scope.split(',').includes(a.property_id)))}
-    })
+      if(active&&!error)setAlertSnapshot({scope,rows:(data??[]).filter(a=>scope.split(',').includes(a.property_id))})
+    }).catch(()=>{})
     const timer=setTimeout(()=>refresh(n=>n+1),60000)
     return ()=>{active=false;clearTimeout(timer)}
   },[scope,version])
   async function run(action){
-    wait(true);fail('')
-    try{await action();onChanged?.();refresh(n=>n+1)}catch(e){fail(e.message)}finally{wait(false)}
+    if(posting.current)return
+    posting.current=true;wait(true);fail('')
+    try{await action();onChanged?.();refresh(n=>n+1)}catch(e){fail(e.message)}finally{posting.current=false;wait(false)}
   }
   const isActive=b=>b.status==='pending'&&!b.expired_at||label(b,today)==='Refund pending'
   const visible=rows.filter(b=>(filter==='All'||filter==='Active'&&isActive(b)||filter==='History'&&!isActive(b)||filter===label(b,today)||(filter==='Verify'&&b.payment_submission&&b.status==='pending')||(filter==='Confirmed'&&b.status==='pending'&&b.advance_amount>0)) &&
@@ -52,15 +63,17 @@ export default function Bookings({properties,onNew,onOpen,manager,onChanged,onMe
         ...rows.filter(b=>b.organization_id===stayBOrg&&b.status==='pending'&&(b.expected_join_date<=today||b.payment_submission||b.hold_until&&Date.parse(b.hold_until)-Date.now()<=7200000)).map(b=>b.name+' · '+(b.payment_submission?'Verify payment':label(b,today))+' · '+b.expected_join_date)
       ].join('\n'))}>Review reminders in WhatsApp</a>}
     <section className="today-deck rounded-[22px] p-4 space-y-3">
-      <p className="font-semibold">{rows.filter(b=>b.status==='pending').length} active · {rows.filter(b=>b.status==='pending'&&b.payment_submission).length} awaiting verification</p>
+      <p className="font-semibold">{loaded?<>{rows.filter(b=>b.status==='pending').length} active · {rows.filter(b=>b.status==='pending'&&b.payment_submission).length} awaiting verification</>:readError?'Bookings unavailable':'Loading bookings…'}</p>
       <div className="flex flex-wrap gap-2">
         <input aria-label="Search bookings" className="min-w-0 flex-1 rounded-xl border p-3" placeholder="Name, phone or room" value={query} onChange={e=>search(e.target.value)}/>
         <select aria-label="Booking status" className="rounded-xl border p-3" value={filter} onChange={e=>choose(e.target.value)}>{filters.map(f=><option key={f}>{f}</option>)}</select>
-        <button type="button" aria-label="Refresh bookings" className="grid min-h-11 min-w-11 place-items-center rounded-xl border border-border bg-white" onClick={()=>refresh(n=>n+1)}><RefreshCw size={18} aria-hidden="true"/></button>
+        <button type="button" aria-label="Refresh bookings" className="grid min-h-11 min-w-11 place-items-center rounded-xl border border-border bg-white" disabled={refreshing||busy} onClick={()=>refresh(n=>n+1)}>{refreshing?<Loader2 size={18} className="motion-safe:animate-spin" aria-hidden="true"/>:<RefreshCw size={18} aria-hidden="true"/>}</button>
       </div>
     </section>
     {error&&<p role="alert" className="text-coral">{error}</p>}
-    {!visible.length&&<p>No matching bookings</p>}
+    {readError&&<div role="alert" className="rounded-xl border border-coral/20 p-3 text-sm text-coral">{readError} <button type="button" className="min-h-11 font-semibold underline" onClick={()=>refresh(n=>n+1)}>Retry</button></div>}
+    {initial&&<div role="status" aria-label="Loading bookings" className="space-y-3">{[0,1,2].map(i=><div key={i} aria-hidden="true" className="rounded-2xl border border-border bg-white p-4 space-y-3"><div className="h-4 w-1/3 rounded bg-surface"/><div className="h-3 w-2/3 rounded bg-surface"/><div className="h-9 w-1/3 rounded bg-surface"/></div>)}</div>}
+    {loaded&&!readError&&!visible.length&&<p className="text-sm text-slate2">No matching bookings</p>}
     {visible.map(b=>{
       const state=label(b,today), pending=b.status==='pending',due=b.hold_until&&pending&&Date.parse(b.hold_until)-Date.now()<=7200000
       const p=properties.find(p=>p.id===b.property_id)

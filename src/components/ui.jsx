@@ -137,10 +137,10 @@ export function Btn({ children, className = '', variant = 'ghost', size = 'md', 
 // ─── LoadingBtn ──────────────────────────────────────────────────────────────
 // Btn that shows spinner + disables itself while loading.
 
-export function LoadingBtn({ children, loading = false, loadingText, className = '', variant = 'primary', size = 'md', ...props }) {
+export function LoadingBtn({ children, loading = false, loadingText, className = '', variant = 'primary', size = 'md', disabled = false, ...props }) {
   return (
-    <Btn variant={variant} size={size} className={className} disabled={loading} {...props}>
-      {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+    <Btn variant={variant} size={size} className={className} {...props} disabled={loading || disabled} aria-busy={loading || props['aria-busy']}>
+      {loading && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />}
       {loading ? (loadingText ?? children) : children}
     </Btn>
   );

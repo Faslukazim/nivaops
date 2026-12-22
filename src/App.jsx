@@ -2623,6 +2623,12 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     () => localStorage.getItem('stayops_property') || ''
   );
   const [loadingProperties, setLoadingProperties] = useState(true);
+  const [propertiesReadError,setPropertiesReadError] = useState('');
+  const [propertiesLoaded,setPropertiesLoaded] = useState(!hasSupabaseConfig);
+  const propertyReadSequence=useRef(0);
+  const [tenantSnapshotScope,setTenantSnapshotScope]=useState(null);
+  const [tenantReadError,setTenantReadError]=useState(null);
+  const [tenantReload,setTenantReload]=useState(0);
   const [tenants, setTenants] = useState([]);
   const [editingTenant, setEditingTenant] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -2658,9 +2664,13 @@ export default function App({ session, organizationName, organizationId: orgIdPr
 
   const loadProperties = useCallback(async ({ background = false } = {}) => {
     if (!hasSupabaseConfig) { setLoadingProperties(false); return []; }
+    const seq=++propertyReadSequence.current;
     if (!background) setLoadingProperties(true);
+    setPropertiesReadError('');
     try {
       const data = await fetchProperties();
+      if(seq!==propertyReadSequence.current)return data;
+      setPropertiesLoaded(true);
       setProperties(data);
       setSelectedPropertyId(cur => {
         if (data.length === 0) return '';
@@ -2669,10 +2679,10 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       });
       return data;
     } catch (e) {
-      setError(e.message);
+      if(seq===propertyReadSequence.current){setPropertiesReadError(e.message||'Could not load properties.');setError(e.message);}
       return [];
     } finally {
-      setLoadingProperties(false);
+      if(seq===propertyReadSequence.current)setLoadingProperties(false);
     }
   }, []);
 
@@ -2685,6 +2695,14 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     property.organization_id === activeProperty?.organization_id
     && Boolean(property.is_demo) === Boolean(activeProperty?.is_demo)
   ), [properties, activeProperty?.organization_id, activeProperty?.is_demo]);
+  const businessScope=businessProperties.map(p=>p.id).sort().join(',')||(!hasSupabaseConfig?'local':'');
+  const businessScopeRef=useRef(businessScope);
+  businessScopeRef.current=businessScope;
+  const setScopeTenants=data=>{if(businessScopeRef.current===businessScope)setTenants(data);};
+  const setScopeBookings=data=>{if(businessScopeRef.current===businessScope)setPendingBookings(data);};
+  const setScopeMoveOuts=data=>{if(businessScopeRef.current===businessScope)setMovedOutThisMonth(data);};
+  const scopedTenantError=tenantReadError?.scope===businessScope?tenantReadError.message:'';
+  const tenantInitial=!!businessScope&&tenantSnapshotScope!==businessScope;
   const todayRoomRead = useTodayRooms({ properties: businessProperties, active: page === 'dashboard', roomsVersion });
   const loadBusinessTenants = useCallback(async () => (
     await Promise.all((businessProperties.length ? businessProperties : [{ id: null }])
@@ -2700,26 +2718,26 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     }
 
     let current = true;
+    setTenantReadError(null);
     if (activePropertyId) localStorage.setItem('stayops_property', activePropertyId);
     loadBusinessTenants()
-      .then(data => { if (current) setTenants(data); })
-      .catch(e => { if (current) setError(e.message); })
+      .then(data => { if (current&&businessScopeRef.current===businessScope) {setTenants(data);setTenantSnapshotScope(businessScope);} })
+      .catch(e => { if (current&&businessScopeRef.current===businessScope) {setTenantReadError({scope:businessScope,message:e.message||'Could not load tenants.'});setError(e.message);} })
       .finally(() => { if (current) setLoading(false); });
     if (activePropertyId) {
-      loadBusinessMoveOuts().then(data => { if (current) setMovedOutThisMonth(data); }).catch(e=>{if(current)setError(e.message);});
-      loadBusinessBookings().then(data => { if (current) setPendingBookings(data); }).catch(e=>{if(current)setError(e.message);});
+      loadBusinessMoveOuts().then(data => { if (current&&businessScopeRef.current===businessScope) setMovedOutThisMonth(data); }).catch(e=>{if(current)setError(e.message);});
+      loadBusinessBookings().then(data => { if (current&&businessScopeRef.current===businessScope) setPendingBookings(data); }).catch(e=>{if(current)setError(e.message);});
     }
 
     return () => { current = false; };
-  }, [activePropertyId, loadBusinessTenants, loadBusinessBookings, loadBusinessMoveOuts]);
+  }, [activePropertyId, businessScope, tenantReload, loadBusinessTenants, loadBusinessBookings, loadBusinessMoveOuts]);
 
   function changeProperty(id) {
     if (id === selectedPropertyId) return;
-    setLoading(true);
+    const next=properties.find(p=>p.id===id);
+    const sameScope=!!next&&businessProperties.some(p=>p.id===id)&&tenantSnapshotScope===businessScope;
     setError('');
-    setTenants([]);
-    setMovedOutThisMonth([]);
-    setPendingBookings([]);
+    if(!sameScope){setLoading(true);setTenantSnapshotScope(null);setTenants([]);setMovedOutThisMonth([]);setPendingBookings([]);}
     setViewingTenantId(null);
     setVacatingTenant(null);
     setEditingTenant(null);
@@ -2795,9 +2813,11 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   // Check if actual rooms exist in DB (distinct from onboarding total_beds estimate)
   useEffect(() => {
     if (!selectedPropertyId || !hasSupabaseConfig) return;
+    let current=true;
     fetchRoomsWithBeds(selectedPropertyId)
-      .then(rooms => { setHasRooms(rooms.length > 0); })
+      .then(rooms => { if(current)setHasRooms(rooms.length > 0); })
       .catch(() => {});
+    return ()=>{current=false;};
   }, [selectedPropertyId, roomsVersion]);
 
   const organizationId = activeProperty?.organization_id ?? null;
@@ -2880,7 +2900,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       setViewingTenantId(c.id);
       setAddedTenant({ ...c, propertyName: property?.name });
       setRoomsVersion(v => v + 1);
-      loadBusinessBookings().then(setPendingBookings).catch(() => {});
+      loadBusinessBookings().then(setScopeBookings).catch(() => {});
       logActivity(tenant.propertyId, property?.organization_id, 'tenant_assigned', `${c.name} assigned to Room ${c.roomNumber} Bed ${c.bedNumber}`);
       toast.success(c.moveInReceiptSaved ? 'Tenant assigned and payment recorded.' : `${c.name} added to ${property?.name ?? 'the selected property'}`);
     } catch (e) { toast.error(e.message); throw e; }
@@ -3013,7 +3033,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     if (editingTenant?.id === tenant.id) setEditingTenant(null);
     setRoomsVersion(v => v + 1);
     // Refresh dashboard lists
-    loadBusinessMoveOuts().then(setMovedOutThisMonth).catch(() => {});
+    loadBusinessMoveOuts().then(setScopeMoveOuts).catch(() => {});
     const orgId = properties.find(p=>p.id===tenant.propertyId)?.organization_id;
     logActivity(tenant.propertyId, orgId, 'tenant_vacated', `${tenant.name} vacated Room ${tenant.roomNumber} Bed ${tenant.bedNumber} on ${endDate}`);
     toast.success(`${tenant.name} vacated`);
@@ -3033,9 +3053,9 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   async function handleUndoVacate(tenant) {
     try {
       await undoVacate(tenant);
-      loadBusinessMoveOuts().then(setMovedOutThisMonth).catch(e=>toast.error(e.message));
+      loadBusinessMoveOuts().then(setScopeMoveOuts).catch(e=>toast.error(e.message));
       const refreshed = await loadBusinessTenants();
-      setTenants(refreshed);
+      setScopeTenants(refreshed);
       setRoomsVersion(v => v + 1);
       const orgId = properties.find(p=>p.id===tenant.propertyId)?.organization_id;
       logActivity(tenant.propertyId, orgId, 'tenant_vacate_undone', `${tenant.name}'s vacate was undone`);
@@ -3135,9 +3155,9 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       setRoomsVersion(v => v + 1);
       try {
         await Promise.all([
-          loadBusinessTenants().then(setTenants),
-          loadBusinessBookings().then(setPendingBookings),
-          loadBusinessMoveOuts().then(setMovedOutThisMonth),
+          loadBusinessTenants().then(setScopeTenants),
+          loadBusinessBookings().then(setScopeBookings),
+          loadBusinessMoveOuts().then(setScopeMoveOuts),
         ]);
       } catch { /* silent */ }
       setRefreshing(false);
@@ -3220,7 +3240,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         canManagePush={isOwner && businessProperties.some(p=>p.organization_id===stayBOrg&&!p.is_demo)}
         scrolled={scrolled}
         pageTitle={page === 'dashboard' ? 'Today' : PAGES.find(p => p.id === page)?.label}
-        search={!loading && !loadingProperties && businessProperties.length > 0 && <WorkspaceSearch tenants={tenants} properties={businessProperties} onTenant={setViewingTenantId} onNavigate={navigateTo} onFinance={openFinanceTab} onAddTenant={()=>{setEditingTenant(null);setRoomPrefill({propertyId:selectedPropertyId});navigateTo('tenants');}}/>}
+        search={!loading && !loadingProperties && !tenantInitial && businessProperties.length > 0 && <WorkspaceSearch tenants={tenants} properties={businessProperties} onTenant={setViewingTenantId} onNavigate={navigateTo} onFinance={openFinanceTab} onAddTenant={()=>{setEditingTenant(null);setRoomPrefill({propertyId:selectedPropertyId});navigateTo('tenants');}}/>}
       />
       <TopNav active={page} onChange={navigateTo} />
 
@@ -3244,7 +3264,9 @@ export default function App({ session, organizationName, organizationId: orgIdPr
           </div>
         )}
 
-        {loading || loadingProperties
+        {(!propertiesLoaded&&propertiesReadError&&!loadingProperties)||(tenantInitial&&scopedTenantError&&!loading)
+          ? <div role="alert" className="rounded-2xl border border-border bg-white p-4 space-y-3"><p className="text-sm font-semibold">Could not load workspace.</p><p className="text-sm text-slate2">{(!propertiesLoaded?propertiesReadError:scopedTenantError)}</p><Btn variant="secondary" onClick={()=>{setError('');if(!propertiesLoaded)loadProperties();else {setTenantReadError(null);setTenantReload(v=>v+1);}}}>Retry</Btn></div>
+          : loading || (loadingProperties&&!propertiesLoaded) || tenantInitial
           ? <PageLoader />
           : properties.length === 0 && hasSupabaseConfig
           ? <EmptyWorkspace onSeed={handleSeed} seeding={seeding} onAddProperty={() => setShowAddProperty(true)} showDemo={session?.user?.email === 'demo@stayops.com'} />
@@ -3305,16 +3327,16 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                     active={page === 'rooms'}
                     roomOpenRequest={roomOpenRequest}
                     onRoomRequestHandled={clearRoomOpenRequest}
-                    onOccupancyChange={reason => { if (reason === 'transfer' || reason === 'vacate') setRoomsVersion(v => v + 1); Promise.all([loadBusinessTenants().then(setTenants), loadBusinessMoveOuts().then(setMovedOutThisMonth), loadBusinessBookings().then(setPendingBookings)]).catch(e => toast.error(e.message)); }}
+                    onOccupancyChange={reason => { if (reason === 'transfer' || reason === 'vacate') setRoomsVersion(v => v + 1); Promise.all([loadBusinessTenants().then(setScopeTenants), loadBusinessMoveOuts().then(setScopeMoveOuts), loadBusinessBookings().then(setScopeBookings)]).catch(e => toast.error(e.message)); }}
                     roomsVersion={roomsVersion}
                     onAssignBed={prefill => { setEditingTenant(null); setRoomPrefill(prefill); navigateTo('tenants'); }}
                     onViewTenant={setViewingTenantId}
                     onConvertBooking={handleConvertBooking}
-                    onBookingsChange={() => loadBusinessBookings().then(setPendingBookings).catch(() => {})}
+                    onBookingsChange={() => loadBusinessBookings().then(setScopeBookings).catch(() => {})}
                   />
                 )}
               </div>
-              {page==='bookings' && <Bookings properties={businessProperties} onNew={handleNewBooking} onOpen={handleConvertBooking} onChanged={()=>{setRoomsVersion(v=>v+1);loadBusinessBookings().then(setPendingBookings).catch(e=>toast.error(e.message));}} manager={isOwner||role==='manager'} onMessage={id=>setWhatsappDraft({id})} onEnquiries={supportsStayBEnquiries(selectedPropertyId)?()=>{setEnquiryOpenRequest({});navigateTo('tenants')}:undefined} />}
+              {page==='bookings' && <Bookings properties={businessProperties} onNew={handleNewBooking} onOpen={handleConvertBooking} onChanged={()=>{setRoomsVersion(v=>v+1);loadBusinessBookings().then(setScopeBookings).catch(e=>toast.error(e.message));}} manager={isOwner||role==='manager'} onMessage={id=>setWhatsappDraft({id})} onEnquiries={supportsStayBEnquiries(selectedPropertyId)?()=>{setEnquiryOpenRequest({});navigateTo('tenants')}:undefined} />}
               <div className={page !== 'tenants' ? 'hidden' : enteringPage === 'tenants' ? 'page-enter' : undefined}>
                 {addedTenant && (
                   <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-green/20 bg-green/5 p-3">
@@ -3413,7 +3435,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
             setRoomsVersion(v=>v+1);
             logActivity(t.propertyId,room.property.organization_id,'tenant_moved',t.name+' moved to '+room.property.name+' · '+room.room_number+' · '+bed.bed_number);
             toast.success(t.name+' moved');
-            loadBusinessTenants().then(setTenants).catch(()=>toast.error('Move saved. Refresh tenants.'));
+            loadBusinessTenants().then(setScopeTenants).catch(()=>toast.error('Move saved. Refresh tenants.'));
           }}
           properties={properties}
           onClose={() => setViewingTenantId(null)}
