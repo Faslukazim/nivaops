@@ -86,7 +86,7 @@ export default function MonthlyStayAdmission(){
           <label className="block">Email<input className={field} type="email" name="email" required maxLength={160} autoComplete="email"/></label>
           <label className="block">Permanent address<textarea className={field} name="address" rows={2} required minLength={5} maxLength={500} autoComplete="street-address"/></label>
           <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-            <label className="block min-w-0">Room number<input className={field} name="room" maxLength={30} placeholder="e.g. S4"/></label>
+            <label className="block min-w-0">Room number<input className={field} name="room" maxLength={30} placeholder="e.g. S4 or 11"/></label>
             <label className="block min-w-0">Joining date<input className={field+' appearance-none box-border [&::-webkit-date-and-time-value]:min-w-0 [&::-webkit-date-and-time-value]:text-left'} type="date" name="admissionDate" min="2000-01-01" required/></label>
             <label className="block min-w-0">Blood group
               <select className={field} name="bloodGroup" required defaultValue=""><option value="" disabled>Select</option>{['A+','A-','B+','B-','AB+','AB-','O+','O-','Unknown'].map(x=><option key={x}>{x}</option>)}</select>
@@ -96,17 +96,17 @@ export default function MonthlyStayAdmission(){
             <legend className="font-semibold">Emergency contact</legend>
             <label className="block">Name<input className={field} name="emergencyName" required maxLength={100}/></label>
             <label className="block">Phone number<input className={field} name="emergencyPhone" required maxLength={24} type="tel" inputMode="tel"/></label>
-            <label className="block">Company or institute<input className={field} name="emergencyInstitution" required placeholder="Not applicable if none" maxLength={180}/></label>
+            <label className="block">Company or institute<input className={field} name="emergencyInstitution" required maxLength={180}/></label>
           </fieldset>
           <fieldset className="space-y-3">
             <legend className="font-semibold">Work or studies</legend>
             <label className="block">Are you employed or studying?
               <select className={field} name="occupation" required defaultValue=""><option value="" disabled>Select</option><option>Employed</option><option>Studying</option><option>Other</option></select>
             </label>
-            <label className="block">Company or institute name<input className={field} name="institution" required placeholder="Not applicable if none" maxLength={180}/></label>
-            <label className="block">Job title or course<input className={field} name="title" required placeholder="Not applicable if none" maxLength={180}/></label>
+            <label className="block">Company or institute name<input className={field} name="institution" required maxLength={180}/></label>
+            <label className="block">Job title or course<input className={field} name="title" required maxLength={180}/></label>
           </fieldset>
-          <label className="block">Medical conditions, allergies or medications<textarea className={field} name="health" required placeholder="None if there’s nothing to report" rows={2} maxLength={600}/></label>
+          <label className="block">Medical conditions, allergies or medications<textarea className={field} name="health" required rows={2} maxLength={600}/></label>
           <label className="block">Your photo
             <input className={field+' file:mr-3 file:rounded-md file:border-0 file:px-2 file:py-1'} name="photo" type="file" accept="image/jpeg,image/png,image/webp" required/>
             <span className="mt-1 block text-sm text-[#d7dac6]">JPG, PNG or WebP, up to 5 MB.</span>
