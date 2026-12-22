@@ -1,3 +1,4 @@
+import { payee, number } from '../utils/staybMessage';
 import { EXTENSION_DAY_RATES, extensionQuote, latestRenewal } from '../utils/extension';
 // ─── NivaOps shared primitives ───────────────────────────────────────────────
 // Single source of truth for all reusable UI elements.
@@ -412,9 +413,9 @@ export function WhatsAppLink({ name, phone, roomNumber, bedNumber, rent, label, 
         `Hi ${name},`,
         `*Rent Due: ${fmt(rent, 2)}*`,
         ...(String(roomNumber ?? '').trim() ? [`Room: ${String(roomNumber).trim()}`] : []),
-        'Please make the payment to the following number.',
-        '*Fasalul Abid CK*',
-        '9037734074',
+        'Please pay via GPay to the following number.',
+        `*${payee}*`,
+        number,
         'Please share the payment screenshot after completing the transaction.',
       ].join('\n\n')
     : `Hi ${name}, rent reminder for Room ${roomNumber} Bed ${bedNumber}${period}. Amount due ${fmt(rent, 2)}${advText} is unpaid. Please pay at your earliest.${upiLine}`;

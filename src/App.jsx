@@ -1,3 +1,4 @@
+import { payee, number } from './utils/staybMessage';
 import ShortStayRelocation from './components/ShortStayRelocation';
 import HomeMoveOuts from './components/HomeMoveOuts';
 import { ReturningTenant, useStayLookup } from './components/ReturningTenant';
@@ -1737,7 +1738,7 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, room
       <SetupChecklist
         hasRooms={hasRooms}
         tenantCount={tenants.length}
-        upiId={upiId}
+        upiId={properties[0]?.organization_id === stayBOrg ? number : upiId}
         onGoToRooms={onGoToRooms}
         onAddTenant={onAddTenant}
         onGoToFinance={() => onOpenFinanceTab('rent', 'settings')}
@@ -1781,7 +1782,7 @@ function UpiSettings({ propertyId, upiId, onSave }) {
       <form onSubmit={handleSave} className="entry-form p-4 flex flex-col gap-3">
         <label className="block">
           <Label>GPay / UPI ID</Label>
-          <p className="text-xs text-slate2 mt-0.5 mb-1.5">Use a verified UPI ID for booking and admission QR links. Check the recipient before sharing.</p>
+          <p className="text-xs text-slate2 mt-0.5 mb-1.5">Use your verified payment address for rent reminders. Check the recipient before sharing.</p>
           <div className="flex gap-2">
             <input
               type="text"
@@ -3354,10 +3355,19 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                     <details ref={financeSettings} className="mt-4 scroll-mt-24 rounded-2xl border border-border bg-white">
                       <summary className="cursor-pointer px-4 py-3.5 text-sm font-medium text-slate2">Settings</summary>
                       <div className="flex flex-col gap-4 border-t border-border p-3 sm:p-4">
-                        <UpiSettings propertyId={selectedPropertyId} upiId={upiId} onSave={handleSaveUpi} />
+                        {organizationId === stayBOrg ? (
+                          <Card className="overflow-hidden">
+                            <FormHeading kind="property">Payment details</FormHeading>
+                            <div className="p-4 text-sm">
+                              <p className="font-semibold text-ink">GPay · {payee}</p>
+                              <p className="mt-1 tabular-nums text-ink">{number}</p>
+                              <p className="mt-2 text-xs text-slate2">Used for both StayB properties. Verify bank credit before recording payment.</p>
+                            </div>
+                          </Card>
+                        ) : <UpiSettings propertyId={selectedPropertyId} upiId={upiId} onSave={handleSaveUpi} />}
                         {isOwner && (
                           <>
-                            <RazorpaySettings organizationId={organizationId} />
+                            {organizationId !== stayBOrg && <RazorpaySettings organizationId={organizationId} />}
                             <ListingSettings property={activeProperty} />
                             <TeamSettings organizationId={organizationId} />
                           </>
