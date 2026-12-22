@@ -332,12 +332,13 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
       Enquiries &amp; follow-ups <span className="ml-auto text-xs font-normal text-slate2">All properties</span>
     </summary>
     {expanded&&<div className="min-w-0 pb-2">
-      <div className="flex min-w-0 items-center justify-between gap-1 border-b border-border">
-        <div className="flex min-w-0 flex-1 items-stretch gap-0.5" role="group" aria-label="Enquiry workspace">
-          {(canDelete?[['attention','To do',leadCounts?.attention],['all','Waiting',leadCounts?.waiting],['short','Short stays',inboxCounts?.short??(requestsLoaded?shortRequests.length:null)],['monthly','Monthly',inboxCounts?.monthly]]:[['short','Short stays',requestsLoaded?shortRequests.length:null],['website','Requests',requestsLoaded?bookingRequests.length:null]]).map(([key,label,count])=>
-            <button type="button" key={key} aria-pressed={view===key} onClick={()=>chooseView(key)} className="min-h-11 min-w-0 flex-1 rounded-lg px-0.5 py-1 text-[11px] leading-tight font-medium text-slate2 aria-pressed:bg-mist aria-pressed:font-semibold aria-pressed:text-ink">{label}{count!=null&&<span className="block text-[10px] tabular-nums">{count}</span>}</button>)}
-        </div>
-        <button type="button" aria-label="More enquiry tools" title="More" onClick={()=>setWorkspaceMenu(true)} className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-slate2"><Ellipsis size={20} aria-hidden="true"/></button>
+      <div className="grid grid-cols-2 gap-1.5 py-2 sm:grid-cols-4" role="group" aria-label="Enquiry workspace">
+        {(canDelete?[['attention','Bed matches',leadCounts?.attention],['all','Waiting list',leadCounts?.waiting],['short','Short-stay requests',inboxCounts?.short??(requestsLoaded?shortRequests.length:null)],['monthly','Monthly admissions',inboxCounts?.monthly]]:[['short','Short-stay requests',requestsLoaded?shortRequests.length:null],['website','Website requests',requestsLoaded?bookingRequests.length:null]]).map(([key,label,count])=>
+          <button type="button" key={key} aria-pressed={view===key} onClick={()=>chooseView(key)} className="flex min-h-11 min-w-0 items-center justify-between gap-1 rounded-lg border border-border px-2 py-1.5 text-left text-xs leading-tight font-medium text-slate2 aria-pressed:border-ink aria-pressed:bg-mist aria-pressed:font-semibold aria-pressed:text-ink"><span>{label}</span><span className="shrink-0 tabular-nums">{count??'—'}</span></button>)}
+      </div>
+      <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border pb-1">
+        <p className="min-w-0 flex-1 text-xs leading-relaxed text-slate2">{({attention:'Available or expected beds. Contact guests to confirm interest.',all:'No suitable beds yet. Follow up when availability changes.',short:'Review requests and confirm after arrival and payment.',monthly:'Review submitted forms, then assign the tenant.',history:'Handled enquiries and past admissions.',website:'Website enquiries to reply to or track.',tools:'Share booking and admission links.'})[view]}</p>
+        <button type="button" aria-label="More enquiry tools" title="More" onClick={()=>setWorkspaceMenu(true)} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-1 text-xs font-semibold text-slate2">Tools<Ellipsis size={18} aria-hidden="true"/></button>
       </div>
       <ActionSheet open={workspaceMenu} title="Enquiries & follow-ups" onClose={()=>setWorkspaceMenu(false)}>
         <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium" onClick={()=>{refreshRequests();setWorkspaceMenu(false)}}><RefreshCw size={16} aria-hidden="true"/>Refresh</button>
@@ -364,14 +365,12 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
           const quote=request?(request.estimate?amount(request.estimate.total):amount(request.price.base)):''
           return <li className="min-w-0 py-3 text-sm" key={r.id}>
             <div className="flex min-w-0 items-center gap-2">
-              <div className="min-w-0 flex-1">
-                <p className="break-words font-semibold">{r.full_name}</p>
-                <p className="mt-0.5 break-words text-xs text-slate2">{[request?.type,dates,request?.early?'Early check-in':null,request?.late?'Late checkout':null].filter(Boolean).join(' · ')||'Stay details not available'}</p>
-                {quote&&<p className="mt-1 text-xs font-medium tabular-nums">{quote} <span className="font-normal text-slate2">{request.estimate?'est.':'base'}</span></p>}
-              </div>
-              {canDelete&&request?<button type="button" className="min-h-11 shrink-0 rounded-lg bg-mist px-2 text-xs font-semibold" onClick={()=>setConfirmShortId(r.id)}>Confirm</button>:phone?<a className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg bg-mist px-2 text-xs font-semibold" href={'https://wa.me/91'+phone} target="_blank" rel="noopener noreferrer"><MessageCircle size={16}/>Reply</a>:null}
+              <p className="min-w-0 flex-1 break-words font-semibold">{r.full_name}</p>
+              {canDelete&&request?<button type="button" className="min-h-11 shrink-0 rounded-lg bg-mist px-2 text-xs font-semibold" onClick={()=>setConfirmShortId(r.id)}>Confirm stay</button>:phone?<a className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg bg-mist px-2 text-xs font-semibold" href={'https://wa.me/91'+phone} target="_blank" rel="noopener noreferrer"><MessageCircle size={16}/>Reply</a>:null}
               <button type="button" className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-slate2" aria-label={'Details for '+r.full_name} title="Details" onClick={()=>setOpenShortId(r.id)}><Ellipsis size={20} aria-hidden="true"/></button>
             </div>
+            <p className="mt-0.5 break-words text-xs text-slate2">{[request?.type,dates,request?.early?'Early check-in requested':null,request?.late?'Late checkout requested':null].filter(Boolean).join(' · ')||'Stay details not available'}</p>
+            {quote&&<p className="mt-1 text-xs font-medium tabular-nums">{quote} <span className="font-normal text-slate2">{request.estimate?'estimated':'base price'}</span></p>}
             {confirmShortId===r.id&&<ShortStayConfirmation key={r.id} row={r} onCancel={()=>setConfirmShortId('')} onDone={confirmDone}/>}
             <ActionSheet open={rowOpen} title={r.full_name} subtitle={dates} onClose={()=>{setOpenShortId('');setConfirmRemoveId('')}}>
                 {shortMessage&&<p role="status" className="text-sm text-slate2">{shortMessage}</p>}

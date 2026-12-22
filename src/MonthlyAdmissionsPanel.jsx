@@ -51,14 +51,14 @@ export default function MonthlyAdmissionsPanel({onAssign,count,history=false,ref
     {error&&<div className="flex flex-wrap items-center gap-2"><p role="alert" className="text-coral">{error}</p><button className="min-h-11 underline" onClick={()=>refresh(x=>x+1)}>Retry</button></div>}
     {loading&&!rows?<p className="py-3 text-slate2" role="status">Loading…</p>:loading?<p className="text-xs text-slate2" role="status">Refreshing…</p>:rows&&!rows.length&&!error?<p className="py-3 text-slate2">{history?'No assigned admissions yet.':'No pending monthly admissions.'}</p>:null}
     <ul className="divide-y divide-border">
-      {rows?.map(r=><li key={r.id} className="flex min-w-0 items-center gap-2 py-3">
-        <div className="min-w-0 flex-1">
-          <p className="break-words font-semibold">{r.full_name}</p>
-          <p className="mt-0.5 break-words text-xs text-slate2">{r.intake?.room&&r.intake.room!=='Not assigned'?'Room '+r.intake.room+' · ':''}{date.format(new Date(r.submitted_at))}</p>
-          {r.assigned&&<p className="mt-1 text-xs font-medium text-leaf">Assigned</p>}
-        </div>
-        {!r.assigned&&onAssign&&<button className="inline-flex min-h-11 shrink-0 items-center rounded-lg bg-mist px-2 text-xs font-semibold text-ink disabled:opacity-50" type="button" disabled={!!busy} onClick={()=>onAssign(r)}>Assign</button>}
+      {rows?.map(r=><li key={r.id} className="min-w-0 py-3"><div className="flex min-w-0 items-center gap-2">
+        <p className="min-w-0 flex-1 break-words font-semibold">{r.full_name}</p>
+        {!r.assigned&&onAssign&&<button className="inline-flex min-h-11 shrink-0 items-center rounded-lg bg-mist px-2 text-xs font-semibold text-ink disabled:opacity-50" type="button" disabled={!!busy} onClick={()=>onAssign(r)}>Assign tenant</button>}
         <button className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-slate2" aria-label={'Details for '+r.full_name} type="button" onClick={()=>setSelected(r.id)}><Ellipsis size={20} aria-hidden="true"/></button>
+        </div>
+        <p className="mt-0.5 break-words text-xs text-slate2">{r.intake?.room&&r.intake.room!=='Not assigned'?'Room '+r.intake.room+' · ':''}Submitted {date.format(new Date(r.submitted_at))}</p>
+        {r.intake?.admissionDate&&<p className="mt-1 text-xs text-slate2">Joining {r.intake.admissionDate}</p>}
+        <p className="mt-1 text-xs font-medium text-slate2">{r.assigned?'Assigned':'Awaiting tenant assignment'}</p>
       </li>)}
     </ul>
     <ActionSheet open={!!current} title={current?.full_name??'Admission'} subtitle="Monthly admission" onClose={()=>setSelected('')}>
