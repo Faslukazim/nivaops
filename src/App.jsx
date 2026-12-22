@@ -43,6 +43,7 @@ import RoomsPage from './RoomsPage';
 import { WorkspaceSearch, DailyAttention } from './components/DailyWorkspace';
 import { TodayBoard, useTodayRooms } from './components/TodayBoard';
 import FinancePage from './FinancePage';
+import {ResidentInviteButton} from './ResidentPortalAdmin';
 import ExpenseBreakdown from './components/ExpenseBreakdown';
 import TenantProfile, { TenantRentStatus, StayHistory } from './TenantProfile';
 import { NivaLogo } from './components/NivaLogo';
@@ -3346,6 +3347,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                     <Btn onClick={() => {
                       setViewingTenantId(addedTenant.id);
                     }}>Open tenant</Btn>
+                    {canDelete&&addedTenant.occupancyId&&supportsStayBEnquiries(addedTenant.propertyId)&&<ResidentInviteButton key={addedTenant.occupancyId} resident={addedTenant}/>}
                     <IconBtn variant="ghost" title="Dismiss confirmation" onClick={() => setAddedTenant(null)}><X className="h-4 w-4" /></IconBtn>
                   </div>
                 )}
