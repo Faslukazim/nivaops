@@ -13,6 +13,18 @@ const shortDay=d=>new Date(d+'T12:00Z').toLocaleDateString('en-IN',{day:'numeric
 const type={ac:'AC',nonac:'Non-AC',any:''};
 const status={waiting:'Waiting',offered:'Offered',booked:'Booked',closed:'Closed'};
 
+function enquiryReply(row,first,formatDate=day){
+ const quantity=row.beds===1?'a':String(row.beds);
+ const request=quantity+' '+(type[row.room_type]?type[row.room_type]+' ':'')+(row.beds===1?'bed':'beds');
+ const date=formatDate(row.target_date);
+ const greeting='Hi '+first+', thanks for your enquiry. ';
+ const visit=' Would you be able to visit and confirm your booking?';
+ if(row.match_kind==='free')return greeting+'We currently have '+request+' available for your move-in on '+date+'.'+visit;
+ if(row.match_kind==='notice'||row.match_kind==='short')return greeting+'We expect '+request+' to be available for your move-in on '+date+'.'+visit;
+ if(row.match_kind==='relocate')return greeting+'We may be able to arrange '+request+' for your move-in on '+date+'.'+visit;
+ return greeting+'We’re checking availability for '+request+' from '+date+'. We’ll update you once available.';
+}
+
 function FollowUpEditor({row,busy,save,close,remove}){
  const [draft,setDraft]=useState(()=>({status:row.status,split_rooms:row.split_rooms,target_date:row.target_date,room_type:row.room_type,beds:row.beds}));
  const [confirmDelete,setConfirmDelete]=useState(false);
@@ -68,7 +80,7 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
   supabase.rpc('stayb_vacancy_followups').then(({data,error:err})=>{
    if(!current)return;
    if(err||!Array.isArray(data)){setLoadFailed(true);return;}
-   setLoadFailed(false);setItems(data);
+   setLoadFailed(false);setItems(data);setLinks({});
   }).catch(()=>{if(current)setLoadFailed(true);});
   return ()=>{current=false;};
  },[active,token]);
@@ -118,13 +130,20 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
  async function prepare(row){
   if(busy)return;setBusy(true);setError('');
   try{
-   const {data,error:err}=await supabase.from('stayb_followups').select('phone,contact_name,status').eq('id',row.id).in('status',['waiting','offered']).maybeSingle();
+   const [{data,error:err},{data:matches,error:matchError}]=await Promise.all([
+    supabase.from('stayb_followups').select('phone,contact_name,status').eq('id',row.id).in('status',['waiting','offered']).maybeSingle(),
+    supabase.rpc('stayb_vacancy_followups')
+   ]);
    if(err||!data?.phone)throw Error('Could not open contact details.');
+   if(matchError||!Array.isArray(matches))throw Error('Could not refresh availability. Please try again.');
+   const latest=matches.find(item=>item.id===row.id);
+   if(!latest)throw Error('This follow-up is no longer open. Refresh and try again.');
+   setItems(matches);
    const first=data.contact_name.trim().split(/\s+/)[0];
-   const msg=row.kind==='shift'
-    ? 'Hi '+first+', are you still looking to shift to an '+(row.room_type==='ac'?'AC room':'alternative room')+' around '+day(row.target_date)+'? I’ll check what’s available.'
-    : 'Hi '+first+', are you still looking for '+row.beds+' '+(row.room_type==='any'?'':type[row.room_type]+' ')+(row.beds===1?'bed':'beds')+' from '+day(row.target_date)+'? I’ll check what’s available.';
-   const url=whatsapp(normalizePhone(data.phone),msg);setLinks(x=>({...x,[row.id]:url}));
+   const msg=latest.kind==='shift'
+    ? 'Hi '+first+', are you still looking to shift to an '+(latest.room_type==='ac'?'AC room':'alternative room')+' around '+day(latest.target_date)+'? I’ll check what’s available.'
+    : enquiryReply(latest,first);
+   const url=whatsapp(normalizePhone(data.phone),msg);setLinks({[row.id]:url});
    window.location.assign(url);
   }catch(err){fail(err.message);}finally{setBusy(false);}
  }
@@ -166,13 +185,16 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
    {visible.slice(0,limit).map(row=><li className="min-w-0 pt-2.5 pb-1 text-sm" key={row.id}>
      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
        <strong className="min-w-0 break-words">{row.contact_name}</strong>
-       <span className="text-xs text-slate2">{[row.match_kind==='notice'?'Expected':row.match_kind==='relocate'?'Relocation required':row.match_kind==='short'?'After short stay':row.match_kind==='free'?'Free now':null,row.status==='offered'||!row.match_kind?status[row.status]:null].filter(Boolean).join(' · ')}</span>
+       {(row.status==='offered'||!row.match_kind)&&<span className="text-xs text-slate2">{status[row.status]}</span>}
      </div>
-     <p className="mt-0.5 break-words text-xs text-slate2">
-       {[row.kind==='shift'?'Room shift':null,row.beds+(type[row.room_type]?' '+type[row.room_type]:'')+(row.beds===1?' bed':' beds'),shortDay(row.target_date),
-       row.beds>1?(row.split_rooms?'Separate rooms OK':'Same room'):null,(row.match_kind==='notice'||row.match_kind==='short')?'Expected '+shortDay(row.match_available_on):null].filter(Boolean).join(' · ')}
+     <p className="mt-1 break-words text-sm text-slate2">
+       {[row.kind==='shift'?'Room shift':null,row.beds+(type[row.room_type]?' '+type[row.room_type]:'')+(row.beds===1?' bed':' beds'),(row.kind==='shift'?'Shift ':'Joining ')+shortDay(row.target_date),
+       row.beds>1?(row.split_rooms?'Separate rooms OK':'Same room'):null].filter(Boolean).join(' · ')}
      </p>
-     {row.match_property&&<p className="mt-1 text-xs font-medium text-slate2">{row.match_property}{row.match_room?' · Room '+row.match_room:''}</p>}
+     {row.match_kind&&<p className={'mt-1.5 break-words text-xs font-medium '+(row.match_kind==='free'?'text-tint':'text-amber-800')}>
+       {row.match_kind==='free'?'Available now':row.match_kind==='notice'?'Expected vacancy: '+shortDay(row.match_available_on):row.match_kind==='short'?'After short stay: '+shortDay(row.match_available_on):'Short stay needs relocation'}
+       {row.match_property?' · '+row.match_property:''}{row.match_room?' · '+row.match_room:''}
+     </p>}
      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
        {links[row.id]?<a href={links[row.id]} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 rounded font-medium text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"><MessageCircle size={15} aria-hidden="true"/>WhatsApp</a>:
          <button type="button" className="inline-flex min-h-11 items-center gap-1.5 rounded font-medium text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50" disabled={busy} onClick={()=>prepare(row)}><MessageCircle size={15} aria-hidden="true"/>Reply</button>}
