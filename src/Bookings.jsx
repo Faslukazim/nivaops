@@ -1,6 +1,5 @@
 import {useState,useEffect} from 'react'
 import {supabase} from './lib/supabase'
-import {Requests} from './BookingPortal'
 import {Btn,fmt,normalizePhone} from './components/ui'
 import {manage,cancelBooking} from './services/bookingService'
 import {dateInIndia} from './utils/receiptDate'
@@ -8,15 +7,15 @@ import {allRows} from './services/pages'
 import {stayBOrg} from './BookingWhatsApp'
 import {whatsapp} from './utils/staybMessage'
 
-const filters=['All','On hold','Verify','Confirmed','Today','Overdue','Refund pending','Expired','Cancelled','Checked in']
+const filters=['Active','History','All','On hold','Verify','Confirmed','Today','Overdue','Refund pending','Expired','Cancelled','Checked in']
 function label(b,today){
   if(b.expired_at)return 'Expired'
   if(b.status==='converted')return 'Checked in'
   if(b.status==='cancelled')return b.refund_due>0&&!b.refund_expense_id?'Refund pending':'Cancelled'
   return b.hold_until?'On hold':b.expected_join_date<today?'Overdue':b.expected_join_date===today?'Today':'Confirmed'
 }
-export default function Bookings({properties,onNew,onOpen,manager,onChanged,onMessage}){
-  const [rows,set]=useState([]),[filter,choose]=useState('All'),[error,fail]=useState(''),[busy,wait]=useState(false)
+export default function Bookings({properties,onNew,onOpen,manager,onChanged,onMessage,onEnquiries}){
+  const [rows,set]=useState([]),[filter,choose]=useState('Active'),[error,fail]=useState(''),[busy,wait]=useState(false)
   const [version,refresh]=useState(0),[query,search]=useState('')
   const [alerts,setAlerts]=useState([])
   const today=dateInIndia(),scope=properties.map(p=>p.id).join(',')
@@ -35,14 +34,15 @@ export default function Bookings({properties,onNew,onOpen,manager,onChanged,onMe
     wait(true);fail('')
     try{await action();onChanged?.();refresh(n=>n+1)}catch(e){fail(e.message)}finally{wait(false)}
   }
-  const visible=rows.filter(b=>(filter==='All'||filter===label(b,today)||(filter==='Verify'&&b.payment_submission&&b.status==='pending')||(filter==='Confirmed'&&b.status==='pending'&&b.advance_amount>0)) &&
+  const isActive=b=>b.status==='pending'&&!b.expired_at||label(b,today)==='Refund pending'
+  const visible=rows.filter(b=>(filter==='All'||filter==='Active'&&isActive(b)||filter==='History'&&!isActive(b)||filter===label(b,today)||(filter==='Verify'&&b.payment_submission&&b.status==='pending')||(filter==='Confirmed'&&b.status==='pending'&&b.advance_amount>0)) &&
     [b.name,b.phone,b.room?.room_number].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
   return <main className="space-y-4">
     <header className="flex items-center justify-between"><h1 className="font-display text-3xl font-bold">Bookings</h1><Btn onClick={()=>onNew()}>Add booking</Btn></header>
     {alerts.length>0&&<section className="rounded-2xl bg-white border p-4 space-y-2"><strong>Admission reminders</strong>
       {alerts.map((a,i)=><p className="text-sm" key={i}>{a.resident} · {a.kind} {Number(a.balance)>0?fmt(a.balance):''} · {a.deadline}</p>)}
     </section>}
-    <Requests propertyId={properties[0]?.id} onOpen={onNew} canDelete={manager}/>
+    {manager&&onEnquiries&&<button className="text-sm font-semibold text-tint min-h-11" type="button" onClick={onEnquiries}>Enquiries &amp; follow-ups →</button>}
     {manager&&properties.some(p=>p.organization_id===stayBOrg)&&
       (alerts.length>0||rows.some(b=>b.status==='pending'&&(b.expected_join_date<=today||b.payment_submission||b.hold_until&&Date.parse(b.hold_until)-Date.now()<=7200000)))&&
       <a className="inline-block font-semibold text-tint" target="_blank" rel="noreferrer" href={whatsapp('919633310117',[
@@ -73,8 +73,8 @@ export default function Bookings({properties,onNew,onOpen,manager,onChanged,onMe
         {b.refund_due!=null&&<p>Refund {fmt(b.refund_due)} · Retained {fmt(b.advance_amount-b.refund_due)}</p>}
         {pending && b.expected_join_date===dateInIndia(new Date(Date.now()+86400000))&&<p className="font-semibold text-amber">Arriving tomorrow · Send a reminder</p>}
         <div className="flex flex-wrap gap-2">
-          {pending&&<Btn disabled={busy} onClick={()=>onOpen(b)}>{b.payment_submission?'Review':'Open booking'}</Btn>}
-          {pending&&!b.hold_until&&!b.payment_submission&&b.expected_join_date<=today&&<Btn onClick={()=>onOpen({...b,convert:true})}>Check in</Btn>}
+          {pending&&<Btn disabled={busy} onClick={()=>onOpen(!b.hold_until&&!b.payment_submission&&b.expected_join_date<=today?{...b,convert:true}:b)}>{b.payment_submission?'Review':!b.hold_until&&b.expected_join_date<=today?'Check in':'Open booking'}</Btn>}
+
           {pending&&b.organization_id===stayBOrg&&b.phone&&!b.payment_submission&&<Btn variant="secondary" onClick={()=>onMessage(b.id)}>WhatsApp</Btn>}
           {pending&&b.organization_id===stayBOrg&&b.phone&&b.advance_amount>0&&<a className="p-3 font-medium text-tint" href={whatsapp(normalizePhone(b.phone),'Hi '+b.name+', your StayB check-in is scheduled for '+b.expected_join_date+'. Please confirm your arrival time.')} target="_blank" rel="noreferrer">Send arrival reminder</a>}
           {manager&&state==='Refund pending'&&<Btn disabled={busy} onClick={()=>{

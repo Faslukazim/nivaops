@@ -1,3 +1,4 @@
+import { normalizeIndianMobile } from './utils/indianMobile';
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Loader2 } from 'lucide-react'
 import { supabase } from './lib/supabase'
@@ -47,12 +48,6 @@ export function getShortStayEstimate(price,early,late) {
   if(!price)return null
   const extraNights=Number(Boolean(early))+Number(Boolean(late))
   return {...price,extraNights,total:price.base+extraNights*price.rate}
-}
-
-// Safari autofill and WhatsApp copy/paste may introduce formatting or invisible direction marks.
-const normalizeIndianMobile = value => {
-  const formatted=String(value||'').normalize('NFKC').replace(/[\s().\-\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'')
-  return formatted.replace(/^(?:\+91|91|0)(?=[6-9]\d{9}$)/,'')
 }
 
 export function makeShortStayRequest(form,today) {
