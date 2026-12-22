@@ -2,7 +2,7 @@ import {useState} from 'react';
 import {Clock3, ReceiptText, BedDouble, ShieldCheck, ChevronLeft, ChevronRight} from 'lucide-react';
 
 const rules=[
-  {title:'Check-in and checkout',Icon:Clock3,text:'Standard check-in is 10 a.m. and checkout is 11 a.m. Arrivals before 6:30 a.m. add one night. Follow your separately agreed timings and charges.'},
+  {title:'Check-in and checkout',Icon:Clock3,text:'Check-in starts at 10 a.m. Checkout is by 11 a.m. If you need to arrive earlier or leave later, please discuss and confirm the timing with StayB in advance. Additional charges may apply.'},
   {title:'Charges and meals',Icon:ReceiptText,text:'Availability, final charges and meal arrangements are confirmed with StayB on WhatsApp. Meals are included only when selected and the mess is serving.'},
   {title:'Shared accommodation',Icon:BedDouble,text:'Short stays are in shared rooms. Room and bed arrangements are subject to availability and may need to change during your stay.'},
   {title:'Respect the premises',Icon:ShieldCheck,text:'Smoking, alcohol and illegal activities are prohibited on hostel premises. Management is not responsible for lost personal belongings; please take care of your valuables.'},

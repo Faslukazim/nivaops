@@ -118,7 +118,7 @@ export function shortStayRecoveryWhatsApp(payload) {
 
 export default function ShortStayRequest() {
   const today=dateInIndia()
-  const [form,setForm]=useState(()=>({room:'nonac',food:'without',arrival:today,checkout:daysAfter(today,1),arrivalTime:''}))
+  const [form,setForm]=useState(()=>({room:'nonac',food:'without',arrival:today,checkout:daysAfter(today,1),arrivalTime:checkInTime}))
   const [error,setError]=useState('')
   const [sent,setSent]=useState('')
   const [recovery,setRecovery]=useState('')
@@ -137,7 +137,7 @@ export default function ShortStayRequest() {
     return ()=>window.clearTimeout(redirectTimer.current)
   },[sent,recovery])
   const price=getShortStayPrice(form.room,form.food,form.arrival,form.checkout)
-  const estimate=timePattern.test(form.arrivalTime)?getShortStayEstimate(price,earlyCheckInAddsNight(form.arrivalTime),false):null
+  const estimate=getShortStayEstimate(price,false,false)
   const change=(key,value)=>setForm(prev=>({
     ...prev,[key]:value,...(key==='arrival'&&value&&(!prev.checkout||prev.checkout<=value||prev.checkout>daysAfter(value,7))?{checkout:daysAfter(value,1)}:{})
   }))
@@ -149,7 +149,7 @@ export default function ShortStayRequest() {
     const fields=new FormData(event.currentTarget)
     if(fields.get('rules')!=='on'){setError('Confirm the StayB short-stay rules before continuing.');return}
     setForm(prev=>({...prev,name:String(fields.get('name')||''),phone:String(fields.get('phone')||'')}))
-    try{payload=makeShortStayRequest({...form,name:fields.get('name'),phone:fields.get('phone')},dateInIndia())}
+    try{payload=makeShortStayRequest({...form,arrivalTime:checkInTime,name:fields.get('name'),phone:fields.get('phone')},dateInIndia())}
     catch(err){setError(err.message);return}
     const idFile=fields.get('proof')
     posting.current=true;setBusy(true)
@@ -202,8 +202,7 @@ export default function ShortStayRequest() {
           <label className="block min-w-0 text-sm font-semibold">WhatsApp number<input className={field} name="phone" defaultValue={form.phone||''} type="tel" inputMode="tel" autoComplete="tel" maxLength={30} onInput={()=>setError('')} required/></label>
         </fieldset>
         <fieldset className="min-w-0 space-y-3 border-t border-white/15 pt-3"><legend className="font-semibold">Stay details</legend>
-        <p className="text-sm text-[#d7dac6]">10 a.m. check-in · 11 a.m. checkout</p>
-        <label className="block text-sm font-semibold">Room &amp; meals <span className="font-normal text-[#d7dac6]">· Four sharing</span>
+                <label className="block text-sm font-semibold">Room &amp; meals <span className="font-normal text-[#d7dac6]">· Four sharing</span>
           <select className={field} aria-label="Room and meals" value={form.room+'-'+form.food} onChange={e=>{
             const [room,food]=e.target.value.split('-')
             setForm(prev=>({...prev,room,food}))
@@ -214,19 +213,16 @@ export default function ShortStayRequest() {
           </select>
         </label>
         <div className="grid min-w-0 grid-cols-2 gap-2">
-          <label className="block min-w-0 text-sm font-semibold">Check-in
+          <label className="block min-w-0 text-sm font-semibold">Check-in <span className="font-normal text-[#d7dac6]">· 10 AM</span>
             <input className={timingField} type="date" min={today} max={daysAfter(today,7)} value={form.arrival} onChange={e=>change('arrival',e.target.value)} required/>
           </label>
-          <label className="block min-w-0 text-sm font-semibold">Checkout
+          <label className="block min-w-0 text-sm font-semibold">Checkout <span className="font-normal text-[#d7dac6]">· 11 AM</span>
             <input className={timingField} type="date" min={form.arrival?daysAfter(form.arrival,1):daysAfter(today,1)} max={form.arrival?daysAfter(form.arrival,7):undefined} value={form.checkout} onChange={e=>change('checkout',e.target.value)} required/>
           </label>
         </div>
-        <label className="block min-w-0 text-sm font-semibold">Expected arrival time (IST)
-          <input className={timingField} type="time" value={form.arrivalTime} onChange={e=>change('arrivalTime',e.target.value)} required/>
-          <span className="mt-1 block text-xs font-normal text-[#d7dac6]">Arriving before 6:30 a.m. adds one night.</span>
-        </label>
+        <p className="text-xs leading-relaxed text-[#d7dac6]">Need an earlier check-in or later checkout? Confirm with StayB on WhatsApp.</p>
         {estimate&&<div className="flex items-center justify-between gap-2 border-t border-white/15 pt-3" aria-live="polite">
-          <div><strong className="text-sm">Estimated total</strong><p className="text-xs text-[#d7dac6]">{estimate.nights} {estimate.nights===1?'night':'nights'}{estimate.extraNights?' + '+estimate.extraNights+' timing '+(estimate.extraNights===1?'extra':'extras'):''}</p></div>
+          <div><strong className="text-sm">Estimated total</strong><p className="text-xs text-[#d7dac6]">{estimate.nights} {estimate.nights===1?'night':'nights'}</p></div>
           <strong>{amount(estimate.total)}</strong>
         </div>}
         </fieldset>
