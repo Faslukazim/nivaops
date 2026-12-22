@@ -218,7 +218,7 @@ export async function fetchRoomsWithOccupants(propertyId, { includePayments = tr
     .eq('occupancy.property_id', propertyId)
     .eq('month', month) : Promise.resolve({ data: [], error: null });
   const shortQuery = supportsStayBEnquiries(propertyId)
-    ? supabase.from('stayb_short_stays').select('id,bed_id,guest_name,expected_checkout').eq('property_id', propertyId).is('checked_out_at',null)
+    ? supabase.from('stayb_short_stays').select('id,bed_id,guest_name,expected_checkout,source_request_id,meal_included').eq('property_id', propertyId).is('checked_out_at',null)
     : Promise.resolve({data:[],error:null});
   const [{ data, error }, { data: bookings, error: bookingsError }, { data: payments, error: paymentError }, {data:shortStays,error:shortError}] = await Promise.all([roomQuery, bookingQuery, paymentQuery, shortQuery]);
   if (shortError) throw shortError;

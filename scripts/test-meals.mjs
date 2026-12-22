@@ -63,7 +63,60 @@ if(today>='2026-12-18'&&today<='2026-12-24'){
   await assert.rejects(holiday(renewed,false,{meal:0,choice:'skip'}),/Mess closed/)
   await assert.rejects(holiday(k,true,log),/Mess closed/)
 }
+// Short-stay fixtures: no production data, no payment rows.
+await db.exec(`
+create table stayb_requests(id uuid primary key, details jsonb not null);
+create table stayb_short_stays(id uuid primary key, organization_id uuid, property_id uuid, bed_id uuid, guest_name text,
+  checked_in_at timestamptz, expected_checkout timestamp, checked_out_at timestamptz, source_request_id uuid);
+create function public.is_org_owner_or_manager(company uuid) returns boolean language sql stable as
+$$select exists(select 1 from public.memberships where user_id=auth.uid() and organization_id=company and role in ('owner','manager'))$$;
+-- The real grid RPC is covered by separate booking-gap/relocation fixtures.
+create function public.stayb_grid_short_checkin(p_id uuid,p_bed uuid,p_name text,p_checkout timestamp)
+returns uuid language plpgsql as $$begin insert into public.stayb_short_stays(id,organization_id,property_id,bed_id,guest_name,checked_in_at,expected_checkout)
+ values(p_id,'${org}','${prop}',p_bed,p_name,now(),p_checkout);return p_id;end$$;
+`)
+const shortFile=fs.readdirSync('supabase/migrations').find(f=>f.endsWith('_stayb_short_stay_meals.sql'))
+await db.exec(fs.readFileSync('supabase/migrations/'+shortFile,'utf8'))
+const short=crypto.randomUUID(),without=crypto.randomUUID(),manual=crypto.randomUUID(),other=crypto.randomUUID(),finished=crypto.randomUUID()
+const req=crypto.randomUUID(),noReq=crypto.randomUUID()
+const next=(await db.query("select ((now() at time zone 'Asia/Kolkata')::date+1)::text d")).rows[0].d
+await db.exec(`insert into stayb_requests values('${req}','{"food":"with"}'),('${noReq}','{"food":"without"}');
+insert into stayb_short_stays(id,organization_id,guest_name,checked_in_at,expected_checkout,source_request_id) values
+('${short}','${org}','With food','${today} 09:00+05:30','${next} 11:00','${req}'),
+('${without}','${org}','Without food','${today} 05:00+05:30','${next} 11:00','${noReq}'),
+('${manual}','${org}','Manual unknown','${today} 05:00+05:30','${next} 11:00',null),
+('${finished}','${org}','Already left','${today} 05:00+05:30','${next} 11:00',null),
+('${other}','00000000-0000-4000-8000-000000000099','Other org','${today} 05:00+05:30','${next} 11:00',null);
+update stayb_short_stays set meal_included=true where id in ('${other}','${finished}');
+update stayb_short_stays set checked_out_at='${today} 07:00+05:30' where id='${finished}';`)
+const closedDay=d=>d>='2026-12-24'&&d<='2026-12-27'
+if(!closedDay(today)){
+  const c=(await meals(k,true,0)).meals.map(m=>m.counts)
+  assert.deepEqual(c.map(x=>x.short),[0,1,1])
+  assert.deepEqual(c.map(x=>x.short_unknown),[1,1,1])
+  assert.deepEqual(c.map(x=>x.eat),[1,2,2])
+  await assert.rejects(call(`stayb_set_short_meal_plan('${short}',false)`),/active manual/)
+  await assert.rejects(call(`stayb_set_short_meal_plan('${other}',true)`),/manager access/)
+  await call(`stayb_set_short_meal_plan('${manual}',true)`)
+  const changed=(await meals(k,true,0)).meals.map(m=>m.counts)
+  assert.deepEqual(changed.map(x=>x.short),[1,2,2])
+  assert.deepEqual(changed.map(x=>x.short_unknown),[0,0,0])
+  await call(`stayb_set_short_meal_plan('${manual}',false)`)
+  assert.deepEqual((await meals(k,true,0)).meals.map(m=>m.counts.short),[0,1,1])
+}
+if(!closedDay(next))assert.deepEqual((await meals(k,true,1)).meals.map(m=>m.counts.short),[1,0,0])
+await db.exec(`update stayb_short_stays set checked_out_at='${today} 10:00+05:30' where id='${short}'`)
+if(!closedDay(today))assert.deepEqual((await meals(k,true,0)).meals.map(m=>m.counts.short),[0,0,0])
+if(today>='2026-12-18'&&today<='2026-12-24'){
+  assert.deepEqual((await holiday(k,true)).meals.map(m=>m.counts.short),[0,0,0]);
+  assert.equal((await holiday(renewed,false)).closed,true)
+}
+const newId=crypto.randomUUID()
+assert.equal(await call(`stayb_grid_short_checkin_with_meals('${newId}','${stay}','Fixture','${next} 11:00',true)`),newId)
+assert.equal((await db.query(`select meal_included from stayb_short_stays where id='${newId}'`)).rows[0].meal_included,true)
 await db.exec('set role anon')
+await assert.rejects(call(`stayb_set_short_meal_plan('${manual}',true)`),/permission denied/)
+await assert.rejects(call(`stayb_grid_short_checkin_with_meals('${newId}','${stay}','Fixture','${next} 11:00',false)`),/permission denied/)
 await assert.rejects(db.query('select * from stayb_passes'),/permission denied/)
 console.log('Meal permissions, counts, cutoff and service log passed')
 await db.close()

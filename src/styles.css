@@ -197,3 +197,13 @@ dialog {
   min-inline-size: 0;
   text-align: left;
 }
+
+/* Keep all native temporal controls inside mobile cards and sheets, including iOS. */
+@media (max-width: 639px) {
+  :is(.niva-workspace,dialog) :is(input[type="date"],input[type="month"],input[type="time"],input[type="datetime-local"]) {
+    box-sizing: border-box; min-inline-size: 0; max-inline-size: 100%; inline-size: 100%;
+  }
+  :is(.niva-workspace,dialog) :is(input[type="date"],input[type="month"],input[type="time"],input[type="datetime-local"])::-webkit-date-and-time-value {
+    min-inline-size: 0; text-align: start;
+  }
+}

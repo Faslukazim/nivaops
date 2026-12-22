@@ -197,7 +197,7 @@ export function TodayBoard({ properties, tenants, active, refreshKey, roomRead, 
   useEffect(()=>{
     if(!active||!scopedIds||!supabase)return;
     let current=true;
-    supabase.from('stayb_short_stays').select('id,guest_name,expected_checkout,property_id,bed_id')
+    supabase.from('stayb_short_stays').select('id,guest_name,expected_checkout,property_id,bed_id,source_request_id,meal_included')
       .in('property_id',scopedIds.split(',')).is('checked_out_at',null).is('bed_id',null)
       .order('checked_in_at').then(({data,error})=>{if(current){setUnassignedError(!!error);if(!error)setUnassigned(data??[]);}})
       .catch(()=>{if(current)setUnassignedError(true);});
@@ -231,6 +231,9 @@ export function TodayBoard({ properties, tenants, active, refreshKey, roomRead, 
 function ShortStayActions({bed,onChanged}){
   const [editing,setEditing]=useState(false),[moving,setMoving]=useState(false);
   const [name,setName]=useState('');
+  const [meal,setMeal]=useState(()=>bed.shortStay?.meal_included===true?'with':bed.shortStay?.meal_included===false?'without':'unknown');
+  const [mealEditing,setMealEditing]=useState(false);
+  const included=meal==='with'?true:meal==='without'?false:null;
   const [checkout,setCheckout]=useState(()=>{
     const d=new Date(kolkataToday()+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+1);
     return d.toISOString().slice(0,10)+'T11:00';
@@ -243,26 +246,41 @@ function ShortStayActions({bed,onChanged}){
     if(bed.shortStay&&!window.confirm('Confirm the short-stay guest has checked out?'))return;
     posting.current=true;setBusy(true);setError('');
     try{
-      const key=JSON.stringify([name.trim(),checkout]);
+      const key=JSON.stringify([name.trim(),checkout,included]);
       if(!attempt.current||attempt.current.key!==key)attempt.current={key,id:crypto.randomUUID()};
       const result=bed.shortStay
         ? await supabase.rpc('stayb_grid_short_checkout',{p_id:bed.shortStay.id})
-        : await supabase.rpc('stayb_grid_short_checkin',{p_id:attempt.current.id,p_bed:bed.id,p_name:name.trim(),p_checkout:checkout});
+        : await supabase.rpc('stayb_grid_short_checkin_with_meals',{p_id:attempt.current.id,p_bed:bed.id,p_name:name.trim(),p_checkout:checkout,p_included:included});
       if(result.error)throw result.error;
       onChanged();
     }catch(e){setError(e.message||'Could not save. Refresh and retry.')}
     finally{posting.current=false;setBusy(false)}
   }
+  async function saveMeal(){
+    if(posting.current)return;
+    posting.current=true;setBusy(true);setError('');
+    try{
+      const result=await supabase.rpc('stayb_set_short_meal_plan',{p_id:bed.shortStay.id,p_included:included});
+      if(result.error)throw result.error;
+      onChanged();
+    }catch(e){setError(e.message||'Could not save meal plan.');}
+    finally{posting.current=false;setBusy(false);}
+  }
+  const mealSelector=<label className="text-xs font-medium">Meals<select value={meal} onChange={e=>setMeal(e.target.value)} className="mt-1 block w-full rounded-lg border border-border p-2 text-base"><option value="unknown">Not confirmed</option><option value="with">With food</option><option value="without">Without food</option></select></label>;
   return <div className="mt-1">
     {bed.shortStay?(moving?<ShortStayRelocation stay={bed.shortStay} fromBed={bed.id??null} onCancel={()=>setMoving(false)} onDone={onChanged}/>:
       <div className="flex flex-wrap items-center gap-x-4">
         <button type="button" disabled={busy} className="min-h-11 text-sm font-semibold text-tint" onClick={()=>setMoving(true)}>{bed.id?'Move short stay':'Assign bed'}</button>
         <button type="button" disabled={busy} onClick={save} className="min-h-11 text-sm font-semibold text-blue-700">Confirm checkout</button>
+        {!bed.shortStay.source_request_id && <div className="basis-full">
+          {!mealEditing?<button type="button" className="min-h-11 text-sm text-tint font-semibold" onClick={()=>setMealEditing(true)}>{bed.shortStay.meal_included===null?'Set meal plan':bed.shortStay.meal_included?'With food · Edit':'Without food · Edit'}</button>:<div className="space-y-2">{mealSelector}<p className="text-xs text-slate2">Kitchen count only. Payment stays unchanged.</p><button type="button" disabled={busy} className="min-h-11 font-semibold text-tint" onClick={saveMeal}>Save meal plan</button></div>}
+        </div>}
       </div>):
       !editing?<button type="button" className="min-h-11 text-sm font-semibold text-blue-700" onClick={()=>setEditing(true)}>Start short stay</button>:
       <form onSubmit={save} className="grid gap-2 border-t border-border pt-2">
         <label className="text-xs font-medium">Guest name<input required minLength={2} maxLength={100} value={name} onChange={e=>setName(e.target.value)} className="mt-1 block w-full rounded-lg border border-border p-2 text-base"/></label>
         <label className="text-xs font-medium">Expected checkout (IST)<input type="datetime-local" required value={checkout} onChange={e=>setCheckout(e.target.value)} className="mt-1 block w-full min-w-0 max-w-full rounded-lg border border-border p-2 text-base"/></label>
+        {mealSelector}
         <p className="text-xs text-slate2">Only for a guest checking in now. No payment is recorded here.</p>
         <div className="flex gap-3"><button disabled={busy} type="submit" className="min-h-11 font-semibold text-blue-700">{busy?'Saving…':'Confirm check-in'}</button><button type="button" disabled={busy} onClick={()=>setEditing(false)} className="min-h-11 text-slate2">Cancel</button></div>
       </form>}
