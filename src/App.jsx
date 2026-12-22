@@ -31,6 +31,7 @@ import { fetchBookings, saveFutureBooking } from './services/bookingService';
 import { hasSupabaseConfig } from './lib/supabase';
 import { STATUS, computeRecordStatus, computeTenantStatus } from './utils/paymentStatus';
 import { isAcRoom, defaultMonthlyRent } from './utils/roomPricing';
+import { monthlyAdmissionPrefill } from './utils/monthlyAdmission';
 import { calculateMoveInFinancials, isBusinessExpense } from './utils/financialEngine';
 import RoomsPage from './RoomsPage';
 import { WorkspaceSearch, DailyAttention } from './components/DailyWorkspace';
@@ -682,7 +683,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
     prefill?.holdUntil || prefill?.submission ? 'Verify advance first' :
     checkInStatus(selectedBed, bookingId, prefill?.originalArrival || form.joinDate, dateInIndia());
   const blocked = !!bookingId && readiness !== 'Ready to check in';
-  const bookingMode = !initialTenant && (prefill?.bookingOnly || form.joinDate > dateInIndia()
+  const bookingMode = !initialTenant && !prefill?.monthlyAdmissionId && (prefill?.bookingOnly || form.joinDate > dateInIndia()
     || (prefill?.bookingId && !checkIn) || Number(payment) > 0);
   const todayForMoveIn = dateInIndia();
   const directMoveIn = hasSupabaseConfig && canRecordMoveIn && !initialTenant && !bookingMode
@@ -763,7 +764,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
         roomId: prefill.roomId ?? '',
         monthlyRent: String(defaultMonthlyRent(prefill.roomId, prefill.plan)),
         bedId: prefill.bedId ?? '',
-        admissionDetails:Object.fromEntries(Object.entries(prefill.details||{}).filter(([k,v])=>typeof v==='string' && ['Email','Permanent address','Emergency contact','Emergency phone','Relationship','Work or study','Company or institute','Job title or course','Office phone'].includes(k))),
+        admissionDetails:Object.fromEntries(Object.entries(prefill.details||{}).filter(([k,v])=>typeof v==='string' && ['Email','Permanent address','Emergency contact','Emergency phone','Relationship','Work or study','Company or institute','Job title or course','Office phone','Emergency contact company or institute'].includes(k))),
         name: prefill.prefillName ?? '',
         phone: localPhone,
         joinDate: prefill.joinDate ?? dateInIndia(),
@@ -839,7 +840,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
       return;
     }
     const today = dateInIndia();
-    if (initialTenant && form.joinDate > today) {
+    if ((initialTenant || prefill?.monthlyAdmissionId) && form.joinDate > today) {
       setPhoneError('Join date cannot be in the future');
       return;
     }
@@ -870,12 +871,16 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
       setPhoneError('Enter the amount received, payment method and receipt date.');
       return;
     }
+    if(prefill?.monthlyAdmissionId && form.phone && normalizePhone(form.phone)!==normalizePhone(prefill.prefillPhone)){
+      setPhoneError('The phone must match the submitted admission.');return;
+    }
     setPhoneError('');
-    admissionRequest.current ??= prefill?.sourceRequest || crypto.randomUUID();
+    admissionRequest.current ??= prefill?.monthlyAdmissionId || prefill?.sourceRequest || crypto.randomUUID();
     try {
       await onSubmit({
         ...form,
         requestId: admissionRequest.current,
+        ...(prefill?.monthlyAdmissionId && { monthlyAdmissionId:prefill.monthlyAdmissionId }),
         ...(!bookingMode && previousStay && { previousStayId: previousStay.stay_id }),
         saveAsBooking: Boolean(bookingMode),
         admissionDetails:bookingId && (normalizePhone(prefill.prefillPhone)!==normalizePhone(fullPhone)||prefill.prefillName!==form.name)?{}:form.admissionDetails,
@@ -1029,6 +1034,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                 }} />
             </FormSection>
             <FormSection kind="room" title="Room assignment">
+              {prefill?.monthlyAdmissionId&&<p className="mb-2 text-sm text-slate2">Submitted room: {prefill.requestedMonthlyRoom || 'Not specified'}. Confirm the property, room and bed.</p>}
               {initialTenant ? <p className="text-sm">Room {initialTenant.roomNumber} · Bed {initialTenant.bedNumber}. Use Move bed in the tenant profile to change the assignment.</p> :
               <BedSelector rooms={rooms} loadingRooms={loadingRooms}
                 bookingMode={bookingMode}
@@ -1060,7 +1066,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                     required
                     type="date"
                     value={form.joinDate}
-                    max={initialTenant || (prefill?.sourceRequest && !prefill.bookingOnly) ? dateInIndia() : undefined}
+                    max={initialTenant || prefill?.monthlyAdmissionId || (prefill?.sourceRequest && !prefill.bookingOnly) ? dateInIndia() : undefined}
                     min={bookingMode ? dateInIndia() : undefined}
                     onChange={e => {
                       const d = e.target.value;
@@ -1072,6 +1078,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                   />
                 </label>
                 <label className="block">
+                  {prefill?.requestedRentDate&&<p className="mb-1 text-xs text-slate2">Submitted rent date: {prefill.requestedRentDate}. Review the billing day.</p>}
                   <Label>Rent due day <span className="text-slate2 font-normal">(1–28)</span></Label>
                   <input
                     required
@@ -1237,7 +1244,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
               <p role="status" className="rounded-xl bg-mist p-3 text-sm text-ink">
                 Bed reserved only. Rent starts when you confirm check-in. Capture ID at check-in.
               </p>
-            ) : <div className="rounded-[18px] bg-white p-4 shadow-card">
+            ) : prefill?.monthlyAdmissionId ? <p role="status" className="rounded-xl bg-mist p-3 text-sm text-ink">ID and photo already submitted. The ID will be linked to this tenant without uploading again.</p> : <div className="rounded-[18px] bg-white p-4 shadow-card">
               <FormHeading kind="identity" compact>ID photo</FormHeading>
               <div className="mt-1.5 flex items-center gap-3">
                 <label className="id-capture">
@@ -2774,7 +2781,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
           toast.error('Tenant added, but the ID photo could not be saved.');
         }
       }
-      if (roomPrefill?.sourceRequest) setRoomPrefill(null);
+      if (roomPrefill?.sourceRequest || roomPrefill?.monthlyAdmissionId) setRoomPrefill(null);
       setTenants(cur => [c, ...cur.filter(row => row.id !== c.id)]);
       if (!c.moveInReceiptSaved && property?.organization_id === stayBOrg && c.phone && c.joinDate === dateInIndia()) {
         setWhatsappDraft({id:c.occupancyId,admission:true,moveInCharges:{rent:c.monthlyRent,fee:c.admissionFee,deposit:c.depositAmount}});
@@ -2830,6 +2837,12 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   }
 
   function handleNewBooking(request, action = 'booking') {
+    if (request?.id && action === 'monthly-admission') {
+      setEditingTenant(null);
+      setRoomPrefill(monthlyAdmissionPrefill(request,selectedPropertyId,dateInIndia()));
+      navigateTo('tenants');
+      return;
+    }
     if (request?.plan) {
       setEditingTenant(null);
       setRoomPrefill({
