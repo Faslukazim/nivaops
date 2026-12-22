@@ -196,7 +196,12 @@ export default function ShortStayRequest() {
         <h2 className="text-xl font-semibold">Request received</h2>
         <p className="text-sm text-[#d7dac6]">Your details are saved. Continue on WhatsApp for payment.</p>
         <a className={button} href={sent} onClick={()=>window.clearTimeout(redirectTimer.current)}>Continue on WhatsApp</a>
-      </div> : !rulesSeen ? <ShortStayRulesIntro onContinue={()=>{setRulesSeen(true);window.scrollTo(0,0)}}/> : <form onSubmit={submit} aria-busy={busy} className="mt-3 space-y-3">
+      </div> : !rulesSeen ? <ShortStayRulesIntro onContinue={()=>{setRulesSeen(true);window.scrollTo(0,0)}}/> : <form onSubmit={submit} aria-busy={busy} className="mt-5 space-y-5">
+        <fieldset className="min-w-0 space-y-3"><legend className="mb-2 font-semibold">Personal details</legend>
+          <label className="block min-w-0 text-sm font-semibold">Full name<input className={field} name="name" defaultValue={form.name||''} autoComplete="name" minLength={2} maxLength={100} onInput={()=>setError('')} required/></label>
+          <label className="block min-w-0 text-sm font-semibold">WhatsApp number<input className={field} name="phone" defaultValue={form.phone||''} type="tel" inputMode="tel" autoComplete="tel" maxLength={30} onInput={()=>setError('')} required/></label>
+        </fieldset>
+        <fieldset className="min-w-0 space-y-3 border-t border-white/15 pt-3"><legend className="font-semibold">Stay details</legend>
         <p className="text-sm text-[#d7dac6]">10 a.m. check-in · 11 a.m. checkout</p>
         <label className="block text-sm font-semibold">Room &amp; meals <span className="font-normal text-[#d7dac6]">· Four sharing</span>
           <select className={field} aria-label="Room and meals" value={form.room+'-'+form.food} onChange={e=>{
@@ -220,19 +225,18 @@ export default function ShortStayRequest() {
           <input className={timingField} type="time" value={form.arrivalTime} onChange={e=>change('arrivalTime',e.target.value)} required/>
           <span className="mt-1 block text-xs font-normal text-[#d7dac6]">Arriving before 6:30 a.m. adds one night.</span>
         </label>
-        <div className="grid min-w-0 gap-2 min-[380px]:grid-cols-2">
-          <label className="block min-w-0 text-sm font-semibold">Name<input className={field} name="name" defaultValue={form.name||''} autoComplete="name" minLength={2} maxLength={100} onInput={()=>setError('')} required/></label>
-          <label className="block min-w-0 text-sm font-semibold">WhatsApp number<input className={field} name="phone" defaultValue={form.phone||''} type="tel" inputMode="tel" autoComplete="tel" maxLength={30} onInput={()=>setError('')} required/></label>
-        </div>
+        {estimate&&<div className="flex items-center justify-between gap-2 border-t border-white/15 pt-3" aria-live="polite">
+          <div><strong className="text-sm">Estimated total</strong><p className="text-xs text-[#d7dac6]">{estimate.nights} {estimate.nights===1?'night':'nights'}{estimate.extraNights?' + '+estimate.extraNights+' timing '+(estimate.extraNights===1?'extra':'extras'):''}</p></div>
+          <strong>{amount(estimate.total)}</strong>
+        </div>}
+        </fieldset>
+        <fieldset className="min-w-0 space-y-3 border-t border-white/15 pt-3"><legend className="font-semibold">Identification</legend>
         <label className="block min-w-0 text-sm font-semibold">Government photo ID
           <input name="proof" className={field+' text-sm file:mr-2 file:rounded-lg file:border-0 file:bg-[#f8f6ef] file:px-2 file:py-1 file:text-[#121914]'}
             type="file" accept={idTypes.join(',')} required disabled={busy} onChange={()=>setError('')}/>
           <span className="mt-1 block text-xs font-normal text-[#d7dac6]">Photo or PDF, up to 5 MB. Your ID stays private and isn’t shared on WhatsApp.</span>
         </label>
-        {estimate&&<div className="flex items-center justify-between gap-2 border-t border-white/15 pt-3" aria-live="polite">
-          <div><strong className="text-sm">Estimated total</strong><p className="text-xs text-[#d7dac6]">{estimate.nights} {estimate.nights===1?'night':'nights'}{estimate.extraNights?' + '+estimate.extraNights+' timing '+(estimate.extraNights===1?'extra':'extras'):''}</p></div>
-          <strong>{amount(estimate.total)}</strong>
-        </div>}
+        </fieldset>
         <ShortStayRulesReview/>
         {error&&<p role="alert" className="text-sm text-[#ffb4a9]">{error}</p>}
         {busy&&<p role="status" className="text-center text-sm text-[#d7dac6]">Uploading your ID and saving your request. Please wait.</p>}
