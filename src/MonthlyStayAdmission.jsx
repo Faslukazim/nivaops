@@ -96,14 +96,14 @@ export default function MonthlyStayAdmission(){
             <legend className="font-semibold">Emergency contact</legend>
             <label className="block">Name<input className={field} name="emergencyName" required maxLength={100}/></label>
             <label className="block">Phone number<input className={field} name="emergencyPhone" required maxLength={24} type="tel" inputMode="tel"/></label>
-            <label className="block">Company or institute<input className={field} name="emergencyInstitution" required maxLength={180}/></label>
+            <label className="block">Emergency contact’s company or institute<input className={field} name="emergencyInstitution" required maxLength={180}/></label>
           </fieldset>
           <fieldset className="space-y-3">
             <legend className="font-semibold">Work or studies</legend>
             <label className="block">Are you employed or studying?
               <select className={field} name="occupation" required defaultValue=""><option value="" disabled>Select</option><option>Employed</option><option>Studying</option><option>Other</option></select>
             </label>
-            <label className="block">Company or institute name<input className={field} name="institution" required maxLength={180}/></label>
+            <label className="block">Your company or institute<input className={field} name="institution" required maxLength={180}/></label>
             <label className="block">Job title or course<input className={field} name="title" required maxLength={180}/></label>
           </fieldset>
           <label className="block">Medical conditions, allergies or medications<textarea className={field} name="health" required rows={2} maxLength={600}/></label>
