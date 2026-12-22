@@ -2,7 +2,7 @@ import ShortStayRelocation from './ShortStayRelocation';
 import { supabase } from '../lib/supabase';
 import { supportsStayBEnquiries } from '../utils/enquiryMatches';
 import { useEffect, useRef, useState } from 'react';
-import { CalendarDays, DoorOpen, ChevronRight, IndianRupee } from 'lucide-react';
+import { CalendarDays, DoorOpen, ChevronRight, IndianRupee, Ellipsis, X } from 'lucide-react';
 import { fmt } from './ui';
 import { fetchRoomsWithOccupants } from '../services/propertyService';
 import { ensurePaymentRecords, fetchPaymentRecords } from '../services/paymentService';
@@ -228,10 +228,6 @@ export function TodayBoard({ properties, tenants, active, refreshKey, roomRead, 
     onOpenRent={onOpenRent} onBookNew={onBookNew} unassigned={scopedIds?unassigned:[]} unassignedError={!!scopedIds&&unassignedError} afterGrid={afterGrid} canManageShort={canManageShort} onShortChanged={onShortChanged} rentStatus={rentStatus} onRentRetry={rent.retry} />;
 }
 
-const shortDate = value => value && new Date(value + 'T12:00:00').toLocaleDateString('en-GB', {
-  day: 'numeric', month: 'short', year: 'numeric',
-});
-
 function ShortStayActions({bed,onChanged}){
   const [editing,setEditing]=useState(false),[moving,setMoving]=useState(false);
   const [name,setName]=useState('');
@@ -274,48 +270,93 @@ function ShortStayActions({bed,onChanged}){
   </div>;
 }
 
-function BedDetails({ title, rows, onClose, onBooked,onBookNew, onRoom, onOpenRoom, canManageShort, onShortChanged }) {
+// Compact room rows: the property/room only appears once in a room sheet.
+// A row opens its primary action, while other actions are intentionally disclosed.
+const shortDay = value => {
+  if(!value)return '';
+  const date=value.slice(0,10);
+  return new Date(date+'T12:00Z').toLocaleDateString('en-GB',{
+    day:'numeric',month:'short',...(date.slice(0,4)!==kolkataToday().slice(0,4)?{year:'numeric'}:{}),timeZone:'UTC'
+  });
+};
+const checkoutLabel = value => {
+  if(!value)return 'Time not set';
+  const [hour,minute]=value.slice(11,16).split(':').map(Number);
+  const time=Number.isFinite(hour)?(hour%12||12)+(minute?':'+String(minute).padStart(2,'0'):'')+' '+(hour<12?'am':'pm'):'';
+  return [shortDay(value),time].filter(Boolean).join(', ');
+};
+
+function BedDetails({ title, rows, roomScoped, onClose, onBooked,onBookNew, onRoom, onOpenRoom, canManageShort, onShortChanged }) {
   const dialog = useRef(null);
+  const heading=useRef(null);
+  const [expanded,setExpanded]=useState(null);
   useEffect(() => {
     const node = dialog.current;
     node.showModal();
+    heading.current?.focus({preventScroll:true});
     return () => node.close();
   }, []);
   return (
     <dialog ref={dialog} aria-label={title} onCancel={onClose}
       onClick={e => { if (e.target === dialog.current) onClose(); }}
       className="m-auto max-h-[80dvh] w-[92vw] max-w-md overflow-y-auto overscroll-contain rounded-[22px] bg-white p-0 text-ink shadow-xl backdrop:bg-ink/35">
-      <div className="px-4 pb-3">
-        <div className="sticky top-0 flex items-center justify-between gap-2 bg-white py-2">
-          <h2 className="font-display text-lg font-bold">{title}</h2>
-          <button type="button" onClick={onClose} className="min-h-11 px-2 text-sm font-semibold text-tint">Close</button>
+      <div className="px-4 pb-2">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-border bg-white py-3">
+          <div className="min-w-0"><h2 ref={heading} tabIndex={-1} className="font-display text-lg font-bold outline-none">{title}</h2>
+            {roomScoped&&rows[0]&&<p className="text-xs text-slate2">{rows[0].property.name}</p>}</div>
+          <button type="button" onClick={onClose} aria-label="Close" title="Close" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate2 hover:bg-mist focus-visible:outline-2 focus-visible:outline-tint"><X size={20} aria-hidden="true"/></button>
         </div>
         {!rows.length&&<p className="py-3 text-sm text-slate2">No beds in this list.</p>}
-        {rows.map(({property, room, bed}) => (
-          <div key={bed.id} className="border-t border-border py-3 text-sm">
-            <p className="font-semibold">{property.name} · Room {room.number} · Bed {bed.number}</p>
-            <p className="mt-1 text-slate2">{[bed.resident, BED_STATES.find(s => s.key === bed.state).label].filter(Boolean).join(' · ')}</p>
-            {bed.shortStay&&<p className="mt-1 text-blue-700">{bed.booking?'Monthly booking retained':'Monthly vacancy · Relocation required'} · Checkout expected {bed.shortStay.expected_checkout?.slice(0,10)} at {bed.shortStay.expected_checkout?.slice(11,16)} IST. {bed.booking?'Move guest before monthly check-in.':'Monthly booking can be made now.'}</p>}
-            {canManageShort&&supportsStayBEnquiries(property.id)&&(bed.shortStay||bed.canStartShort)&&
-              <ShortStayActions bed={bed} onChanged={()=>{onClose();onShortChanged?.();}}/>}
-            {bed.notice && <p className="mt-1 text-departure">Vacating {shortDate(bed.notice)}</p>}
-            {bed.booking && <p className="mt-1 text-reservation">{bed.booking.name || 'Booked'} · Joining {shortDate(bed.booking.expected_join_date)}</p>}
-            <div className="flex gap-5 font-semibold text-tint">
-              {onBookNew&&!bed.booking&&(bed.state==='empty'||bed.shortStay||(bed.notice&&bed.notice>=kolkataToday()))&&<button type="button" className="min-h-11" onClick={()=>{
-                onClose();onBookNew({propertyId:property.id,roomId:room.id,bedId:bed.id,notice:bed.notice});
-              }}>Book bed</button>}
-              {onRoom && <button type="button" className="min-h-11" onClick={() => onRoom(room.id)}>View room</button>}
-              {bed.booking && onBooked && <button type="button" className="min-h-11" onClick={() => {
-                onClose();
-                onBooked({ ...bed.booking, property_id: property.id, room_id: room.id, bed_id: bed.id });
-              }}>Open booking</button>}
+        <div className="divide-y divide-border">
+        {rows.map(({property, room, bed}) => {
+          const short=Boolean(bed.shortStay);
+          const canShort=canManageShort&&supportsStayBEnquiries(property.id)&&(short||bed.canStartShort);
+          const canBook=Boolean(onBookNew&&!bed.booking&&(bed.state==='empty'||short||(bed.notice&&bed.notice>=kolkataToday())));
+          const openBooking=()=>{onClose();onBooked?.({...bed.booking,property_id:property.id,room_id:room.id,bed_id:bed.id});};
+          const book=()=>{onClose();onBookNew?.({propertyId:property.id,roomId:room.id,bedId:bed.id,notice:bed.notice});};
+          const toggle=()=>setExpanded(prev=>prev===bed.id?null:bed.id);
+          const primary=short?(canShort||canBook||(bed.booking&&onBooked)||onRoom?toggle:null):bed.booking&&onBooked?openBooking:canBook?book:onRoom?()=>onRoom(room.id):null;
+          const primaryName=short?'Actions':bed.booking&&onBooked?'Open booking':canBook?'Book bed':onRoom?'View room':'';
+          const extras=!short&&(canShort||Boolean(onRoom&&(bed.booking||canBook)));
+          const open=expanded===bed.id;
+          const name=bed.resident||bed.booking?.name||(bed.state==='empty'?'Vacant':BED_STATES.find(s=>s.key===bed.state)?.label||'Bed');
+          const bookedDate=shortDay(bed.booking?.expected_join_date);
+          const overlapping=short&&bed.booking&&(bed.booking.expected_join_date<=kolkataToday()||bed.booking.expected_join_date<=String(bed.shortStay.expected_checkout||'').slice(0,10));
+          const meta=short?'Short stay · Out '+checkoutLabel(bed.shortStay.expected_checkout):
+            bed.booking&&!bed.resident?['Booked',bookedDate].filter(Boolean).join(' · '):
+            bed.state==='empty'?'Available for monthly':bed.notice?'Vacating '+shortDay(bed.notice):BED_STATES.find(s=>s.key===bed.state)?.label;
+          const Main=primary?'button':'div';
+          return <div key={bed.id} className="py-2.5">
+            <div className="flex min-w-0 items-start gap-2">
+              {roomScoped&&<span className={'mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xs font-semibold tabular-nums '+(short?'bg-blue-50 text-blue-700':'bg-mist text-slate2')} aria-label={'Bed '+bed.number}>{bed.number}</span>}
+              <Main {...(primary?{type:'button',onClick:primary,'aria-label':primaryName+' · Bed '+bed.number+' · '+name,...(short?{'aria-expanded':open}:{})}:{})}
+                className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 text-left">
+                <div className="min-w-0 flex-1">
+                  {!roomScoped&&<p className="text-xs text-slate2">{property.name} · {room.number} · Bed {bed.number}</p>}
+                  <p className="break-words text-sm font-semibold text-ink">{name}</p>
+                  <p className={'mt-0.5 text-xs '+(short?'text-blue-700':bed.booking&&!bed.resident?'text-reservation':bed.notice?'text-departure':'text-slate2')}>{meta}</p>
+                  {bed.booking&&bed.resident&&<p className="mt-1 break-words text-xs text-slate2"><span className="font-medium text-reservation">Next:</span> {bed.booking.name||'Booked'} · {bookedDate}</p>}
+                  {overlapping&&<p className="mt-1 text-xs font-medium text-amber-800">Relocation required before monthly check-in</p>}
+                </div>
+                {primary&&(short?<Ellipsis size={19} aria-hidden="true" className="shrink-0 text-slate2"/>:<ChevronRight size={16} aria-hidden="true" className="shrink-0 text-slate2"/>)}
+              </Main>
+              {extras&&<button type="button" aria-label={'More actions for bed '+bed.number} aria-expanded={open} onClick={toggle}
+                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-slate2"><Ellipsis size={18} aria-hidden="true"/></button>}
             </div>
-          </div>
-        ))}
-        {onOpenRoom && <div className="border-t border-border pt-3">
-          <button type="button" onClick={() => { onClose(); onOpenRoom(); }}
-            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-tint text-sm font-semibold text-white">
-            Open room <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            {open&&<div className={(roomScoped?'pl-11 ':'')+'mt-1.5 border-t border-border pt-2'}>
+              {canShort&&<ShortStayActions bed={bed} onChanged={()=>{onClose();onShortChanged?.();}}/>}
+              <div className="flex flex-wrap gap-x-4 text-sm font-semibold text-tint">
+                {short&&canBook&&<button type="button" className="min-h-11" onClick={book}>Book bed</button>}
+                {short&&bed.booking&&onBooked&&<button type="button" className="min-h-11" onClick={openBooking}>Open booking</button>}
+                {onRoom&&(short||bed.booking||canBook)&&<button type="button" className="min-h-11" onClick={()=>onRoom(room.id)}>View room</button>}
+              </div>
+            </div>}
+          </div>;
+        })}
+        </div>
+        {onOpenRoom&&<div className="border-t border-border pt-1">
+          <button type="button" onClick={()=>{onClose();onOpenRoom();}} className="flex min-h-11 w-full items-center justify-center gap-1 text-sm font-semibold text-tint">
+            Open room <ChevronRight size={15} aria-hidden="true"/>
           </button>
         </div>}
       </div>
@@ -374,7 +415,7 @@ export function TodayBoardView({ model, month, onRooms, onBooked,onBookNew, unas
           </div>
         )}
         </div>
-        {panel && <BedDetails key={panel.roomId || panel.key} rows={rows}
+        {panel && <BedDetails key={panel.roomId || panel.key} rows={rows} roomScoped={Boolean(panel.roomId)}
           title={panel.roomId ? 'Room ' + (rows[0]?.room.number ?? '') : panel.key === 'book' ? 'Upcoming bookings' : panel.key==='vacancy'?'Monthly vacancies':'Upcoming departures'}
           onRoom={panel.roomId ? null : openRoom}
           onOpenRoom={panel.roomId && rows[0] && onRooms ? () => onRooms(rows[0].property.id, panel.roomId) : undefined}
