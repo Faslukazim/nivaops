@@ -1,11 +1,37 @@
 import { normalizeIndianMobile } from './utils/indianMobile';
 import { useRef, useState } from 'react'
+import { CalendarDays, Utensils, Ban, ShieldCheck, ReceiptText, Wallet, ChevronLeft, ChevronRight } from 'lucide-react'
 import { callStaybDriveId, encodeShortStayId } from './lib/staybDriveId'
 import './shortStayRequest.css'
 
 const field='mt-1 block w-full min-w-0 max-w-full rounded-xl border border-[#5b614d] bg-[#151e25] px-3 py-3 text-base text-[#f8f6ef]'
 const button='inline-flex w-full justify-center rounded-full bg-[#e8cd3e] px-4 py-3 font-semibold text-[#121914] disabled:opacity-50'
 const chat='https://wa.me/919633310117'
+const houseRules=[
+  {title:'Notice before moving out',Icon:CalendarDays,text:'Residents must give management at least two weeks’ notice before vacating. The security deposit will not be refunded if prior notice is not given.'},
+  {title:'Mess holidays',Icon:Utensils,text:'The mess will be closed on the second Saturday and Sunday of every month.'},
+  {title:'Respect the premises',Icon:Ban,text:'Smoking, alcohol and illegal activities are prohibited on hostel premises.'},
+  {title:'Look after your belongings',Icon:ShieldCheck,text:'Management is not responsible for lost personal belongings. Residents must take care of their valuables.'},
+  {title:'Pay on time',Icon:ReceiptText,text:'Rent and other charges must be paid on or before the due date.'},
+  {title:'Deposit and refunds',Icon:Wallet,text:'The security deposit is refundable subject to the rules. Admission fees and room rent, once paid, are non-refundable.'},
+];
+function RulesIntro({onContinue}){
+  const [step,setStep]=useState(0);
+  const rule=houseRules[step],Icon=rule.Icon,last=step===houseRules.length-1;
+  return <section className="mt-6 space-y-5" aria-label="Read StayB house rules">
+    <div className="flex items-center justify-between text-sm font-medium text-[#d7dac6]"><span>House rules</span><span>Rule {step+1} of {houseRules.length}</span></div>
+    <div className="flex gap-1.5" aria-hidden="true">{houseRules.map((_,i)=><span key={i} className={'h-1.5 flex-1 rounded-full '+(i<=step?'bg-[#e8cd3e]':'bg-white/15')}/>)}</div>
+    <div key={step} className="motion-safe:animate-fade-in flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-white/15 bg-[#151e25] px-5 py-7 text-center" aria-live="polite">
+      <div className="mb-5 grid h-16 w-16 place-items-center rounded-2xl bg-[#e8cd3e]/10 text-[#e8cd3e]"><Icon size={31} strokeWidth={1.6} aria-hidden="true"/></div>
+      <h2 className="text-xl font-semibold">{rule.title}</h2>
+      <p className="mt-3 text-base leading-relaxed text-[#d7dac6]">{rule.text}</p>
+    </div>
+    <div className="flex gap-3">
+      {step>0&&<button type="button" onClick={()=>setStep(n=>n-1)} className="inline-flex min-h-12 items-center justify-center gap-1 rounded-full border border-white/20 px-4 font-semibold"><ChevronLeft size={18} aria-hidden="true"/>Back</button>}
+      <button type="button" className={button+' min-h-12 items-center gap-1'} onClick={()=>last?onContinue():setStep(n=>n+1)}>{last?'Continue to admission':'Next'}<ChevronRight size={18} aria-hidden="true"/></button>
+    </div>
+  </section>
+}
 const normalize = value => value.normalize('NFKC').replace(/[\s().\-\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'')
 function getDetails(data) {
   const phone=normalizeIndianMobile(data.get('phone'))
@@ -32,13 +58,14 @@ function getDetails(data) {
 
 export default function MonthlyStayAdmission(){
   const [sent,setSent]=useState(false)
+  const [rulesSeen,setRulesSeen]=useState(false)
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
   const posting=useRef(false)
   const attempt=useRef(null)
   async function submit(event){
     event.preventDefault()
-    if(posting.current||sent)return
+    if(posting.current||sent||!rulesSeen)return
     setError('')
     posting.current=true
     setBusy(true)
@@ -87,7 +114,7 @@ export default function MonthlyStayAdmission(){
         <h2 className="text-xl font-semibold">Admission details received</h2>
         <p className="text-[#d7dac6]">StayB will review your details and complete your admission.</p>
         <a href={chat} className={button}>Back to WhatsApp</a>
-      </div>:<>
+      </div>:!rulesSeen?<RulesIntro onContinue={()=>{setRulesSeen(true);window.scrollTo({top:0,behavior:"instant"})}}/>:<>
         <p className="mt-2 text-[#d7dac6]">Fill this in after making your admission payment. Enter your agreed joining date.</p>
         <form onSubmit={submit} aria-busy={busy} className="mt-6 space-y-4">
           <label className="block">Full name<input className={field} name="name" required maxLength={100} autoComplete="name"/></label>
@@ -125,14 +152,12 @@ export default function MonthlyStayAdmission(){
           </label>
           <section className="rounded-2xl border border-white/15 bg-[#151e25] p-4" aria-labelledby="stayb-rules-heading">
             <h2 id="stayb-rules-heading" className="font-semibold">StayB house rules</h2>
-            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[#d7dac6]">
-              <li>Residents must give management at least two weeks’ notice before vacating. The security deposit will not be refunded if prior notice is not given.</li>
-              <li>The mess will be closed on the second Saturday and Sunday of every month.</li>
-              <li>Smoking, alcohol and illegal activities are prohibited on hostel premises.</li>
-              <li>Management is not responsible for lost personal belongings. Residents must take care of their valuables.</li>
-              <li>Rent and other charges must be paid on or before the due date.</li>
-              <li>The security deposit is refundable subject to the rules. Admission fees and room rent, once paid, are non-refundable.</li>
-            </ol>
+            <details className="mt-2">
+              <summary className="min-h-11 cursor-pointer text-sm font-medium text-[#e8cd3e]">Review all six rules</summary>
+              <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[#d7dac6]">
+                {houseRules.map(rule=><li key={rule.title}>{rule.text}</li>)}
+              </ol>
+            </details>
             <label className="mt-4 flex items-start gap-3 border-t border-white/15 pt-4"><input className="mt-1" name="rules" type="checkbox" required/><span>I have read and agree to the StayB house rules.</span></label>
           </section>
           {error&&<p role="alert" className="text-sm text-[#ffc6bb]">{error}</p>}
