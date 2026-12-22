@@ -4,7 +4,7 @@ import { callStaybDriveId } from './lib/staybDriveId'
 
 const date=new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'})
 const extensions={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf'}
-const fields=[['room','Room number'],['email','Email'],['address','Permanent address'],['admissionDate','Date of admission'],['rentDate','Rent date'],['bloodGroup','Blood group'],['emergencyInstitution','Emergency contact’s company / institute'],['occupation','Work or studies'],['institution','Company / institute'],['title','Job title / course'],['health','Medical notes']]
+const fields=[['room','Room number'],['email','Email'],['address','Permanent address'],['admissionDate','Joining date'],['rentDate','Rent start date'],['bloodGroup','Blood group'],['emergencyInstitution','Emergency contact’s company / institute'],['occupation','Work or studies'],['institution','Company / institute'],['title','Job title / course'],['health','Medical notes']]
 const action='inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4'
 export default function MonthlyAdmissionsPanel({onAssign,count,history=false,refreshKey}){
   const [open,setOpen]=useState(false)
