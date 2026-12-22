@@ -84,7 +84,7 @@ export default function MonthlyStayAdmission(){
           <label className="block">Email<input className={field} type="email" name="email" required maxLength={160} autoComplete="email"/></label>
           <label className="block">Permanent address<textarea className={field} name="address" rows={2} required minLength={5} maxLength={500} autoComplete="street-address"/></label>
           <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-            <label className="block min-w-0">Room number (optional)<input className={field} name="room" maxLength={30} placeholder="If you know it, e.g. S4"/></label>
+            <label className="block min-w-0">Room number<input className={field} name="room" maxLength={30} placeholder="e.g. S4"/></label>
             <label className="block min-w-0">Date of admission<input className={field+' appearance-none box-border [&::-webkit-date-and-time-value]:min-w-0 [&::-webkit-date-and-time-value]:text-left'} type="date" name="admissionDate" min="2000-01-01" required/></label>
             <label className="block min-w-0">Rent date<input className={field+' appearance-none box-border [&::-webkit-date-and-time-value]:min-w-0 [&::-webkit-date-and-time-value]:text-left'} type="date" name="rentDate" min="2000-01-01" required/></label>
             <label className="block min-w-0">Blood group
