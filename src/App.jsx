@@ -6,6 +6,7 @@ import { checkInStatus } from './utils/checkInStatus';
 import { ReceiptFields } from './components/ui';
 import { MessageDialog, stayBOrg } from './BookingWhatsApp'
 import MealAdmin from './MealAdmin'
+import AnnouncementAdmin from './AnnouncementAdmin'
 import MenuAction from './components/MenuAction';
 import { FormHeading, FormSection } from './components/FormHeading';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
@@ -2341,6 +2342,7 @@ function TenantsPage({
       <div className="flex min-w-0 flex-col gap-3">
         <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink px-0.5 pt-1">Tenants</h1>
         {!showForm && <MealAdmin key={selectedPropertyId} propertyId={selectedPropertyId}/>}
+        {!showForm && canRecordMoveIn && properties.some(p=>p.organization_id===stayBOrg&&!p.is_demo) && <AnnouncementAdmin/>}
         {(!showForm || enquiryOpenRequest) && <Requests canDelete={canDelete} key={selectedPropertyId} propertyId={selectedPropertyId} onOpen={onAddBooking} openMatchesRequest={enquiryOpenRequest} onShortConfirmed={onShortConfirmed}/>}
         <section aria-label="Tenant directory" className="today-deck space-y-4 rounded-[22px] p-4 sm:p-5">
           <div aria-live="polite" className="flex flex-wrap items-baseline gap-x-2 text-slate2">
