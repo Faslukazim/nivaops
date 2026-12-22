@@ -413,11 +413,11 @@ export function TodayBoardView({ model, month, onRooms, onBooked,onBookNew, unas
           {staying}<span className="ml-2 font-sans text-[17px] font-medium tracking-normal text-slate2">staying tonight</span>
         </p>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 text-sm text-slate2"><span>
-          <b className="font-semibold text-ink">{counts.empty} physically free</b> of {total} beds</span>
+          <b className="font-semibold text-ink">{counts.empty} vacant</b> of {total} beds</span>
         <button type="button" onClick={()=>setPanel({key:'vacancy'})} className="inline-flex min-h-11 items-center gap-1 text-tint font-semibold">
-          {monthlyVacancies.length} monthly vacancies <ChevronRight size={14} aria-hidden="true"/>
+          {monthlyVacancies.length} available for monthly <ChevronRight size={14} aria-hidden="true"/>
         </button>
-        {shortVacancies>0&&<span className="text-xs">{shortVacancies} short-stay beds</span>}
+        {shortVacancies>0&&<span className="text-xs">Includes {shortVacancies} short stay{shortVacancies===1?'':'s'}</span>}
         {(counts.book > 0 || notices.length > 0) && (
           <div className="flex flex-wrap gap-x-1 text-xs font-semibold min-[390px]:gap-x-2 min-[390px]:text-[13px]">
             {counts.book > 0 && <button type="button" className="flex min-h-11 items-center text-reservation" aria-label={counts.book + (counts.book === 1 ? " upcoming booking" : " upcoming bookings")} onClick={() => setPanel({key:'book'})}>
@@ -434,7 +434,7 @@ export function TodayBoardView({ model, month, onRooms, onBooked,onBookNew, unas
         )}
         </div>
         {panel && <BedDetails key={panel.roomId || panel.key} rows={rows} roomScoped={Boolean(panel.roomId)}
-          title={panel.roomId ? 'Room ' + (rows[0]?.room.number ?? '') : panel.key === 'book' ? 'Upcoming bookings' : panel.key==='vacancy'?'Monthly vacancies':'Upcoming departures'}
+          title={panel.roomId ? 'Room ' + (rows[0]?.room.number ?? '') : panel.key === 'book' ? 'Upcoming bookings' : panel.key==='vacancy'?'Available for monthly':'Upcoming departures'}
           onRoom={panel.roomId ? null : openRoom}
           onOpenRoom={panel.roomId && rows[0] && onRooms ? () => onRooms(rows[0].property.id, panel.roomId) : undefined}
           onBooked={onBooked} onBookNew={onBookNew} canManageShort={canManageShort} onShortChanged={onShortChanged} onClose={() => setPanel(null)} />}

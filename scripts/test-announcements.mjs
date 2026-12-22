@@ -59,6 +59,22 @@ await as(staff)
 await assert.rejects(call('save',{category:'notice',audience:'all',title:'Poster only',body:'',media:true}),/Manager access required/)
 await as(owner)
 
+const internationalMigration=fs.readdirSync('supabase/migrations').find(f=>f.endsWith('_stayb_announcement_international_phones.sql'))
+await db.exec(fs.readFileSync('supabase/migrations/'+internationalMigration,'utf8'))
+for(const [number, expected] of [['+971 50 123 4567','+971501234567'],['+966 50 123 4567','+966501234567'],['+1 415 555 0132','+14155550132'],['+8547552354',null],['+911234567890',null]]){
+ await db.query('update tenants set phone=$1 where id=$2',[number,c])
+ const row=(await call('list')).rows.find(r=>r.stay===c)
+ assert.equal(row.phone,expected)
+ assert.equal(row.notice,null)
+}
+await db.query('update tenants set phone=$1 where id=$2',['+971501234567',c])
+let intl=(await call('list')).rows.find(r=>r.stay===c)
+await assert.rejects(call('consent',{stay:c,phone:intl.phone,category:'notice',allowed:true}),/Confirm resident permission/)
+intl=(await call('consent',{stay:c,phone:intl.phone,category:'notice',allowed:true,verified:true})).rows.find(r=>r.stay===c)
+assert.equal(intl.notice,true)
+await db.query('update tenants set phone=$1 where id=$2',['+966501234567',c])
+assert.equal((await call('list')).rows.find(r=>r.stay===c).notice,null)
+
 await db.exec('set role anon')
 await assert.rejects(call('list'),/permission denied/)
 await db.close()

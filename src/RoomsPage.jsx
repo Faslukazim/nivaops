@@ -1018,7 +1018,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
           <span className="font-medium text-slate2">{stats.vacant+stats.shortVacancies===1?'bed':'beds'} available for monthly</span>
         </div>
         <p className="mt-2 text-[13px] text-slate2">
-          <strong className="font-semibold text-ink">{occupancy}% monthly occupied</strong><span> · {stats.vacant} physically free</span>{stats.shortVacancies>0&&<span> · {stats.shortVacancies} short stays</span>}
+          <strong className="font-semibold text-ink">{occupancy}% monthly occupancy</strong><span> · {stats.vacant} vacant</span>{stats.shortVacancies>0&&<span> · {stats.shortVacancies} short stays available</span>}
           {' · '}{stats.totalBeds} {stats.totalBeds === 1 ? 'bed' : 'beds'} across {scopedRooms.length} {scopedRooms.length === 1 ? 'room' : 'rooms'}
         </p>
         <div aria-hidden="true" className="mt-4 grid h-3 grid-cols-[repeat(24,minmax(0,1fr))] gap-[3px]">
@@ -1029,7 +1029,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
           ))}
         </div>
         <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-slate2">
-          {[[ 'Occupied', stats.occupied, 'bg-paid' ],...(stats.shortCount?[['Short stay',stats.shortCount,'bg-blue-500']]:[]), [ 'On notice', stats.notices, 'bg-due' ], [ 'Booked', allBookedBeds.length, 'border border-dashed border-booked' ]].map(([label, count, color]) => (
+          {[[ 'Monthly', stats.occupied, 'bg-paid' ],...(stats.shortCount?[['Short stay',stats.shortCount,'bg-blue-500']]:[]), [ 'On notice', stats.notices, 'bg-due' ], [ 'Booked', allBookedBeds.length, 'border border-dashed border-booked' ]].map(([label, count, color]) => (
             <span key={label} className="flex items-center gap-1.5">
               <span aria-hidden="true" className={`h-2 w-3 rounded-[2px] ${color}`} />
               {label} <strong className="font-semibold tabular-nums text-ink">{count}</strong>
