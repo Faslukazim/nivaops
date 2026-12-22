@@ -95,7 +95,7 @@ function RoomCard({ room, isSelected, onClick }) {
         <span className="flex flex-wrap gap-1" aria-hidden="true">
           {room.beds.map(bed => (
             <span key={bed.id}
-              className={`h-2.5 w-3.5 rounded-[3px] ${bed.occupancy?.notice_end_date ? 'bed-on-notice' : ''} ${bed.tenant && bed.booking ? 'has-next-booking' : ''} ${bed.shortStay?'bg-blue-500':bed.tenant ? (bed.rentPayment?.status==='unpaid'?'bg-due':'bed-paid') : bed.booking ? 'bed-booked' : 'border border-slate2/40 bg-white'}`} />
+              className={`h-2.5 w-3.5 rounded-[3px] ${bed.occupancy?.notice_end_date ? 'bed-on-notice' : ''} ${(bed.tenant || bed.shortStay) && bed.booking ? 'has-next-booking' : ''} ${bed.shortStay?'bg-blue-500':bed.tenant ? (bed.rentPayment?.status==='unpaid'?'bg-due':'bed-paid') : bed.booking ? 'bed-booked' : 'border border-slate2/40 bg-white'}`} />
           ))}
         </span>
       </div>
@@ -243,7 +243,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
 
   if (bed.shortStay) return <div className="flex items-start gap-3 px-4 py-3 text-sm">
     <span className="rounded-lg bg-blue-50 px-2 py-1 text-blue-700">{bed.bed_number}</span>
-    <div><p className="font-semibold">{bed.shortStay.guest_name}</p><p className="text-xs text-slate2">Short stay · Monthly vacancy</p>
+    <div><p className="font-semibold">{bed.shortStay.guest_name}</p><p className="text-xs text-slate2">Short stay · {bed.booking?'Booked '+bed.booking.expected_join_date:'Monthly vacancy'}</p>
     <p className="text-xs text-slate2">Expected checkout: {bed.shortStay.expected_checkout?.slice(0,10)} {bed.shortStay.expected_checkout?.slice(11,16)} IST</p>
     <p className="text-xs text-slate2">Confirm checkout in Today grid.</p></div></div>;
   if (!tenant) {
@@ -863,7 +863,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   const scopedRooms = useMemo(() => scopedProperty ? rooms.filter(room => room.property.id === scopedProperty.id) : rooms, [scopedProperty, rooms]);
   const visibleRooms = scopedRooms.filter(room =>
     (`${room.property.name} room ${room.room_number}`.toLowerCase().includes(search) || room.beds.some(bed => [bed.tenant,bed.booking].some(person=>person?.name?.toLowerCase().includes(search)))) &&
-    (roomFilter === 'all' || (roomFilter === 'vacant' && room.beds.some(b => b.shortStay || (!b.tenant && !b.booking && b.status === 'available'))) || (roomFilter === 'notice' && room.beds.some(b => b.tenant && b.occupancy?.notice_end_date)))
+    (roomFilter === 'all' || (roomFilter === 'vacant' && room.beds.some(b => (b.shortStay&&!b.booking) || (!b.tenant && !b.booking && b.status === 'available'))) || (roomFilter === 'notice' && room.beds.some(b => b.tenant && b.occupancy?.notice_end_date)))
   );
 
   // Never render actions for a room excluded by the current search or filter.
@@ -940,7 +940,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
     }, 0);
     const occupied = scopedRooms.reduce((s, r) => s + r.beds.filter(b => b.tenant).length, 0);
     const { available, expected } = getAvailability(scopedRooms, dateInIndia());
-    return { totalBeds, occupied, vacant: available.length, notices: expected.length, shortCount:scopedRooms.reduce((n,r)=>n+r.beds.filter(b=>b.shortStay).length,0) };
+    return { totalBeds, occupied, vacant: available.length, notices: expected.length, shortCount:scopedRooms.reduce((n,r)=>n+r.beds.filter(b=>b.shortStay).length,0), shortVacancies:scopedRooms.reduce((n,r)=>n+r.beds.filter(b=>b.shortStay&&!b.booking).length,0) };
   }, [scopedRooms, scopedProperties]);
 
   const allBookedBeds = useMemo(() => {
@@ -1015,7 +1015,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
           <span className="font-medium text-slate2">{stats.vacant === 1 ? 'bed' : 'beds'} available now</span>
         </div>
         <p className="mt-2 text-[13px] text-slate2">
-          <strong className="font-semibold text-ink">{occupancy}% monthly occupied</strong>{stats.shortCount>0&&<span> · {stats.vacant+stats.shortCount} monthly vacancies</span>}
+          <strong className="font-semibold text-ink">{occupancy}% monthly occupied</strong>{stats.shortCount>0&&<span> · {stats.vacant+stats.shortVacancies} monthly vacancies</span>}
           {' · '}{stats.totalBeds} {stats.totalBeds === 1 ? 'bed' : 'beds'} across {scopedRooms.length} {scopedRooms.length === 1 ? 'room' : 'rooms'}
         </p>
         <div aria-hidden="true" className="mt-4 grid h-3 grid-cols-[repeat(24,minmax(0,1fr))] gap-[3px]">
