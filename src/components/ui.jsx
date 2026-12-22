@@ -1,4 +1,4 @@
-import { payee, number } from '../utils/staybMessage';
+import { paymentDraft } from '../utils/paymentMessage';
 import { EXTENSION_DAY_RATES, extensionQuote, latestRenewal } from '../utils/extension';
 // ─── NivaOps shared primitives ───────────────────────────────────────────────
 // Single source of truth for all reusable UI elements.
@@ -403,29 +403,19 @@ export function PaymentToggleBtn({ isPaid, onMarkPaid, onMarkUnpaid, showLabel =
 // ─── WhatsAppLink ─────────────────────────────────────────────────────────────
 // Consistent WA reminder link. Used in TenantCard, BedRow, PaymentsPage, RoomDetail.
 
-export function WhatsAppLink({ name, phone, roomNumber, bedNumber, rent, label, upiId, advance, billMonth, organizationId, className = '' }) {
-  const p = String(phone).replace(/\D/g, '');
-  const upiLine = upiId ? ` Pay via GPay/UPI: ${upiId}` : '';
-  const advText = (advance && Number(advance) > 0) ? ` (₹${Number(advance).toLocaleString('en-IN')} advance credited)` : '';
-  const period = billMonth ? ` (${billMonth})` : '';
-  const msg = organizationId === 'd58a3cb8-9b68-4947-b743-0da9f0e27a41'
-    ? [
-        `Hi ${name},`,
-        `*Rent Due: ${fmt(rent, 2)}*`,
-        ...(String(roomNumber ?? '').trim() ? [`Room: ${String(roomNumber).trim()}`] : []),
-        'Please pay via GPay to the following number.',
-        `*${payee}*`,
-        number,
-        'Please share the payment screenshot after completing the transaction.',
-      ].join('\n\n')
-    : `Hi ${name}, rent reminder for Room ${roomNumber} Bed ${bedNumber}${period}. Amount due ${fmt(rent, 2)}${advText} is unpaid. Please pay at your earliest.${upiLine}`;
-  const href = `https://wa.me/${p}?text=${encodeURIComponent(msg)}`;
+export function WhatsAppLink({ name, phone, roomNumber, bedNumber, rent, label, upiId, advance, billMonth, organizationId, extension, partialTotal, className = '' }) {
+  if (!isValidPhone(phone)) return null;
+  const msg = paymentDraft({name,roomNumber,bedNumber,rent,upiId,advance,billMonth,organizationId,extension,partialTotal});
+  if (!msg) return null;
+  const href = `https://wa.me/${normalizePhone(phone).slice(1)}?text=${encodeURIComponent(msg)}`;
+  const description=extension?'WhatsApp additional stay charge':'WhatsApp rent reminder';
   return (
     <a
       href={href}
       target="_blank"
       rel="noreferrer"
-      title="WhatsApp reminder"
+      title={description}
+      aria-label={description}
       className={`inline-flex items-center justify-center gap-1.5 rounded-full bg-[#25D366]/10 text-[#15803D] border border-[#25D366]/25 hover:bg-[#25D366]/20 transition-all active:scale-95 ${label ? 'px-3 py-1.5 text-xs font-semibold' : 'p-2'} ${className}`}
     >
       <MessageCircle className="h-4 w-4 shrink-0 text-[#25D366]" />

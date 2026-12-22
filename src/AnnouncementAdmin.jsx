@@ -59,6 +59,7 @@ export default function AnnouncementAdmin(){
     setDraft(empty);setPoster(null);setPosterDirty(false);setNotice('');setError('')
   }
   async function openDraft(d){
+    if(d.archived_at)return
     setDraft(d);setPoster(null);setPosterDirty(false);setError('');setNotice('Draft opened.')
     if(!d.media)return
     setPosterBusy(true)
@@ -120,6 +121,24 @@ export default function AnnouncementAdmin(){
     }catch{setError('Could not save or load announcements. Refresh and try again.')}
     finally{setBusy(false)}
   }
+  async function removeSavedPoster(d){
+    if(busy||posterBusy||d.poster_removed_at)return
+    if(!window.confirm((d.archived_at?'Retry deleting the saved poster for ':'Archive and permanently delete the saved poster for ')+d.title+'? The title and message history will be kept.'))return
+    setBusy(true);setError('');setNotice('')
+    try{
+      const archive=await supabase.rpc('stayb_announcement_admin',{op:'archive_poster',payload:{id:d.id,confirmed:true}})
+      if(archive.error)throw archive.error
+      setData(archive.data)
+      if(draft.id===d.id)newDraft()
+      const {error:removeError}=await supabase.storage.from(posterBucket).remove([posterPath(d.id)])
+      if(removeError)throw removeError
+      const finish=await supabase.rpc('stayb_announcement_admin',{op:'finish_poster_cleanup',payload:{id:d.id}})
+      if(finish.error)throw finish.error
+      setData(finish.data)
+      setNotice('Poster deleted. Announcement history kept.')
+    }catch{setError('Poster cleanup was not confirmed. Refresh saved drafts and retry; no other files were removed.')}
+    finally{setBusy(false)}
+  }
   const rows=data?.rows||[], propertyScope=rows.filter(r=>draft.audience==='all'||r.scope===draft.audience)
   const scope=propertyScope.filter(r=>(draft.recipient_group||'monthly')==='all'||(r.source||'monthly')===(draft.recipient_group||'monthly'))
   const eligible=scope.filter(r=>eligibleRecipient(r,draft.category))
@@ -157,7 +176,7 @@ export default function AnnouncementAdmin(){
         {posterBusy&&<p role="status" className="text-xs text-slate2">Opening image…</p>}
         {posterPreview&&<img src={posterPreview} alt="Announcement poster preview" className="max-h-56 max-w-full rounded-xl border border-border object-contain"/>}
         {draft.media&&<button type="button" disabled={busy||posterBusy} className="text-sm font-medium text-red-700" onClick={()=>{setPoster(null);setPosterDirty(true);change('media',false)}}>Remove poster</button>}
-        <p className="text-xs text-slate2">Saved privately with the draft. Automatic delivery still requires an approved image template.</p>
+        <p className="text-xs text-slate2">Saved temporarily with the draft. Delete the stored poster from saved announcements when it’s no longer needed.</p>
       </div>
       {data&&<div className="rounded-xl bg-mist p-3">
         <p className="font-semibold">{scope.length} contacts · {eligible.length} eligible</p>
@@ -203,8 +222,15 @@ export default function AnnouncementAdmin(){
         <p className="text-xs text-slate2">Bot sending is not enabled yet. Approved templates and confirmed recipient permission are required. Drafts are not sent.</p>
       </div>
       {data?.drafts?.length>0&&<div className="border-t border-border pt-3">
-        <button type="button" className="flex w-full items-center justify-between font-semibold" aria-expanded={history} onClick={()=>setHistory(!history)}>Saved drafts · {data.drafts.length}<ChevronDown size={16}/></button>
-        {history&&<div className="mt-2 divide-y divide-border">{data.drafts.map(d=><button type="button" key={d.id} className="block w-full py-3 text-left" disabled={busy||posterBusy} onClick={()=>openDraft(d)}><span className="font-semibold">{d.title}</span><span className="block text-xs text-slate2">{categoryLabel(d.category)} · {audienceLabel(d.audience)} · {groupLabel(d.recipient_group)} · Draft</span></button>)}</div>}
+        <button type="button" className="flex w-full items-center justify-between font-semibold" aria-expanded={history} onClick={()=>setHistory(!history)}>Saved announcements · {data.drafts.length}<ChevronDown size={16}/></button>
+        {history&&<div className="mt-2 divide-y divide-border">{data.drafts.map(d=><div key={d.id} className="flex flex-wrap items-center gap-x-3 py-2">
+          <div className="min-w-0 flex-1">
+            {d.archived_at?<p className="break-words font-semibold">{d.title}</p>:<button type="button" className="min-h-11 break-words text-left font-semibold" disabled={busy||posterBusy} onClick={()=>openDraft(d)}>{d.title}</button>}
+            <p className="text-xs text-slate2">{categoryLabel(d.category)} · {audienceLabel(d.audience)} · {groupLabel(d.recipient_group)} · {d.poster_removed_at?'Poster deleted':d.archived_at?'Cleanup pending':'Draft'}</p>
+            {d.archived_at&&d.body&&<details className="mt-1 text-xs text-slate2"><summary>Message</summary><p className="mt-1 whitespace-pre-wrap break-words">{d.body}</p></details>}
+          </div>
+          {(d.media||d.archived_at)&&!d.poster_removed_at&&<button type="button" className="min-h-11 shrink-0 text-xs font-semibold text-red-700" disabled={busy||posterBusy} onClick={()=>removeSavedPoster(d)}>{d.archived_at?'Retry cleanup':'Delete poster'}</button>}
+        </div>)}</div>}
       </div>}
     </div>}
   </section>

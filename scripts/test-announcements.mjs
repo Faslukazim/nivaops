@@ -112,6 +112,45 @@ await as(staff)
 await assert.rejects(call('list'),/Manager access required/)
 await as(owner)
 
+// Simulate Storage metadata and the normal manager-only poster policies.
+// The binary is removed through the Storage API, never SQL in production.
+await db.exec(`create schema storage;create schema stayb_admission_private;
+create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+create table storage.objects(bucket_id text,name text);
+alter table storage.objects enable row level security;
+create function stayb_admission_private.is_manager() returns boolean language sql stable security definer as $$select exists(select from public.memberships where user_id=auth.uid() and organization_id='${org}' and role in ('owner','manager'))$$;`)
+await db.exec(fs.readFileSync('supabase/migrations/20261222115952_stayb_announcement_posters.sql','utf8'))
+const cleanupMigration=fs.readdirSync('supabase/migrations').find(f=>f.endsWith('_stayb_announcement_poster_cleanup.sql'))
+await db.exec(fs.readFileSync('supabase/migrations/'+cleanupMigration,'utf8'))
+const disposable=await call('save',{category:'notice',audience:'all',recipient_group:'all',title:'Poster-only history',body:'',media:true})
+const disposableId=disposable.saved
+const objectPath=disposableId+'/poster.jpg'
+await db.query('insert into storage.objects values($1,$2)',['stayb-announcement-posters',objectPath])
+const allowed=async()=> (await db.query('select stayb_admission_private.can_write_announcement_poster($1) v',[objectPath])).rows[0].v
+assert.equal(await allowed(),true)
+await assert.rejects(call('archive_poster',{id:disposableId}),/Confirm poster deletion/)
+await assert.rejects(call('finish_poster_cleanup',{id:disposableId}),/Archive poster first/)
+await as(staff)
+await assert.rejects(call('archive_poster',{id:disposableId,confirmed:true}),/Manager access required/)
+await as(owner)
+let archived=await call('archive_poster',{id:disposableId,confirmed:true})
+assert.ok(archived.drafts.find(d=>d.id===disposableId).archived_at)
+assert.equal(await allowed(),false)
+await assert.rejects(call('save',{id:disposableId,category:'notice',audience:'all',title:'Replace poster',body:'',media:true}),/archived/)
+await assert.rejects(call('finish_poster_cleanup',{id:disposableId}),/Poster is still stored/)
+// Synthetic deletion represents successful Storage API removal.
+await db.query('delete from storage.objects where bucket_id=$1 and name=$2',['stayb-announcement-posters',objectPath])
+await call('archive_poster',{id:disposableId,confirmed:true})
+const cleaned=await call('finish_poster_cleanup',{id:disposableId})
+const item=cleaned.drafts.find(d=>d.id===disposableId)
+assert.equal(item.media,false)
+assert.equal(item.title,'Poster-only history')
+assert.equal(item.body,'')
+assert.equal(item.recipient_group,'all')
+assert.ok(item.poster_removed_at)
+assert.equal((await call('finish_poster_cleanup',{id:disposableId})).drafts.find(d=>d.id===disposableId).poster_removed_at,item.poster_removed_at)
+assert.equal((await call('list')).rows.find(r=>r.stay===booking).duplicate,true)
+await assert.rejects(call('send',{}),/Invalid action/)
 await db.exec('set role anon')
 await assert.rejects(call('list'),/permission denied/)
 await db.close()
