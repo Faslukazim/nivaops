@@ -27,11 +27,14 @@ async function preparePoster(file){
     throw Error('Image is too large')
   }finally{URL.revokeObjectURL(url)}
 }
-const empty={title:'',body:'',category:'notice',audience:'all',media:false}
+const empty={title:'',body:'',category:'notice',audience:'all',recipient_group:'all',media:false}
 const field='mt-1 block min-w-0 w-full rounded-xl border border-border bg-white p-3 text-sm text-ink'
 const primary='min-h-11 rounded-xl bg-green px-4 py-2 text-sm font-semibold text-white disabled:opacity-50'
 const categoryLabel=c=>c==='marketing'?'Greetings':'Resident notice'
 const audienceLabel=a=>({all:'Both properties',stayb:'StayB',elite:'StayB Elite'})[a]
+const groupLabel=g=>({all:'Everyone',monthly:'Monthly residents',booking:'Confirmed bookings',short:'Short stays'})[g||'monthly']
+const contactLabel=g=>({monthly:'Monthly',booking:'Booked',short:'Short stay'})[g||'monthly']
+const displayDate=d=>d?new Date(d+'T12:00Z').toLocaleDateString('en-IN',{day:'numeric',month:'short',timeZone:'Asia/Kolkata'}):''
 export const eligibleRecipient=(row,category)=>Boolean(row.phone && !row.duplicate && row[category]===true)
 export default function AnnouncementAdmin(){
   const [visible,setVisible]=useState(false),[data,setData]=useState(null),[draft,setDraft]=useState(empty)
@@ -117,16 +120,18 @@ export default function AnnouncementAdmin(){
     }catch{setError('Could not save or load announcements. Refresh and try again.')}
     finally{setBusy(false)}
   }
-  const rows=data?.rows||[], scope=rows.filter(r=>draft.audience==='all'||r.scope===draft.audience)
+  const rows=data?.rows||[], propertyScope=rows.filter(r=>draft.audience==='all'||r.scope===draft.audience)
+  const scope=propertyScope.filter(r=>(draft.recipient_group||'monthly')==='all'||(r.source||'monthly')===(draft.recipient_group||'monthly'))
   const eligible=scope.filter(r=>eligibleRecipient(r,draft.category))
   const invalid=scope.filter(r=>!r.phone||r.duplicate).length
-  const noConsent=scope.length-eligible.length-invalid
+  const noConsent=scope.filter(r=>r.phone&&!r.duplicate&&r[draft.category]==null).length
+  const optedOut=scope.filter(r=>r.phone&&!r.duplicate&&r[draft.category]===false).length
   const filtered=scope.filter(r=>(r.name+' '+r.building+' '+r.room+' '+(r.phone?.slice(-4)||'')).toLowerCase().includes(query.toLowerCase()))
   const change=(key,value)=>{setDraft(p=>({...p,[key]:value}));setNotice('')}
   async function permission(row,value){
     const allowed=value==='yes'?true:value==='no'?false:null
     if(allowed===true&&!window.confirm('Has '+row.name+' agreed to receive '+categoryLabel(draft.category).toLowerCase()+' from StayB on this WhatsApp number? Only confirm recorded permission.'))return
-    await run('consent',{stay:row.stay,phone:row.phone,category:draft.category,allowed,verified:allowed===true})
+    await run('consent',{stay:row.stay,source:row.source||'monthly',phone:row.phone,category:draft.category,allowed,verified:allowed===true})
   }
   return <section className="rounded-2xl border border-border bg-white p-4">
     <button type="button" className="flex w-full items-center justify-between gap-2 text-left font-semibold" aria-expanded={visible}
@@ -141,6 +146,7 @@ export default function AnnouncementAdmin(){
         <label>Type<select className={field} value={draft.category} onChange={e=>change('category',e.target.value)}><option value="notice">Resident notice</option><option value="marketing">Greetings</option></select></label>
         <label>Audience<select className={field} value={draft.audience} onChange={e=>change('audience',e.target.value)}><option value="all">Both properties</option><option value="stayb">StayB</option><option value="elite">StayB Elite</option></select></label>
       </div>
+      <label className="block">Recipients<select className={field} value={draft.recipient_group||'monthly'} onChange={e=>change('recipient_group',e.target.value)}>{['all','monthly','booking','short'].map(g=><option key={g} value={g}>{groupLabel(g)}</option>)}</select></label>
       <label className="block">Draft title<input className={field} value={draft.title} maxLength={100} placeholder="Mess holiday reminder" onChange={e=>change('title',e.target.value)}/></label>
       <label className="block">Message {draft.media&&<span className="text-slate2">(optional)</span>}<textarea className={field} rows={4} value={draft.body} maxLength={1024} placeholder={draft.media?'Add a caption if needed…':'Dear residents…'} onChange={e=>change('body',e.target.value)}/></label>
       <div className="space-y-2">
@@ -154,15 +160,15 @@ export default function AnnouncementAdmin(){
         <p className="text-xs text-slate2">Saved privately with the draft. Automatic delivery still requires an approved image template.</p>
       </div>
       {data&&<div className="rounded-xl bg-mist p-3">
-        <p className="font-semibold">{scope.length} active residents · {eligible.length} eligible</p>
-        <p className="mt-1 text-xs text-slate2">{noConsent} permission not confirmed · {invalid} numbers to review</p>
-        <p className="mt-1 text-xs text-slate2">Current monthly residents only. Past tenants and short stays are not included.</p>
+        <p className="font-semibold">{scope.length} contacts · {eligible.length} eligible</p>
+        <p className="mt-1 text-xs text-slate2">{noConsent} permission not confirmed · {invalid} numbers to review{optedOut>0?' · '+optedOut+' opted out':''}</p>
+        <p className="mt-1 text-xs text-slate2">{['monthly','booking','short'].map(g=>propertyScope.filter(r=>(r.source||'monthly')===g).length+' '+contactLabel(g).toLowerCase()).join(' · ')}. Past tenants excluded.</p>
         <button type="button" className="mt-3 font-semibold text-tint" onClick={()=>setReview(!review)}>{review?'Hide audience':'Review audience'}</button>
         {review&&<div className="mt-3 space-y-2">
           <input type="search" className={field} aria-label="Find recipient" placeholder="Name or room" value={query} onChange={e=>setQuery(e.target.value)}/>
           <div className="max-h-72 overflow-y-auto">
-            {filtered.map(r=><div key={r.stay} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 border-t border-border py-2">
-              <div><p className="truncate font-medium">{r.name}</p><p className="text-xs text-slate2">{r.building} · {r.room||'Room unknown'}{r.phone?' · ••••'+r.phone.slice(-4):''}</p></div>
+            {filtered.map(r=><div key={(r.source||'monthly')+r.stay} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 border-t border-border py-2">
+              <div><p className="truncate font-medium">{r.name}</p><p className="text-xs text-slate2">{contactLabel(r.source)} · {r.building}{r.room?' · '+r.room:''}{r.source==='booking'&&r.arrival?' · Joins '+displayDate(r.arrival):''}{r.source==='short'&&r.checkout?' · Out '+displayDate(r.checkout):''}{r.phone?' · ••••'+r.phone.slice(-4):''}</p></div>
               {r.phone&&!r.duplicate?<select aria-label={'Permission for '+r.name} className="max-w-[135px] rounded-lg border border-border bg-white p-2 text-xs" disabled={busy}
                 value={r[draft.category]===true?'yes':r[draft.category]===false?'no':'unknown'} onChange={e=>permission(r,e.target.value)}><option value="unknown">Not reviewed</option><option value="yes">Opted in</option><option value="no">Opted out</option></select>:<span className="text-xs text-amber-800">{r.duplicate?'Duplicate number':'Review number'}</span>}
             </div>)}
@@ -198,7 +204,7 @@ export default function AnnouncementAdmin(){
       </div>
       {data?.drafts?.length>0&&<div className="border-t border-border pt-3">
         <button type="button" className="flex w-full items-center justify-between font-semibold" aria-expanded={history} onClick={()=>setHistory(!history)}>Saved drafts · {data.drafts.length}<ChevronDown size={16}/></button>
-        {history&&<div className="mt-2 divide-y divide-border">{data.drafts.map(d=><button type="button" key={d.id} className="block w-full py-3 text-left" disabled={busy||posterBusy} onClick={()=>openDraft(d)}><span className="font-semibold">{d.title}</span><span className="block text-xs text-slate2">{categoryLabel(d.category)} · {audienceLabel(d.audience)} · Draft</span></button>)}</div>}
+        {history&&<div className="mt-2 divide-y divide-border">{data.drafts.map(d=><button type="button" key={d.id} className="block w-full py-3 text-left" disabled={busy||posterBusy} onClick={()=>openDraft(d)}><span className="font-semibold">{d.title}</span><span className="block text-xs text-slate2">{categoryLabel(d.category)} · {audienceLabel(d.audience)} · {groupLabel(d.recipient_group)} · Draft</span></button>)}</div>}
       </div>}
     </div>}
   </section>

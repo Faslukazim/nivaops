@@ -75,6 +75,43 @@ assert.equal(intl.notice,true)
 await db.query('update tenants set phone=$1 where id=$2',['+966501234567',c])
 assert.equal((await call('list')).rows.find(r=>r.stay===c).notice,null)
 
+const booking='00000000-0000-4000-8000-000000000010',short='00000000-0000-4000-8000-000000000011',pastShort='00000000-0000-4000-8000-000000000012',cancelled='00000000-0000-4000-8000-000000000013',request='00000000-0000-4000-8000-000000000014'
+await db.exec(`create table public.beds(id uuid primary key,room_id uuid);
+create table public.bookings(id uuid primary key,organization_id uuid,property_id uuid,room_id uuid,name text,phone text,expected_join_date date,status text,advance_amount numeric,expired_at timestamptz);
+create table public.stayb_requests(id uuid primary key,phone text);
+create table public.stayb_short_stays(id uuid primary key,organization_id uuid,property_id uuid,bed_id uuid,guest_name text,checked_in_at timestamptz,expected_checkout timestamp,checked_out_at timestamptz,source_request_id uuid);
+insert into public.bookings values('${booking}','${org}','${prop}',null,'Booked guest','9000000008',current_date+3,'pending',500,null),
+ ('${cancelled}','${org}','${prop}',null,'Cancelled','9000000009',current_date+3,'cancelled',500,null);
+insert into stayb_requests values('${request}','+971501234568');
+insert into stayb_short_stays values('${short}','${org}','${prop}',null,'Short guest',now(),now()+interval '1 day',null,'${request}'),
+ ('${pastShort}','${org}','${prop}',null,'Past short',now()-interval '2 day',now()-interval '1 day',now()-interval '1 day','${request}');`)
+const audienceMigration=fs.readdirSync('supabase/migrations').find(f=>f.endsWith('_stayb_announcement_all_guests.sql'))
+await db.exec(fs.readFileSync('supabase/migrations/'+audienceMigration,'utf8'))
+result=await call('list')
+assert.deepEqual(result.rows.filter(r=>r.source!=='monthly').map(r=>r.source).sort(),['booking','short'])
+assert.equal(result.rows.find(r=>r.stay===booking).notice,null)
+assert.equal(result.rows.find(r=>r.stay===short).marketing,null)
+await assert.rejects(call('consent',{source:'booking',stay:booking,phone:'9000000008',category:'notice',allowed:true}),/Confirm resident permission/)
+await call('consent',{source:'booking',stay:booking,phone:'9000000008',category:'notice',allowed:true,verified:true})
+await call('consent',{source:'short',stay:short,phone:'+971501234568',category:'notice',allowed:true,verified:true})
+result=await call('list')
+assert.equal(result.rows.find(r=>r.stay===booking).notice,true)
+assert.equal(result.rows.find(r=>r.stay===short).notice,true)
+assert.equal(result.rows.find(r=>r.stay===short).marketing,null)
+await db.exec(`update bookings set phone='9000000099' where id='${booking}'`)
+result=await call('list')
+assert.equal(result.rows.find(r=>r.stay===booking).duplicate,true)
+assert.equal(result.rows.find(r=>r.stay===a).duplicate,true)
+assert.equal(result.rows.find(r=>r.stay===booking).notice,null)
+await assert.rejects(call('consent',{source:'booking',stay:booking,phone:'9000000099',category:'notice',allowed:true,verified:true}),/Current contact/)
+await db.exec(`update stayb_short_stays set checked_out_at=now() where id='${short}'`)
+assert.equal((await call('list')).rows.some(r=>r.stay===short),false)
+result=await call('save',{category:'notice',audience:'all',recipient_group:'booking',title:'Booked guest notice',body:'Update'})
+assert.equal(result.drafts.find(d=>d.id===result.saved).recipient_group,'booking')
+await as(staff)
+await assert.rejects(call('list'),/Manager access required/)
+await as(owner)
+
 await db.exec('set role anon')
 await assert.rejects(call('list'),/permission denied/)
 await db.close()
