@@ -12,6 +12,12 @@ export default function AnnouncementAdmin(){
   const [visible,setVisible]=useState(false),[data,setData]=useState(null),[draft,setDraft]=useState(empty)
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
   const [query,setQuery]=useState(''),[review,setReview]=useState(false),[history,setHistory]=useState(false)
+  const [readiness,setReadiness]=useState(null),[checking,setChecking]=useState(false)
+  async function checkBot(){
+    setChecking(true);setReadiness(null)
+    try{const {data,error}=await supabase.functions.invoke('stayb-announcement-readiness',{body:{}});setReadiness(error?{state:'template_access_unavailable'}:data)}
+    catch{setReadiness({state:'template_access_unavailable'})}finally{setChecking(false)}
+  }
   async function run(op,payload={}){
     if(busy)return
     setBusy(true);setError('');setNotice('')
@@ -73,7 +79,15 @@ export default function AnnouncementAdmin(){
         <button type="button" className="min-h-11 font-semibold text-tint" disabled={!draft.body.trim()} onClick={async()=>{try{await navigator.clipboard.writeText(draft.body);setNotice('Message copied. Nothing sent.')}catch{setNotice('Select the message to copy it.')}}}>Copy text</button>
         {draft.id&&<button type="button" className="min-h-11 text-slate2" onClick={()=>setDraft(empty)}>New</button>}
       </div>
-      <p className="text-xs text-slate2">Bot sending is not enabled yet. Approved WhatsApp templates and confirmed recipient permission are required. Drafts are not sent.</p>
+      <div className="border-t border-border pt-3 space-y-2">
+        <button type="button" className="font-semibold text-tint min-h-11" onClick={checkBot} disabled={checking}>{checking?'Checking Meta…':'Check bot template access'}</button>
+        {readiness&&<div role="status" className="text-xs text-slate2">
+          {readiness.state==='verified'?<><p>StayB notification number verified. {readiness.approved.length} approved utility or marketing templates{readiness.complete?' found.':' shown; list may be incomplete.'}</p>
+            {readiness.approved.length>0&&<details className="mt-2"><summary className="cursor-pointer">Approved templates</summary><ul className="mt-1 max-h-40 overflow-y-auto">{readiness.approved.map(t=><li key={t.name+t.language} className="py-1 break-all">{t.name} · {t.category} · {t.language}{t.format==='IMAGE'?' · Image':''}</li>)}</ul></details>}</>:
+            <p>{readiness.state==='account_unverified'?'The template account does not yet match the StayB notification number.':readiness.state==='missing_token'?'The notification bot token is not available.':'Meta template access could not be verified.'}</p>}
+        </div>}
+        <p className="text-xs text-slate2">Bot sending is not enabled yet. Approved templates and confirmed recipient permission are required. Drafts are not sent.</p>
+      </div>
       {data?.drafts?.length>0&&<div className="border-t border-border pt-3">
         <button type="button" className="flex w-full items-center justify-between font-semibold" aria-expanded={history} onClick={()=>setHistory(!history)}>Saved drafts · {data.drafts.length}<ChevronDown size={16}/></button>
         {history&&<div className="mt-2 divide-y divide-border">{data.drafts.map(d=><button type="button" key={d.id} className="block w-full py-3 text-left" onClick={()=>{setDraft(d);setNotice('Draft opened.')}}><span className="font-semibold">{d.title}</span><span className="block text-xs text-slate2">{categoryLabel(d.category)} · {audienceLabel(d.audience)} · Draft</span></button>)}</div>}
