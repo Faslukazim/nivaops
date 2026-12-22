@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { CheckCircle2, Loader2 } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import { callStaybDriveId, driveShortStayEnabled, encodeShortStayId } from './lib/staybDriveId'
 import './shortStayRequest.css'
@@ -128,6 +129,16 @@ export default function ShortStayRequest() {
   const [busy,setBusy]=useState(false)
   const posting=useRef(false)
   const driveAttempt=useRef(null)
+  const redirectTimer=useRef(null)
+  useEffect(()=>{
+    if(!sent&&!recovery)return
+    window.scrollTo(0,0)
+    if(!sent)return
+    redirectTimer.current=window.setTimeout(()=>{
+      try { window.location.assign(sent) } catch { /* The saved confirmation has a manual WhatsApp link. */ }
+    },1800)
+    return ()=>window.clearTimeout(redirectTimer.current)
+  },[sent,recovery])
   const price=getShortStayPrice(form.room,form.food,form.arrival,form.checkout)
   const estimate=timePattern.test(form.arrivalTime)?getShortStayEstimate(price,earlyCheckInAddsNight(form.arrivalTime),false):null
   const change=(key,value)=>setForm(prev=>({
@@ -168,7 +179,7 @@ export default function ShortStayRequest() {
       driveAttempt.current=null
       const url=shortStayWhatsApp(payload)
       setSent(url)
-      try { window.location.assign(url) } catch { /* The saved confirmation has a manual WhatsApp link. */ }
+      // Show the saved confirmation before continuing to WhatsApp.
     }catch{setError('Could not save the request. Try again or message StayB on WhatsApp.')}
     finally{posting.current=false;setBusy(false)}
   }
@@ -181,11 +192,12 @@ export default function ShortStayRequest() {
         <p className="text-sm text-[#d7dac6]">This number already has an open request for that date. Continue on WhatsApp to follow up.</p>
         <a className={button} href={recovery}>Continue on WhatsApp</a>
         <button type="button" className="min-h-11 text-sm underline" onClick={()=>setRecovery('')}>Edit details</button>
-      </div> : sent ? <div className="mt-4 space-y-3" role="status">
-        <h2 className="text-lg font-semibold">Request received</h2>
-        <p className="text-sm text-[#d7dac6]">Send the prepared WhatsApp message to confirm the final amount and get payment details.</p>
-        <a className={button} href={sent}>Continue on WhatsApp</a>
-      </div> : <form onSubmit={submit} className="mt-3 space-y-3">
+      </div> : sent ? <div className="mt-5 space-y-4 rounded-xl border border-[#5b614d] p-5 text-center" role="status">
+        <CheckCircle2 className="mx-auto text-[#e8cd3e]" size={36} aria-hidden="true"/>
+        <h2 className="text-xl font-semibold">Request received</h2>
+        <p className="text-sm text-[#d7dac6]">Your details are saved. Continue on WhatsApp for payment.</p>
+        <a className={button} href={sent} onClick={()=>window.clearTimeout(redirectTimer.current)}>Continue on WhatsApp</a>
+      </div> : <form onSubmit={submit} aria-busy={busy} className="mt-3 space-y-3">
         <p className="text-sm text-[#d7dac6]">10 a.m. check-in · 11 a.m. checkout</p>
         <label className="block text-sm font-semibold">Room &amp; meals <span className="font-normal text-[#d7dac6]">· Four sharing</span>
           <select className={field} aria-label="Room and meals" value={form.room+'-'+form.food} onChange={e=>{
@@ -223,7 +235,8 @@ export default function ShortStayRequest() {
           <strong>{amount(estimate.total)}</strong>
         </div>}
         {error&&<p role="alert" className="text-sm text-[#ffb4a9]">{error}</p>}
-        <button className={button} type="submit" disabled={busy||!price}>{busy?'Saving…':'Continue on WhatsApp'}</button>
+        {busy&&<p role="status" className="text-center text-sm text-[#d7dac6]">Uploading your ID and saving your request. Please wait.</p>}
+        <button className={button+' items-center gap-2'} type="submit" disabled={busy||!price}>{busy?<><Loader2 size={20} className="motion-safe:animate-spin" aria-hidden="true"/>Saving request…</>:'Continue on WhatsApp'}</button>
         <p className="text-center text-xs text-[#d7dac6]">Final amount and payment details are confirmed on WhatsApp.</p>
       </form>}
     </section>
