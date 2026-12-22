@@ -39,7 +39,7 @@ export function ResidentHome({profile,onMeals,onSignOut}){
       <div className={card}>
         <div className="flex items-center gap-3 pb-4">
           <div className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#efeadf]"><UserRound size={23} strokeWidth={1.6} aria-hidden="true"/></div>
-          <div className="min-w-0"><p className="break-words font-semibold">{profile.name}</p><p className="text-xs font-medium text-[#42684c]">Active resident</p></div>
+          <div className="min-w-0"><p className="break-words font-semibold">{profile.name}</p><p className="text-xs font-medium text-[#42684c]">{profile.test?'Test profile · no real bed assigned':'Active resident'}</p></div>
         </div>
         <dl className="divide-y divide-[#e6e4db]">{details.map(([Icon,label,value])=><div key={label} className="flex items-center justify-between gap-3 py-3">
           <dt className="flex items-center gap-2 text-sm text-[#566158]"><Icon size={17} strokeWidth={1.6} aria-hidden="true"/>{label}</dt><dd className="min-w-0 break-words text-right text-sm font-semibold">{value}</dd>
