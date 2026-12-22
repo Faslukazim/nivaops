@@ -67,7 +67,7 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
  const heading=useRef(null);
  useEffect(()=>{
   if(!openMatchesRequest)return;
-  setFilter('attention');setEditing(null);setLimit(8);reload(n=>n+1);
+  setFilter(openMatchesRequest.filter==='all'?'all':'attention');setEditing(null);setLimit(8);reload(n=>n+1);
  },[openMatchesRequest]);
  useEffect(()=>{
   if(!websiteRequest)return;

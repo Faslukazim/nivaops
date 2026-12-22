@@ -1,4 +1,4 @@
-const CACHE = 'nivaops-static-v4';
+const CACHE = 'nivaops-static-v5';
 const OFFLINE_URL = '/offline.html';
 
 self.addEventListener('install', event => {
@@ -42,5 +42,26 @@ self.addEventListener('fetch', event => {
       await cache.put(request, response.clone()).catch(() => {});
     }
     return response;
+  })());
+});
+
+self.addEventListener('push', event => {
+  let payload={};
+  try{payload=event.data?.json()||{}}catch{}
+  // Do not display resident contact or payment details in a lock-screen preview.
+  const title=typeof payload.title==='string'?payload.title.slice(0,80):'NivaOps enquiry alert';
+  const body=typeof payload.body==='string'?payload.body.slice(0,220):'Review new enquiries in NivaOps.';
+  const tag=payload.tag==='stayb-test'?'stayb-test':'stayb-enquiry';
+  event.waitUntil(self.registration.showNotification(title,{body,tag,icon:'/icon-192.png',badge:'/icon-192.png',data:{url:payload.url==='/?enquiries=1&view=waiting'?'/?enquiries=1&view=waiting':'/?enquiries=1'}}));
+});
+self.addEventListener('notificationclick',event=>{
+  event.notification.close();
+  const path=event.notification.data?.url==='/?enquiries=1&view=waiting'?'/?enquiries=1&view=waiting':'/?enquiries=1';
+  const url=new URL(path,self.location.origin).href;
+  event.waitUntil((async()=>{
+    const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    const client=windows.find(w=>new URL(w.url).origin===self.location.origin);
+    if(client){try{await client.navigate(url);await client.focus();return;}catch{}}
+    await self.clients.openWindow(url);
   })());
 });

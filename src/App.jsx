@@ -7,6 +7,7 @@ import { ReceiptFields } from './components/ui';
 import { MessageDialog, stayBOrg } from './BookingWhatsApp'
 import MealAdmin from './MealAdmin'
 import AnnouncementAdmin from './AnnouncementAdmin'
+import EnquiryPushSettings, {disableEnquiryPushOnSignOut} from './components/EnquiryPushSettings'
 import MenuAction from './components/MenuAction';
 import { FormHeading, FormSection } from './components/FormHeading';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
@@ -2238,7 +2239,7 @@ function ListingSettings({ property }) {
 function TenantsPage({
   tenants, properties, selectedPropertyId, editingTenant, saving, roomPrefill, onViewTenant,
   onAddBooking, onAddTenant, onUpdateTenant, onCancelEdit, onReadmit, onReturnDeposit, onForfeitDeposit,
-  onAddDayGuest, onUndoVacate, canDelete, canRecordMoveIn, enquiryOpenRequest, onShortConfirmed,
+  onAddDayGuest, onUndoVacate, canDelete, canRecordMoveIn, canManagePush, enquiryOpenRequest, onShortConfirmed,
 }) {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -2343,6 +2344,7 @@ function TenantsPage({
         <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink px-0.5 pt-1">Tenants</h1>
         {!showForm && <MealAdmin key={selectedPropertyId} propertyId={selectedPropertyId}/>}
         {!showForm && canRecordMoveIn && properties.some(p=>p.organization_id===stayBOrg&&!p.is_demo) && <AnnouncementAdmin/>}
+        {!showForm && canManagePush && <EnquiryPushSettings/>}
         {(!showForm || enquiryOpenRequest) && <Requests canDelete={canDelete} key={selectedPropertyId} propertyId={selectedPropertyId} onOpen={onAddBooking} openMatchesRequest={enquiryOpenRequest} onShortConfirmed={onShortConfirmed}/>}
         <section aria-label="Tenant directory" className="today-deck space-y-4 rounded-[22px] p-4 sm:p-5">
           <div aria-live="polite" className="flex flex-wrap items-baseline gap-x-2 text-slate2">
@@ -2596,6 +2598,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   const isOwner = role === 'owner';
   const canDelete = role !== 'staff';
   const [page, setPage] = useState(() => {
+    if (new URLSearchParams(window.location.search).get('enquiries')==='1') return 'tenants';
     const saved = localStorage.getItem('stayops_page');
     // 'payments' is now 'finance' — migrate old saved value
     if (saved === 'payments') return 'finance';
@@ -2618,7 +2621,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   const [enteringPage, setEnteringPage] = useState(page);
   const [roomsVersion, setRoomsVersion] = useState(0);
   const [financeOpenRequest, setFinanceOpenRequest] = useState(null);
-  const [enquiryOpenRequest, setEnquiryOpenRequest] = useState(null);
+  const [enquiryOpenRequest, setEnquiryOpenRequest] = useState(()=>new URLSearchParams(window.location.search).get('enquiries')==='1'?{filter:new URLSearchParams(window.location.search).get('view')==='waiting'?'all':'attention'}:null);
   const financeSettings = useRef(null);
   const [hasRooms, setHasRooms] = useState(false);
   const [viewingTenantId, setViewingTenantId] = useState(null);
@@ -2729,6 +2732,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   const navHistory = useRef([page]);
 
   useEffect(() => { if (page !== 'tenants') setEnquiryOpenRequest(null); }, [page]);
+  useEffect(()=>{const url=new URL(window.location.href);if(url.searchParams.get('enquiries')==='1'){url.searchParams.delete('enquiries');url.searchParams.delete('view');window.history.replaceState(window.history.state,'',url);}},[]);
 
   function navigateTo(newPage) {
     if (newPage === page) return;
@@ -3190,7 +3194,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         onPropertyChange={page === 'rooms' ? openPropertyRooms : changeProperty}
         onOpenPropertyRooms={openPropertyRooms}
         loadingProperties={loadingProperties}
-        onSignOut={onSignOut}
+        onSignOut={onSignOut?async()=>{if(isOwner&&businessProperties.some(p=>p.organization_id===stayBOrg&&!p.is_demo))await disableEnquiryPushOnSignOut();onSignOut();}:undefined}
         isAdmin={isAdmin}
         onOpenAdmin={onOpenAdmin}
         canAddProperty={canAddProperty}
@@ -3315,6 +3319,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   editingTenant={editingTenant}
                   saving={saving}
                   roomPrefill={roomPrefill}
+                  canManagePush={isOwner && businessProperties.some(p=>p.organization_id===stayBOrg&&!p.is_demo)}
                   enquiryOpenRequest={page === 'tenants' ? enquiryOpenRequest : null}
                   onViewTenant={setViewingTenantId}
                   onAddBooking={handleNewBooking}
