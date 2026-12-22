@@ -66,10 +66,11 @@ function formatJoinDate(dateStr) {
 
 function RoomCard({ room, isSelected, onClick }) {
   const occupied = room.beds.filter(b => b.tenant).length;
+  const shortCount = room.beds.filter(b => b.shortStay).length;
   const reserved = room.beds.filter(b => !b.tenant && b.booking).length;
-  const vacant = room.beds.length - occupied - reserved;
+  const vacant = room.beds.filter(b=>b.status==='available'&&!b.tenant&&!b.booking&&!b.shortStay).length;
   const unpaid = room.beds.filter(b => b.tenant && (b.rentPayment ? b.rentPayment.status !== 'paid' : b.occupancy?.payment_status === 'Unpaid')).length;
-  const isEmpty = occupied === 0 && reserved === 0;
+  const isEmpty = occupied === 0 && reserved === 0 && shortCount===0;
   const notices = room.beds.filter(b => b.tenant && b.occupancy?.notice_end_date).length;
   return (
     <button
@@ -90,11 +91,11 @@ function RoomCard({ room, isSelected, onClick }) {
         </span>
       </div>
       <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-slate2">
-        <span>{isAcRoom(room.id) && <span className="font-medium text-ink">{fmt(AC_MONTHLY_RENT)}/bed · </span>}{occupied} occupied · {vacant} vacant{reserved > 0 ? ` · ${reserved} reserved` : ''}{notices > 0 && <span className="font-semibold text-amber"> · {notices} on notice</span>}</span>
+        <span>{isAcRoom(room.id) && <span className="font-medium text-ink">{fmt(AC_MONTHLY_RENT)}/bed · </span>}{occupied} monthly · {vacant} free{shortCount>0?' · '+shortCount+' short stay':''}{reserved > 0 ? ` · ${reserved} reserved` : ''}{notices > 0 && <span className="font-semibold text-amber"> · {notices} on notice</span>}</span>
         <span className="flex flex-wrap gap-1" aria-hidden="true">
           {room.beds.map(bed => (
             <span key={bed.id}
-              className={`h-2.5 w-3.5 rounded-[3px] ${bed.occupancy?.notice_end_date ? 'bed-on-notice' : ''} ${bed.tenant && bed.booking ? 'has-next-booking' : ''} ${bed.tenant ? (bed.rentPayment?.status==='unpaid'?'bg-due':'bed-paid') : bed.booking ? 'bed-booked' : 'border border-slate2/40 bg-white'}`} />
+              className={`h-2.5 w-3.5 rounded-[3px] ${bed.occupancy?.notice_end_date ? 'bed-on-notice' : ''} ${bed.tenant && bed.booking ? 'has-next-booking' : ''} ${bed.shortStay?'bg-blue-500':bed.tenant ? (bed.rentPayment?.status==='unpaid'?'bg-due':'bed-paid') : bed.booking ? 'bed-booked' : 'border border-slate2/40 bg-white'}`} />
           ))}
         </span>
       </div>
@@ -240,6 +241,11 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
   const [confirmDeleteBed, setConfirmDeleteBed] = useState(false);
   const [confirmCancelBooking, setConfirmCancelBooking] = useState(false);
 
+  if (bed.shortStay) return <div className="flex items-start gap-3 px-4 py-3 text-sm">
+    <span className="rounded-lg bg-blue-50 px-2 py-1 text-blue-700">{bed.bed_number}</span>
+    <div><p className="font-semibold">{bed.shortStay.guest_name}</p><p className="text-xs text-slate2">Short stay · Monthly vacancy</p>
+    <p className="text-xs text-slate2">Expected checkout: {bed.shortStay.expected_checkout?.slice(0,10)} {bed.shortStay.expected_checkout?.slice(11,16)} IST</p>
+    <p className="text-xs text-slate2">Confirm checkout in Today grid.</p></div></div>;
   if (!tenant) {
     // Booked bed
     if (booking) {
@@ -497,9 +503,10 @@ function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId,
 
   const toast = useToast();
   const occupied = room.beds.filter(b => b.tenant).length;
+  const shortCount = room.beds.filter(b => b.shortStay).length;
   const reserved = room.beds.filter(b => !b.tenant && b.booking).length;
   const capacity = room.beds.length;
-  const vacant = capacity - occupied - reserved;
+  const vacant = room.beds.filter(b=>b.status==='available'&&!b.tenant&&!b.booking&&!b.shortStay).length;
   const unpaid = room.beds.filter(b => b.tenant && (b.rentPayment ? b.rentPayment.status !== 'paid' : b.occupancy?.payment_status === 'Unpaid')).length;
   const revenue = room.beds.reduce((s, b) => s + Number(b.occupancy?.monthly_rent || 0), 0);
   const pendingAmt = room.beds
@@ -657,7 +664,7 @@ function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId,
               </div>
             )}
           </div>
-          <p className="mt-1 text-sm text-slate2">{room.property?.name} · {occupied} occupied · {vacant} vacant{reserved > 0 ? ` · ${reserved} reserved` : ''}</p>
+          <p className="mt-1 text-sm text-slate2">{room.property?.name} · {occupied} monthly · {vacant} free{shortCount>0?' · '+shortCount+' short stay':''}{reserved > 0 ? ` · ${reserved} reserved` : ''}</p>
           <div className="mt-3 flex flex-wrap gap-2 text-xs font-medium tabular-nums">
             {isAcRoom(room.id) && <span className="rounded-md border border-border bg-white px-2 py-1">AC · {fmt(AC_MONTHLY_RENT)} / bed / month</span>}
             {revenue > 0 && <span className="rounded-md border border-border bg-white px-2 py-1">{fmt(revenue)} / month</span>}
@@ -671,7 +678,7 @@ function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId,
               Assign bed
             </Btn>
           )}
-          {occupied === 0 && (
+          {occupied === 0 && shortCount===0 && (
             confirmDelete ? (
               <ConfirmInline
                 message={`Delete Room ${room.room_number}?`}
@@ -856,7 +863,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
   const scopedRooms = useMemo(() => scopedProperty ? rooms.filter(room => room.property.id === scopedProperty.id) : rooms, [scopedProperty, rooms]);
   const visibleRooms = scopedRooms.filter(room =>
     (`${room.property.name} room ${room.room_number}`.toLowerCase().includes(search) || room.beds.some(bed => [bed.tenant,bed.booking].some(person=>person?.name?.toLowerCase().includes(search)))) &&
-    (roomFilter === 'all' || (roomFilter === 'vacant' && room.beds.some(b => !b.tenant && !b.booking && b.status === 'available')) || (roomFilter === 'notice' && room.beds.some(b => b.tenant && b.occupancy?.notice_end_date)))
+    (roomFilter === 'all' || (roomFilter === 'vacant' && room.beds.some(b => b.shortStay || (!b.tenant && !b.booking && b.status === 'available'))) || (roomFilter === 'notice' && room.beds.some(b => b.tenant && b.occupancy?.notice_end_date)))
   );
 
   // Never render actions for a room excluded by the current search or filter.
@@ -933,7 +940,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
     }, 0);
     const occupied = scopedRooms.reduce((s, r) => s + r.beds.filter(b => b.tenant).length, 0);
     const { available, expected } = getAvailability(scopedRooms, dateInIndia());
-    return { totalBeds, occupied, vacant: available.length, notices: expected.length };
+    return { totalBeds, occupied, vacant: available.length, notices: expected.length, shortCount:scopedRooms.reduce((n,r)=>n+r.beds.filter(b=>b.shortStay).length,0) };
   }, [scopedRooms, scopedProperties]);
 
   const allBookedBeds = useMemo(() => {
@@ -1008,7 +1015,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
           <span className="font-medium text-slate2">{stats.vacant === 1 ? 'bed' : 'beds'} available now</span>
         </div>
         <p className="mt-2 text-[13px] text-slate2">
-          <strong className="font-semibold text-ink">{occupancy}% occupied</strong>
+          <strong className="font-semibold text-ink">{occupancy}% monthly occupied</strong>{stats.shortCount>0&&<span> · {stats.vacant+stats.shortCount} monthly vacancies</span>}
           {' · '}{stats.totalBeds} {stats.totalBeds === 1 ? 'bed' : 'beds'} across {scopedRooms.length} {scopedRooms.length === 1 ? 'room' : 'rooms'}
         </p>
         <div aria-hidden="true" className="mt-4 grid h-3 grid-cols-[repeat(24,minmax(0,1fr))] gap-[3px]">
@@ -1019,7 +1026,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
           ))}
         </div>
         <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-slate2">
-          {[[ 'Occupied', stats.occupied, 'bg-paid' ], [ 'On notice', stats.notices, 'bg-due' ], [ 'Booked', allBookedBeds.length, 'border border-dashed border-booked' ]].map(([label, count, color]) => (
+          {[[ 'Occupied', stats.occupied, 'bg-paid' ],...(stats.shortCount?[['Short stay',stats.shortCount,'bg-blue-500']]:[]), [ 'On notice', stats.notices, 'bg-due' ], [ 'Booked', allBookedBeds.length, 'border border-dashed border-booked' ]].map(([label, count, color]) => (
             <span key={label} className="flex items-center gap-1.5">
               <span aria-hidden="true" className={`h-2 w-3 rounded-[2px] ${color}`} />
               {label} <strong className="font-semibold tabular-nums text-ink">{count}</strong>

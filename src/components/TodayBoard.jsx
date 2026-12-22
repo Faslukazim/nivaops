@@ -1,3 +1,5 @@
+import { supabase } from '../lib/supabase';
+import { supportsStayBEnquiries } from '../utils/enquiryMatches';
 import { useEffect, useRef, useState } from 'react';
 import { CalendarDays, DoorOpen, ChevronRight, IndianRupee } from 'lucide-react';
 import { fmt } from './ui';
@@ -12,6 +14,7 @@ const BED_STATES = [
   { key: 'late', label: 'Overdue', cell: 'bg-late' },
   { key: 'ok', label: 'Not due yet', cell: 'bg-settled' },
   { key: 'pending', label: 'Rent status not loaded', cell: 'bg-settled' },
+  { key: 'short', label: 'Short stay', cell: 'bg-blue-500' },
   { key: 'book', label: 'Booked', cell: 'bed-booked' },
   { key: 'empty', label: 'Empty', cell: 'border border-ink/30 bg-white' },
 ];
@@ -75,6 +78,7 @@ export function buildModel(data, tenants, properties, ym) {
   const records = data.groups.flatMap(g => g.records);
   const recordByTenant = new Map(records.map(r => [r.tenantId, r]));
   const stateOf = bed => {
+    if (bed.shortStay) return 'short';
     const tenant = tenantByBed.get(bed.id);
     const tenantId = tenant?.id ?? bed.occupancy?.tenant?.id;
     if (!tenantId && bed.status !== 'occupied') return bed.status === 'reserved' ? 'book' : 'empty';
@@ -104,7 +108,7 @@ export function buildModel(data, tenants, properties, ym) {
             notice && 'Vacating '+notice,future && 'Booked from '+bed.booking.expected_join_date].filter(Boolean).join(' · ');
           return {
             id: bed.id, number: bed.bed_number, title, state, notice, future,
-            resident: bed.occupancy?.tenant?.name, booking: bed.booking,
+            resident: bed.shortStay?.guest_name ?? bed.occupancy?.tenant?.name, booking: bed.booking, shortStay: bed.shortStay, canStartShort:bed.status==='available'&&!bed.occupancy&&!bed.booking&&!bed.shortStay,
           };
         });
       if (!floors.has(floor)) floors.set(floor, []);
@@ -183,7 +187,7 @@ function RentMeter({ model, month, onOpenRent }) {
   );
 }
 
-export function TodayBoard({ properties, tenants, active, refreshKey, roomRead, onRooms, onBooked, onOpenRent, afterGrid }) {
+export function TodayBoard({ properties, tenants, active, refreshKey, roomRead, onRooms, onBooked, onOpenRent, afterGrid, canManageShort, onShortChanged }) {
   const ym = kolkataToday().slice(0, 7);
   const rooms = roomRead.snapshot;
   const rent = useTodayRent({ rooms, active, refreshKey, ym });
@@ -209,14 +213,52 @@ export function TodayBoard({ properties, tenants, active, refreshKey, roomRead, 
   const rentStatus = rent.value?.status ?? 'loading';
   const data = { groups: rent.value?.groups ?? rooms.groups, rentStatus };
   return <TodayBoardView model={buildModel(data, tenants, properties, ym)} month={month} onBooked={onBooked} onRooms={onRooms}
-    onOpenRent={onOpenRent} afterGrid={afterGrid} rentStatus={rentStatus} onRentRetry={rent.retry} />;
+    onOpenRent={onOpenRent} afterGrid={afterGrid} canManageShort={canManageShort} onShortChanged={onShortChanged} rentStatus={rentStatus} onRentRetry={rent.retry} />;
 }
 
 const shortDate = value => value && new Date(value + 'T12:00:00').toLocaleDateString('en-GB', {
   day: 'numeric', month: 'short', year: 'numeric',
 });
 
-function BedDetails({ title, rows, onClose, onBooked, onRoom, onOpenRoom }) {
+function ShortStayActions({bed,onChanged}){
+  const [editing,setEditing]=useState(false);
+  const [name,setName]=useState('');
+  const [checkout,setCheckout]=useState(()=>{
+    const d=new Date(kolkataToday()+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+1);
+    return d.toISOString().slice(0,10)+'T11:00';
+  });
+  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  const attempt=useRef(null), posting=useRef(false);
+  async function save(event){
+    event?.preventDefault();
+    if(posting.current)return;
+    if(bed.shortStay&&!window.confirm('Confirm the short-stay guest has checked out?'))return;
+    posting.current=true;setBusy(true);setError('');
+    try{
+      const key=JSON.stringify([name.trim(),checkout]);
+      if(!attempt.current||attempt.current.key!==key)attempt.current={key,id:crypto.randomUUID()};
+      const result=bed.shortStay
+        ? await supabase.rpc('stayb_grid_short_checkout',{p_id:bed.shortStay.id})
+        : await supabase.rpc('stayb_grid_short_checkin',{p_id:attempt.current.id,p_bed:bed.id,p_name:name.trim(),p_checkout:checkout});
+      if(result.error)throw result.error;
+      onChanged();
+    }catch(e){setError(e.message||'Could not save. Refresh and retry.')}
+    finally{posting.current=false;setBusy(false)}
+  }
+  return <div className="mt-1">
+    {bed.shortStay?<button type="button" disabled={busy} onClick={save} className="min-h-11 text-sm font-semibold text-blue-700">Confirm short-stay checkout</button>:
+      !editing?<button type="button" className="min-h-11 text-sm font-semibold text-blue-700" onClick={()=>setEditing(true)}>Start short stay</button>:
+      <form onSubmit={save} className="grid gap-2 border-t border-border pt-2">
+        <label className="text-xs font-medium">Guest name<input required minLength={2} maxLength={100} value={name} onChange={e=>setName(e.target.value)} className="mt-1 block w-full rounded-lg border border-border p-2 text-base"/></label>
+        <label className="text-xs font-medium">Expected checkout (IST)<input type="datetime-local" required value={checkout} onChange={e=>setCheckout(e.target.value)} className="mt-1 block w-full min-w-0 max-w-full rounded-lg border border-border p-2 text-base"/></label>
+        <p className="text-xs text-slate2">Only for a guest checking in now. No payment is recorded here.</p>
+        <div className="flex gap-3"><button disabled={busy} type="submit" className="min-h-11 font-semibold text-blue-700">{busy?'Saving…':'Confirm check-in'}</button><button type="button" disabled={busy} onClick={()=>setEditing(false)} className="min-h-11 text-slate2">Cancel</button></div>
+      </form>}
+    {error&&<p role="alert" className="text-sm text-coral">{error}</p>}
+  </div>;
+}
+
+function BedDetails({ title, rows, onClose, onBooked, onRoom, onOpenRoom, canManageShort, onShortChanged }) {
   const dialog = useRef(null);
   useEffect(() => {
     const node = dialog.current;
@@ -236,6 +278,9 @@ function BedDetails({ title, rows, onClose, onBooked, onRoom, onOpenRoom }) {
           <div key={bed.id} className="border-t border-border py-3 text-sm">
             <p className="font-semibold">{property.name} · Room {room.number} · Bed {bed.number}</p>
             <p className="mt-1 text-slate2">{[bed.resident, BED_STATES.find(s => s.key === bed.state).label].filter(Boolean).join(' · ')}</p>
+            {bed.shortStay&&<p className="mt-1 text-blue-700">Monthly vacancy · Checkout expected {bed.shortStay.expected_checkout?.slice(0,10)} at {bed.shortStay.expected_checkout?.slice(11,16)} IST. Free after confirmed checkout.</p>}
+            {canManageShort&&supportsStayBEnquiries(property.id)&&(bed.shortStay||bed.canStartShort)&&
+              <ShortStayActions bed={bed} onChanged={()=>{onClose();onShortChanged?.();}}/>}
             {bed.notice && <p className="mt-1 text-departure">Vacating {shortDate(bed.notice)}</p>}
             {bed.booking && <p className="mt-1 text-reservation">{bed.booking.name || 'Booked'} · Joining {shortDate(bed.booking.expected_join_date)}</p>}
             <div className="flex gap-5 font-semibold text-tint">
@@ -258,7 +303,7 @@ function BedDetails({ title, rows, onClose, onBooked, onRoom, onOpenRoom }) {
   );
 }
 
-export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent, rentStatus = 'ready', onRentRetry, afterGrid }) {
+export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent, rentStatus = 'ready', onRentRetry, afterGrid, canManageShort, onShortChanged }) {
   const [shown, setShown] = useState('all');
   const visible = shown === 'all' ? model.props : model.props.filter(p => p.id === shown);
   const counts = countStates(visible);
@@ -275,7 +320,7 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent, re
     ? beds.filter(x => x.room.id === panel.roomId)
     : beds.filter(x => panel.key === 'book' ? x.bed.booking : x.bed.notice)
       .sort((a, b) => (dateFor(a) || '').localeCompare(dateFor(b) || ''));
-  const staying = counts.paid + counts.due + counts.late + counts.ok + counts.pending;
+  const staying = counts.paid + counts.due + counts.late + counts.ok + counts.pending + counts.short;
   const many = model.props.length > 1;
   return (
     <>
@@ -285,7 +330,8 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent, re
           {staying}<span className="ml-2 font-sans text-[17px] font-medium tracking-normal text-slate2">staying tonight</span>
         </p>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 text-sm text-slate2"><span>
-          <b className="font-semibold text-ink">{counts.empty} available</b> of {total} beds</span>
+          <b className="font-semibold text-ink">{counts.empty} available now</b> of {total} beds</span>
+        {counts.short>0&&<span><b className="font-semibold text-ink">{counts.empty+counts.short} monthly vacancies</b> · {counts.short} short stay</span>}
         {(counts.book > 0 || notices.length > 0) && (
           <div className="flex flex-wrap gap-x-1 text-xs font-semibold min-[390px]:gap-x-2 min-[390px]:text-[13px]">
             {counts.book > 0 && <button type="button" className="flex min-h-11 items-center text-reservation" aria-label={counts.book + (counts.book === 1 ? " upcoming booking" : " upcoming bookings")} onClick={() => setPanel({key:'book'})}>
@@ -305,7 +351,7 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent, re
           title={panel.roomId ? 'Room ' + (rows[0]?.room.number ?? '') : panel.key === 'book' ? 'Upcoming bookings' : 'Upcoming departures'}
           onRoom={panel.roomId ? null : openRoom}
           onOpenRoom={panel.roomId && rows[0] && onRooms ? () => onRooms(rows[0].property.id, panel.roomId) : undefined}
-          onBooked={onBooked} onClose={() => setPanel(null)} />}
+          onBooked={onBooked} canManageShort={canManageShort} onShortChanged={onShortChanged} onClose={() => setPanel(null)} />}
         {many && (
           <div className="mt-4 flex gap-0.5 rounded-[10px] bg-ink/[0.06] p-0.5" role="group" aria-label="Filter the room map by property">
             {[{ id: 'all', name: 'All' }, ...model.props].map(p => (
