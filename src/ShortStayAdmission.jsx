@@ -103,7 +103,17 @@ export default function ShortStayAdmission() {
         saved ? <div role="status" className="mt-5 rounded-2xl bg-[#f8f6ef] p-5 text-[#121914]">
           <h2 className="text-xl font-semibold">Details received</h2><p className="mt-2">Thanks! Follow the check-in instructions agreed on WhatsApp. No payment was taken through this form.</p>
         </div> : !quote ? <p className="mt-5">Please use the individual admission link sent by StayB on WhatsApp. If it has expired, ask for a new one.</p> : !rulesSeen ? <ShortStayRulesIntro onContinue={()=>{setRulesSeen(true);window.scrollTo(0,0)}}/> : <>
-          <dl className="mt-5 space-y-2 rounded-2xl border border-[#5b614d] p-4 text-sm">
+          <form onSubmit={submit} aria-busy={busy} className="mt-5 space-y-5">
+            <fieldset className="space-y-3"><legend className="mb-2 font-semibold">Personal details</legend>
+            <label className="block text-sm font-semibold">Full name
+              <input className={input} name="name" autoComplete="name" required minLength={2} maxLength={100}/>
+            </label>
+            <label className="block text-sm font-semibold">WhatsApp number
+              <input className={input} name="phone" type="tel" autoComplete="tel" required maxLength={22}/>
+            </label>
+            </fieldset>
+            <fieldset className="space-y-3 border-t border-white/15 pt-3"><legend className="font-semibold">Stay details</legend>
+          <dl className="space-y-2 rounded-2xl border border-[#5b614d] p-4 text-sm">
             <div><dt className="inline font-semibold">Check-in: </dt><dd className="inline">{formatShortStayTime(quote.check_in)} IST</dd></div>
             <div><dt className="inline font-semibold">Checkout: </dt><dd className="inline">{formatShortStayTime(quote.check_out)} IST</dd></div>
             <div className="flex justify-between gap-3 border-t border-white/15 pt-2"><dt>Stay price</dt><dd>{amount(quote.stay_price)}</dd></div>
@@ -111,17 +121,13 @@ export default function ShortStayAdmission() {
             {Number(quote.late_fee)>0 && <div className="flex justify-between gap-3"><dt>Late checkout</dt><dd>{amount(quote.late_fee)}</dd></div>}
             <div className="flex justify-between gap-3 border-t border-white/15 pt-2 text-base font-semibold"><dt>Agreed total</dt><dd>{amount(quoteTotal(quote))}</dd></div>
           </dl>
-          <form onSubmit={submit} aria-busy={busy} className="mt-6 space-y-4">
-            <label className="block text-sm font-semibold">Full name
-              <input className={input} name="name" autoComplete="name" required minLength={2} maxLength={100}/>
-            </label>
-            <label className="block text-sm font-semibold">WhatsApp number
-              <input className={input} name="phone" type="tel" autoComplete="tel" required maxLength={22}/>
-            </label>
+            </fieldset>
+            <fieldset className="space-y-3 border-t border-white/15 pt-3"><legend className="font-semibold">Identification</legend>
             <label className="block text-sm font-semibold">Photo ID
               <input className={input+' file:mr-3 file:rounded-lg file:border-0 file:bg-[#f8f6ef] file:px-2 file:py-1 file:text-[#121914]'} name="proof" type="file" accept={types.join(',')} required={!uploaded.current} disabled={busy || uploaded.current}/>
               <span className="mt-1 block text-xs font-normal text-[#d7dac6]">Photo or PDF, up to 5 MB. If using Aadhaar, upload a masked copy.</span>
             </label>
+            </fieldset>
             <ShortStayRulesReview/>
             <p className="text-sm text-[#d7dac6]">Your ID is for StayB staff to review. This form doesn’t reserve a bed or take payment.</p>
             {error && <p role="alert" className="text-sm text-[#ffb4a9]">{error}</p>}
