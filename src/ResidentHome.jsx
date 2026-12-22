@@ -4,7 +4,9 @@ import {supabase} from './lib/supabase'
 
 const residentKey='stayb-resident-portal'
 export function readResidentPass(){
-  const value=new URLSearchParams(location.hash.slice(1)).get('resident')
+  const params=new URLSearchParams(location.hash.slice(1))
+  if(params.has('pass')){sessionStorage.removeItem(residentKey);return null}
+  const value=params.get('resident')
   if(value!==null){
     history.replaceState(null,'',location.pathname+location.search)
     if(/^[a-f0-9]{64}$/.test(value)){sessionStorage.setItem(residentKey,value);return value}
