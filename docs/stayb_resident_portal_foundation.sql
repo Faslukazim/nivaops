@@ -37,8 +37,8 @@ begin
  if not exists(select from public.memberships where user_id=auth.uid() and organization_id='d58a3cb8-9b68-4947-b743-0da9f0e27a41' and role::text in ('owner','manager'))
  then raise exception 'Manager access required';end if;
  if op='issue' then
-   if target is null or not exists(select from public.stayb_roster where stay=target and start_date<=(now() at time zone 'Asia/Kolkata')::date)
-   then raise exception 'Assign the resident before issuing portal access';end if;
+   perform o.id from public.occupancies o join public.stayb_roster r on r.stay=o.id where o.id=target and r.start_date<=(now() at time zone 'Asia/Kolkata')::date for share of o;
+   if not found then raise exception 'Assign the resident before issuing portal access';end if;
    secret:=replace(gen_random_uuid()::text||gen_random_uuid()::text,'-','');
    insert into stayb_admission_private.resident_portal_passes(stay,digest,expires,issued_at,revoked_at)
    values(target,sha256(convert_to(secret,'UTF8')),now()+interval '30 days',now(),null)
