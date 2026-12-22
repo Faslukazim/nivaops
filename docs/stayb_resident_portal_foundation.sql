@@ -1,0 +1,2 @@
+-- Owner approved release; SQL registered in
+-- supabase/migrations/20261222192117_stayb_resident_portal_foundation.sql
