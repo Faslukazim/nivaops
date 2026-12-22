@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client'
 import {Sunrise,Sun,Moon,Check} from 'lucide-react'
 import {supabase} from './lib/supabase'
 import {dateInIndia} from './utils/receiptDate'
+import ResidentPortal,{readResidentPass} from './ResidentHome'
 import './styles.css'
 
 const staff=document.body.dataset.portal==='kitchen'
@@ -69,8 +70,8 @@ function Service({log,meal,save,t,busy}){
   </details>
 }
 
-function Meals(){
-  const [pass,setPass]=useState(getPass)
+function Meals({residentPass,onBack,onSignOut}={}){
+  const [pass,setPass]=useState(()=>residentPass||getPass())
   const [ml,language]=useState(false)
   const [today,tick]=useState(()=>dateInIndia())
   const [date,pick]=useState(()=>dateInIndia())
@@ -131,8 +132,9 @@ function Meals(){
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/15 pb-4">
           <img src="/stayb/logo.png" width="96" height="35" alt="StayB"/>
           <div className="flex gap-3">
+            {onBack&&<button type="button" className="min-h-11 px-2 text-sm" disabled={busy} onClick={onBack}>Home</button>}
             {staff&&<button className="rounded-full border border-white/40 px-4 py-2" onClick={()=>language(!ml)}>{ml?'English':'മലയാളം'}</button>}
-            {pass&&<button disabled={busy} onClick={()=>{sessionStorage.removeItem(key);setPass(null);set(null);fail('')}}>{t('Sign out','പുറത്ത് കടക്കുക')}</button>}
+            {pass&&<button disabled={busy} onClick={()=>{if(onSignOut){onSignOut();return}sessionStorage.removeItem(key);setPass(null);set(null);fail('')}}>{t('Sign out','പുറത്ത് കടക്കുക')}</button>}
           </div>
         </div>
         <h1 className={staff?'text-4xl font-semibold':'text-6xl font-[Instrument_Serif,Georgia,serif]'}>{staff?t('StayB Kitchen','സ്റ്റേബി അടുക്കള'):<>My <em className="text-[#e8cd3e]">StayB</em></>}</h1>
@@ -184,4 +186,9 @@ function Meals(){
   </main>
 }
 
-createRoot(document.getElementById('root')).render(<Meals/>)
+function PortalEntry(){
+  const [residentPass,setResidentPass]=useState(()=>staff?null:readResidentPass())
+  return residentPass?<ResidentPortal pass={residentPass} renderMeals={props=><Meals {...props}/>} onExit={()=>{sessionStorage.removeItem(key);setResidentPass(null)}}/>:<Meals/>
+}
+
+createRoot(document.getElementById('root')).render(<PortalEntry/>)
