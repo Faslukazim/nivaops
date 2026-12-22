@@ -23,3 +23,13 @@ for (const building of ['StayB', 'StayB Elite']) {
 }
 assert.doesNotMatch(buildDraft({...direct,due:0,paid:8500},terms), /Pay via GPay/)
 console.log('PASS both properties use GPay only, including legacy QR data')
+
+// The check-in preview uses the same engine for prior advances and new receipts.
+const {calculateMoveInFinancials}=await import('../src/utils/financialEngine.js')
+const prior={monthlyRent:7500,admissionFee:500,depositAmount:500,bookingAdvance:4000}
+assert.equal(calculateMoveInFinancials(prior).balance,4500)
+assert.equal(calculateMoveInFinancials({...prior,amountCollected:4500}).balance,0)
+assert.equal(calculateMoveInFinancials({...prior,amountCollected:2000}).balance,2500)
+assert.equal(calculateMoveInFinancials({...prior,bookingAdvance:0,amountCollected:4500}).balance,4000)
+assert.equal(calculateMoveInFinancials({...prior,amountCollected:4500}).totalPaid,8500)
+console.log('PASS check-in balance: advance plus new payment, partial and no-advance cases')

@@ -1146,6 +1146,12 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                 depositAmount: form.depositAmount,
                 bookingAdvance: advanceAlreadyPaid + Number(payment),
               });
+              const afterReceipt = calculateMoveInFinancials({
+                monthlyRent: form.monthlyRent, admissionFee: form.admissionFee,
+                depositAmount: form.depositAmount, bookingAdvance: advanceAlreadyPaid,
+                amountCollected: moveInAmount,
+              });
+              const dueBeforeReceipt = Math.max(0, fin.totalCharges - advanceAlreadyPaid);
               return (
                 <div className="today-deck flex flex-col gap-4 rounded-[20px] p-4 sm:p-5">
                   <div>
@@ -1198,6 +1204,10 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                   </label>}
                   {directMoveIn && (
                     <fieldset className="space-y-3 border-t border-border pt-3">
+                      {advanceAlreadyPaid > 0 && <dl className="space-y-1.5 text-sm tabular-nums">
+                        <div className="flex justify-between gap-2 text-slate2"><dt>Advance already received</dt><dd>{fmt(advanceAlreadyPaid,2)}</dd></div>
+                        <div className="flex justify-between gap-2 font-semibold"><dt>Balance before this payment</dt><dd>{fmt(dueBeforeReceipt,2)}</dd></div>
+                      </dl>}
                       <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
                         <input type="checkbox" checked={recordMoveIn}
                           onChange={e=>{setRecordMoveIn(e.target.checked);setPhoneError('');}} />
@@ -1205,11 +1215,11 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                       </label>
                       {collectAtAdmission && <>
                         <label className="block">
-                          <Label>Amount received (₹)</Label>
-                          <input type="number" inputMode="decimal" min="0.01" step="0.01" max={fin.totalCharges-advanceAlreadyPaid}
+                          <Label>New payment received (₹)</Label>
+                          <input type="number" inputMode="decimal" min="0.01" step="0.01" max={dueBeforeReceipt}
                             required value={moveInAmount} onChange={e=>setMoveInAmount(e.target.value)} className={inputCls} />
                         </label>
-                        {Number(moveInAmount)<fin.totalCharges-advanceAlreadyPaid && <label className="block text-sm">Promised date for {fmt(fin.totalCharges-advanceAlreadyPaid-Number(moveInAmount))}
+                        {afterReceipt.balance>0 && <label className="block text-sm">Promised date for {fmt(afterReceipt.balance,2)}
                           <input type="date" required min={dateInIndia()} className={inputCls} value={promise} onChange={e=>setPromise(e.target.value)}/></label>}
                         <ReceiptFields value={moveInReceipt} onChange={setMoveInReceipt} requireMethod />
                         <label className="block">
@@ -1218,9 +1228,9 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                             value={moveInReceipt.date} onChange={e=>setMoveInReceipt(r=>({...r,date:e.target.value}))}
                             className={inputCls} />
                         </label>
-                        {Number(moveInAmount)>0 && Number(moveInAmount)<=fin.totalCharges &&
-                          <p className="text-sm font-semibold" role="status">{Number(moveInAmount)<fin.totalCharges
-                            ? `${fmt(fin.totalCharges-Number(moveInAmount),2)} remaining after this payment` : 'Fully paid after saving'}</p>}
+                        {Number(moveInAmount)>0 && Number(moveInAmount)<=dueBeforeReceipt &&
+                          <p className="text-sm font-semibold" role="status">{afterReceipt.balance>0
+                            ? `${fmt(afterReceipt.balance,2)} remaining after this payment` : 'Fully paid after saving · ₹0 remaining'}</p>}
                       </>}
                     </fieldset>
                   )}
