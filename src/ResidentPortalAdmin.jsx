@@ -60,3 +60,32 @@ export default function ResidentPortalAdmin(){
     </div>
   </details>
 }
+
+export function ResidentInviteButton({resident}){
+  const [link,setLink]=useState('')
+  const [busy,setBusy]=useState(false)
+  const [message,setMessage]=useState('')
+  const posting=useRef(false)
+  async function copyWelcome(){
+    if(posting.current||!resident?.occupancyId)return
+    posting.current=true;setBusy(true);setMessage('')
+    try{
+      let url=link
+      if(!url){
+        const {data,error}=await supabase.rpc('stayb_resident_portal_admin',{op:'issue',target:resident.occupancyId})
+        if(error)throw error
+        if(!data?.secret)throw Error('Could not issue private invite.')
+        url='https://my.staybhostels.in/#resident='+data.secret
+        setLink(url)
+      }
+      const draft='Hi '+resident.name+', welcome to '+(resident.propertyName||'StayB')+'! Use this private My StayB link for your stay details and meals, if included. Keep this link private.\n'+url
+      await navigator.clipboard.writeText(draft);setMessage('Welcome copied. Share privately.')
+    }catch(err){setMessage(err.message||'Could not copy invite.')}
+    finally{posting.current=false;setBusy(false)}
+  }
+  return <div className="min-w-0">
+    <button type="button" disabled={busy} className="min-h-11 rounded-xl border border-border px-3 text-sm font-semibold disabled:opacity-50" onClick={copyWelcome}>{busy?'Creating…':link?'Copy welcome again':'Copy portal welcome'}</button>
+    {message&&<p role="status" className="text-xs text-slate2">{message}</p>}
+    {link&&message!=='Welcome copied. Share privately.'&&<input aria-label="Private resident invite" readOnly value={link} onFocus={e=>e.target.select()} className="mt-1 w-full rounded-xl border p-2 text-xs"/>}
+  </div>
+}
