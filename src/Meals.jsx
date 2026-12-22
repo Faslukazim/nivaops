@@ -167,6 +167,9 @@ function Meals(){
             {date>=today&&<div className="space-y-2 rounded-xl bg-[#efeadf] p-4">
               <strong className="block text-5xl">{c.eat+c.pack}</strong>
               <p>{t('Planned portions','ആകെ ഭക്ഷണം')}</p>
+              {c.short>0&&<p className="text-sm">{t('Includes','ഉൾപ്പെടെ')} {c.short} {t('short-stay guests','ഹ്രസ്വകാല അതിഥികൾ')}</p>}
+              {c.short_unknown>0&&<p className="text-sm font-semibold">{c.short_unknown} {t('short-stay meal plans unconfirmed · excluded','ഹ്രസ്വകാല ഭക്ഷണ പദ്ധതി സ്ഥിരീകരിച്ചിട്ടില്ല')}</p>}
+              {c.short_overdue>0&&<p className="text-sm font-semibold">{c.short_overdue} {t('short-stay checkouts pending · confirm extra meals','ഹ്രസ്വകാല ചെക്കൗട്ട് ബാക്കി · അധിക ഭക്ഷണം സ്ഥിരീകരിക്കുക')}</p>}
               <p className="text-sm">{c.eat} {t('dine-in','നേരിട്ട്')} · {c.pack} {t('packed','പൊതികൾ')} · {c.skip} {t('skipped','ഒഴിവാക്കി')}</p>
             </div>}
             {log&&<p>{t('Prepared','തയ്യാറാക്കിയത്')} {log.prepared} · {t('Served','നൽകിയത്')} {log.served+log.packed} · {t('Discarded','കളഞ്ഞത്')} {log.discarded} · {t('Left','ബാക്കി')} {log.prepared-log.served-log.packed-log.discarded} · {t('Shortfall','കുറവ്')} {log.shortage}</p>}

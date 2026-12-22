@@ -1,4 +1,5 @@
 import StayMessage from './components/StayMessage';
+import MenuAction from './components/MenuAction';
 import { nextRenewal, received } from './utils/stayReview';
 import { earlierStay, mealPlan } from './services/tenantService';
 import { fetchRoomsWithOccupants } from './services/propertyService';
@@ -6,8 +7,8 @@ import { MoveBedForm } from './RoomsPage';
 import { dateInIndia } from './utils/receiptDate';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronRight, ReceiptText, UserRound, Loader2, MessageCircle, Phone, X } from 'lucide-react';
-import { Btn, IconBtn, StatusBadge, fmt } from './components/ui';
+import { ChevronRight, ReceiptText, UserRound, Loader2, MessageCircle, Phone, X, Settings2, Pencil, DoorOpen, CalendarDays, ArrowLeftRight } from 'lucide-react';
+import { Btn, IconBtn, StatusBadge, fmt, normalizePhone, isValidPhone } from './components/ui';
 import { fetchTenantPaymentHistory } from './services/paymentService';
 import { getIdPhotoUrl } from './services/incomeService';
 import { staffDriveId } from './lib/staybDriveId';
@@ -129,12 +130,12 @@ function Transfer({tenant,properties,onMove}) {
     {error && <p role="alert" className="text-sm text-coral">{error}</p>}
     {rooms ? <MoveBedForm tenant={tenant} rooms={rooms} fromRoomId={tenant.roomId} saving={busy}
       onCancel={()=>{setRooms(null);setError('');}} onConfirm={(r,b)=>run(()=>onMove(tenant,r,b))}/> :
-      <Btn variant="secondary" disabled={busy} className="min-h-11 w-full" onClick={()=>run(async()=>{
+      <MenuAction icon={ArrowLeftRight} disabled={busy} onClick={()=>run(async()=>{
         const rows=(await Promise.all(properties.map(async property=>
           (await fetchRoomsWithOccupants(property.id)).map(r=>({...r,property}))))).flat();
         if (!rows.some(r=>r.id===tenant.roomId)) throw Error('Refresh to check the current room.');
         setRooms(rows);
-      })}>Move bed</Btn>}
+      })}>{busy?"Loading beds…":"Move bed"}</MenuAction>}
   </>;
 }
 
@@ -143,6 +144,8 @@ export default function TenantProfile({ tenant, booking, onMove, properties, onC
   const titleId = useId();
   const [food,setFood]=useState('Checking meals…');
   const [idPhotoUrl, setIdPhotoUrl] = useState(null);
+  const [detailsOpen,setDetailsOpen]=useState(false);
+  const [idError,setIdError]=useState(false);
 
   useEffect(() => {
     const element = dialog.current;
@@ -160,19 +163,20 @@ export default function TenantProfile({ tenant, booking, onMove, properties, onC
 
   useEffect(() => {
     setIdPhotoUrl(null);
-    if (!tenant.id_photo_url) return;
+    setIdError(false);
+    if (!detailsOpen || !tenant.id_photo_url) return;
     if (staffDriveId(tenant.id_photo_url)) {
       setIdPhotoUrl('/?tenant-id=' + encodeURIComponent(tenant.id));
       return;
     }
     let current = true;
-    getIdPhotoUrl(tenant.id_photo_url).then(url => { if (current) setIdPhotoUrl(url); }).catch(() => {});
+    getIdPhotoUrl(tenant.id_photo_url).then(url => { if (current) {setIdPhotoUrl(url);setIdError(!url);} }).catch(() => {if(current)setIdError(true);});
     return () => { current = false; };
-  }, [tenant.id, tenant.id_photo_url]);
+  }, [detailsOpen, tenant.id, tenant.id_photo_url]);
 
   const status = computeTenantStatus(tenant);
   const property = properties.find(item => item.id === tenant.propertyId);
-  const phone = String(tenant.phone ?? '').replace(/\D/g, '');
+  const phone = isValidPhone(tenant.phone)?normalizePhone(tenant.phone).slice(1):'';
   const moveIn = calculateMoveInFinancials(tenant);
   const deposit = moveIn.breakdown.depositAmount;
   const fee = moveIn.breakdown.admissionFee;
@@ -211,7 +215,7 @@ export default function TenantProfile({ tenant, booking, onMove, properties, onC
               <TenantRentStatus status={status} />
             </div>
             <p className="mt-1 text-sm text-slate2">{tenant.rentDueDay && <>Next renewal {nextRenewal(tenant,dateInIndia())} · </>}{food}</p>
-            {tenant.joinDate && <p className="text-sm text-slate2">{Math.max(0,(Date.parse(dateInIndia())-Date.parse(tenant.joinDate))/86400000)} days since joining</p>}
+
             <Btn variant="primary" className="mt-3 min-h-11 w-full justify-between" onClick={() => onOpenRent(tenant)}>
               View rent
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -220,7 +224,7 @@ export default function TenantProfile({ tenant, booking, onMove, properties, onC
 
           {phone && (
             <div className="flex items-center gap-2">
-              <a href={`tel:${tenant.phone}`} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-border bg-white text-sm font-semibold hover:bg-mist">
+              <a href={`tel:+${phone}`} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-border bg-white text-sm font-semibold hover:bg-mist">
                 <Phone className="h-4 w-4" aria-hidden="true" /> Call
               </a>
               <a href={`https://wa.me/${phone}`} target="_blank" rel="noreferrer"
@@ -230,22 +234,16 @@ export default function TenantProfile({ tenant, booking, onMove, properties, onC
             </div>
           )}
 
-          {phone && <StayMessage phone={tenant.phone}
-            text={`Hi ${tenant.name}, welcome to ${property?.name || 'your new home'}! You’re checked in to Room ${tenant.roomNumber}, Bed ${tenant.bedNumber}. If meals are included, we’ll share your private meal link separately. For help with your stay or rent, reply here.`}>
-            WhatsApp welcome
-          </StayMessage>}
-
           <Payments key={'payments:'+tenant.id} tenant={tenant} active/>
-          {tenant.previousStayId && <PreviousVisit key={'previous-stay:'+tenant.previousStayId} id={tenant.previousStayId} seen={[tenant.occupancyId]}/>}
 
-          <details className="group overflow-hidden rounded-[18px] border border-border">
+          <details className="group overflow-hidden rounded-[18px] border border-border" onToggle={event=>setDetailsOpen(event.currentTarget.open)}>
             <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 p-3 text-sm font-semibold text-ink hover:bg-mist group-open:bg-mist [&::-webkit-details-marker]:hidden">
               <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-tint/10 text-tint"><UserRound size={17} aria-hidden="true" /></span>
               Tenant details
               <ChevronRight size={16} aria-hidden="true" className="ml-auto text-slate2 transition-transform group-open:rotate-90" />
             </summary>
             <dl className="space-y-2 border-t border-border p-3 text-sm">
-              {phone && <div className="flex justify-between gap-2"><dt className="text-slate2">Phone</dt><dd>{tenant.phone}</dd></div>}
+              {tenant.phone && <div className="flex justify-between gap-2"><dt className="text-slate2">Phone</dt><dd>{tenant.phone}</dd></div>}
               {tenant.checkedIn && <p>Checked in {tenant.checkedIn} · {tenant.id_photo_url?'ID attached':'ID pending'}</p>}
               {Object.entries(tenant.admissionDetails||{}).map(([k,v])=><div key={k} className="break-words"><dt className="text-slate2">{k}</dt><dd>{String(v)}</dd></div>)}
               {tenant.joinDate && <div className="flex justify-between gap-2"><dt className="text-slate2">Joined</dt><dd>{tenant.joinDate}</dd></div>}
@@ -265,6 +263,7 @@ export default function TenantProfile({ tenant, booking, onMove, properties, onC
                   )}
                 </>
               )}
+              {tenant.id_photo_url && !idPhotoUrl && detailsOpen && <p className="text-xs text-slate2">{idError?'ID attached · could not load access. Reopen details to retry.':'ID attached · loading access…'}</p>}
               {idPhotoUrl && (
                 <div className="flex justify-between gap-2">
                   <dt className="text-slate2">ID photo</dt>
@@ -272,13 +271,26 @@ export default function TenantProfile({ tenant, booking, onMove, properties, onC
                 </div>
               )}
             </dl>
+            {tenant.previousStayId && <section className="border-t border-border px-3"><PreviousVisit key={'previous-stay:'+tenant.previousStayId} id={tenant.previousStayId} seen={[tenant.occupancyId]}/></section>}
           </details>
-          {onMove && <Transfer key={'transfer:'+(tenant.occupancyId??tenant.id)} tenant={tenant} properties={properties} onMove={onMove}/>}
-          <Btn variant="secondary" className="min-h-11 w-full" onClick={() => onScheduleVacate(tenant)}>{tenant.noticeEndDate ? "Edit vacate notice" : "Schedule vacate"}</Btn>
-          <div className="grid grid-cols-2 gap-2">
-            <Btn variant="secondary" className="min-h-11" onClick={() => onEdit(tenant)}>Edit tenant</Btn>
-            <Btn variant="danger" className="min-h-11 border border-border" onClick={() => onVacate(tenant)}>Vacate</Btn>
-          </div>
+          {tenant.noticeEndDate && <Btn variant="secondary" className="min-h-11 w-full" onClick={() => onVacate(tenant)}>Confirm checkout</Btn>}
+          <details className="group overflow-hidden rounded-[18px] border border-border">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 p-3 text-sm font-semibold hover:bg-mist group-open:bg-mist [&::-webkit-details-marker]:hidden">
+              <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-tint/10 text-tint"><Settings2 size={17} aria-hidden="true"/></span>
+              Manage tenant
+              <ChevronRight size={16} aria-hidden="true" className="ml-auto text-slate2 group-open:rotate-90"/>
+            </summary>
+            <div className="space-y-1 border-t border-border px-3 py-2">
+              <MenuAction icon={Pencil} onClick={()=>onEdit(tenant)}>Edit tenant</MenuAction>
+              {onMove && <Transfer key={'transfer:'+(tenant.occupancyId??tenant.id)} tenant={tenant} properties={properties} onMove={onMove}/>}
+              <MenuAction icon={CalendarDays} onClick={()=>onScheduleVacate(tenant)}>{tenant.noticeEndDate?'Edit vacate notice':'Schedule vacate'}</MenuAction>
+              {phone && <div className="px-2"><StayMessage phone={tenant.phone}
+            text={`Hi ${tenant.name}, welcome to ${property?.name || 'your new home'}! You’re checked in to Room ${tenant.roomNumber}, Bed ${tenant.bedNumber}. If meals are included, we’ll share your private meal link separately. For help with your stay or rent, reply here.`}>
+            WhatsApp welcome
+          </StayMessage></div>}
+              {!tenant.noticeEndDate && <MenuAction icon={DoorOpen} danger onClick={()=>onVacate(tenant)}>Vacate tenant</MenuAction>}
+            </div>
+          </details>
         </div>
       </div>
     </dialog>,

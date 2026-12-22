@@ -1,4 +1,5 @@
 import {useState,useEffect} from 'react'
+import {MoreHorizontal,RefreshCw} from 'lucide-react'
 import {supabase} from './lib/supabase'
 import {Btn,fmt,normalizePhone} from './components/ui'
 import {manage,cancelBooking} from './services/bookingService'
@@ -55,7 +56,7 @@ export default function Bookings({properties,onNew,onOpen,manager,onChanged,onMe
       <div className="flex flex-wrap gap-2">
         <input aria-label="Search bookings" className="min-w-0 flex-1 rounded-xl border p-3" placeholder="Name, phone or room" value={query} onChange={e=>search(e.target.value)}/>
         <select aria-label="Booking status" className="rounded-xl border p-3" value={filter} onChange={e=>choose(e.target.value)}>{filters.map(f=><option key={f}>{f}</option>)}</select>
-        <Btn variant="secondary" onClick={()=>refresh(n=>n+1)}>Refresh</Btn>
+        <button type="button" aria-label="Refresh bookings" className="grid min-h-11 min-w-11 place-items-center rounded-xl border border-border bg-white" onClick={()=>refresh(n=>n+1)}><RefreshCw size={18} aria-hidden="true"/></button>
       </div>
     </section>
     {error&&<p role="alert" className="text-coral">{error}</p>}
@@ -64,7 +65,7 @@ export default function Bookings({properties,onNew,onOpen,manager,onChanged,onMe
       const state=label(b,today), pending=b.status==='pending',due=b.hold_until&&pending&&Date.parse(b.hold_until)-Date.now()<=7200000
       const p=properties.find(p=>p.id===b.property_id)
       return <article key={b.id} className="space-y-2 rounded-2xl border border-border bg-white p-4 text-sm">
-        <div className="flex flex-wrap justify-between gap-2"><strong className="break-all text-base">{b.name}</strong>
+        <div className="flex flex-wrap justify-between gap-2"><strong className="min-w-0 break-words text-base">{b.name}</strong>
           <span className={due||state==='Overdue'?'font-semibold text-coral':pending?'font-semibold text-leaf':'text-slate2'}>{state}</span></div>
         <p>{p?.name} · Room {b.room?.room_number} · Bed {b.bed?.bed_number} · {b.expected_join_date}</p>
         <p>Advance {fmt(b.advance_amount)} · {b.phone||'Missing phone'} · {b.move_in_terms?fmt(b.move_in_terms.monthlyRent)+'/mo':'Missing rent terms'}</p>
@@ -72,26 +73,31 @@ export default function Bookings({properties,onNew,onOpen,manager,onChanged,onMe
         {pending&&b.payment_submission&&<p className="text-amber">Verify {fmt(b.payment_submission.amount)} · {b.payment_submission.method} {b.payment_submission.reference}</p>}
         {b.refund_due!=null&&<p>Refund {fmt(b.refund_due)} · Retained {fmt(b.advance_amount-b.refund_due)}</p>}
         {pending && b.expected_join_date===dateInIndia(new Date(Date.now()+86400000))&&<p className="font-semibold text-amber">Arriving tomorrow · Send a reminder</p>}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {pending&&<Btn disabled={busy} onClick={()=>onOpen(!b.hold_until&&!b.payment_submission&&b.expected_join_date<=today?{...b,convert:true}:b)}>{b.payment_submission?'Review':!b.hold_until&&b.expected_join_date<=today?'Check in':'Open booking'}</Btn>}
 
-          {pending&&b.organization_id===stayBOrg&&b.phone&&!b.payment_submission&&<Btn variant="secondary" onClick={()=>onMessage(b.id)}>WhatsApp</Btn>}
-          {pending&&b.organization_id===stayBOrg&&b.phone&&b.advance_amount>0&&<a className="p-3 font-medium text-tint" href={whatsapp(normalizePhone(b.phone),'Hi '+b.name+', your StayB check-in is scheduled for '+b.expected_join_date+'. Please confirm your arrival time.')} target="_blank" rel="noreferrer">Send arrival reminder</a>}
           {manager&&state==='Refund pending'&&<Btn disabled={busy} onClick={()=>{
             const method=prompt('How was the refund paid? UPI, Cash, Bank transfer or Other','UPI')
             if(!method)return
             const reference=prompt('Payment reference (optional)')
             if(reference!==null&&confirm('Record '+fmt(b.refund_due)+' paid today to '+b.name+'?'))run(()=>manage({action:'refund',id:b.id,method,reference}))
           }}>Record refund</Btn>}
+          <details className="open:w-full">
+            <summary aria-label="More booking actions and history" className="grid min-h-11 min-w-11 cursor-pointer list-none place-items-center rounded-xl border border-border text-slate2 [&::-webkit-details-marker]:hidden"><MoreHorizontal size={20} aria-hidden="true"/></summary>
+            <div className="flex flex-wrap gap-2 pt-2">
+          {pending&&b.organization_id===stayBOrg&&b.phone&&!b.payment_submission&&<Btn variant="secondary" onClick={()=>onMessage(b.id)}>WhatsApp</Btn>}
+          {pending&&b.organization_id===stayBOrg&&b.phone&&b.advance_amount>0&&<a className="p-3 font-medium text-tint" href={whatsapp(normalizePhone(b.phone),'Hi '+b.name+', your StayB check-in is scheduled for '+b.expected_join_date+'. Please confirm your arrival time.')} target="_blank" rel="noreferrer">Send arrival reminder</a>}
           {pending&&manager&&b.hold_until&&<select aria-label="Extend hold" disabled={busy} className="rounded-xl border p-2" value="" onChange={e=>{const hours=Number(e.target.value);run(()=>manage({action:'extend',hours,id:b.id}))}}>
             <option value="">Extend hold</option>{[6,12,24,48].map(h=><option key={h} value={h}>+{h} hours</option>)}</select>}
           {pending&&manager&&<Btn disabled={busy} variant="danger" onClick={()=>b.payment_submission?confirm('Reject unverified payment?')&&run(()=>manage({action:'reject',id:b.id})):run(()=>cancelBooking(b.id,b.bed_id))}>{b.payment_submission?'Reject payment':'Cancel booking'}</Btn>}
-        </div>
-        <details><summary className="cursor-pointer py-2 font-semibold">History</summary>
+            </div>
+          <details className="pt-2"><summary className="cursor-pointer py-2 font-semibold">History</summary>
           {b.advance_history?.map((v,i)=><p key={i}>{v.recorded_at?.slice(0,10)} · {fmt(v.amount)} {v.method} {v.reference}</p>)}
           {b.booking_log?.map((v,i)=><p key={i}>{v.at?.slice(0,10)} · {v.extension?'Extended '+v.extension+' hours':v.rejected?'Payment rejected':[v.name,v.arrival,v.reason].join(' ')}</p>)}
           {b.correction_reason}
+          </details>
         </details>
+        </div>
       </article>
     })}
   </main>
