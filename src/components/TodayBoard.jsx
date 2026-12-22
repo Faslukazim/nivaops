@@ -102,7 +102,7 @@ export function buildModel(data, tenants, properties, ym) {
         .sort((a, b) => Number(a.bed_number) - Number(b.bed_number))
         .map(bed => {
           const notice=bed.occupancy?.notice_end_date || tenantByBed.get(bed.id)?.noticeEndDate;
-          const future=Boolean(notice && bed.booking);
+          const future=Boolean((notice || bed.shortStay) && bed.booking);
           const state=stateOf(bed);
           const title=[`Room ${room.room_number} · Bed ${bed.bed_number}`,BED_STATES.find(s=>s.key===state).label,
             notice && 'Vacating '+notice,future && 'Booked from '+bed.booking.expected_join_date].filter(Boolean).join(' · ');
@@ -278,7 +278,7 @@ function BedDetails({ title, rows, onClose, onBooked, onRoom, onOpenRoom, canMan
           <div key={bed.id} className="border-t border-border py-3 text-sm">
             <p className="font-semibold">{property.name} · Room {room.number} · Bed {bed.number}</p>
             <p className="mt-1 text-slate2">{[bed.resident, BED_STATES.find(s => s.key === bed.state).label].filter(Boolean).join(' · ')}</p>
-            {bed.shortStay&&<p className="mt-1 text-blue-700">Monthly vacancy · Checkout expected {bed.shortStay.expected_checkout?.slice(0,10)} at {bed.shortStay.expected_checkout?.slice(11,16)} IST. Free after confirmed checkout.</p>}
+            {bed.shortStay&&<p className="mt-1 text-blue-700">{bed.booking?'Monthly booking retained':'Monthly vacancy'} · Checkout expected {bed.shortStay.expected_checkout?.slice(0,10)} at {bed.shortStay.expected_checkout?.slice(11,16)} IST. {bed.booking?'Booked after confirmed checkout.':'Free after confirmed checkout.'}</p>}
             {canManageShort&&supportsStayBEnquiries(property.id)&&(bed.shortStay||bed.canStartShort)&&
               <ShortStayActions bed={bed} onChanged={()=>{onClose();onShortChanged?.();}}/>}
             {bed.notice && <p className="mt-1 text-departure">Vacating {shortDate(bed.notice)}</p>}
@@ -312,7 +312,8 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent, re
   const beds = visible.flatMap(property => property.floors.flatMap(([, rooms]) =>
     rooms.flatMap(room => room.beds.map(bed => ({ property, room, bed })))));
   const notices = beds.filter(x => x.bed.notice);
-  const overlap = notices.filter(x => x.bed.future);
+  const overlap = beds.filter(x => x.bed.future);
+  const shortVacancies=beds.filter(x=>x.bed.shortStay&&!x.bed.booking).length;
   counts.book += overlap.length;
   const openRoom = roomId => setPanel({ roomId });
   const dateFor = x => panel?.key === 'book' ? x.bed.booking?.expected_join_date : x.bed.notice;
@@ -331,7 +332,7 @@ export function TodayBoardView({ model, month, onRooms, onBooked, onOpenRent, re
         </p>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 text-sm text-slate2"><span>
           <b className="font-semibold text-ink">{counts.empty} available now</b> of {total} beds</span>
-        {counts.short>0&&<span><b className="font-semibold text-ink">{counts.empty+counts.short} monthly vacancies</b> · {counts.short} short stay</span>}
+        {counts.short>0&&<span><b className="font-semibold text-ink">{counts.empty+shortVacancies} monthly vacancies</b> · {counts.short} short stay</span>}
         {(counts.book > 0 || notices.length > 0) && (
           <div className="flex flex-wrap gap-x-1 text-xs font-semibold min-[390px]:gap-x-2 min-[390px]:text-[13px]">
             {counts.book > 0 && <button type="button" className="flex min-h-11 items-center text-reservation" aria-label={counts.book + (counts.book === 1 ? " upcoming booking" : " upcoming bookings")} onClick={() => setPanel({key:'book'})}>

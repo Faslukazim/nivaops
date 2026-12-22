@@ -6,6 +6,7 @@ import {isAcRoom} from './utils/roomPricing'
 import {dateInIndia} from './utils/receiptDate'
 import {describeShortStayRequest} from './ShortStayRequest'
 import {amount} from './ShortStayAdmission'
+import {shortStayBedEligibility} from './utils/shortStayAvailability'
 
 const field='mt-1 block min-h-11 w-full min-w-0 max-w-full rounded-lg border border-border bg-white px-3 py-2 text-base text-ink'
 export default function ShortStayConfirmation({row,onCancel,onDone}){
@@ -39,7 +40,13 @@ export default function ShortStayConfirmation({row,onCancel,onDone}){
       .catch(()=>{if(active){setRooms([]);setError('Could not load beds. Refresh before confirming.')}})
     return ()=>{active=false}
   },[property,version])
-  const available=(rooms??[]).flatMap(r=>r.beds.filter(b=>b.status==='available'&&!b.tenant&&!b.occupancy&&!b.booking&&!b.shortStay).map(b=>({id:b.id,label:'Room '+r.room_number+' · Bed '+b.bed_number+(isAcRoom(r.id)?' · AC':' · Non-AC'),ac:isAcRoom(r.id)})))
+  const options=(rooms??[]).flatMap(r=>r.beds.flatMap(b=>{
+    const gap=shortStayBedEligibility(b,checkout)
+    if(!gap)return []
+    const booked=gap.bookedFrom?new Date(gap.bookedFrom+'T00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'}):'No joining date'
+    return [{id:b.id,ac:isAcRoom(r.id),...gap,label:'Room '+r.room_number+' · Bed '+b.bed_number+(isAcRoom(r.id)?' · AC':' · Non-AC')+(b.booking?' · '+(gap.bookedFrom?'Booked '+booked:booked)+(gap.eligible?'':' (overlap)'):'')}]
+  }))
+  const available=options.filter(b=>b.eligible)
   const selected=available.find(b=>b.id===bed)
   const mismatch=selected&&quote&&(row.details?.room==='ac')!==selected.ac
   async function save(e){
@@ -59,7 +66,7 @@ export default function ShortStayConfirmation({row,onCancel,onDone}){
       {row.short_id_attached&&<p className="text-xs text-slate2">ID already attached to request.</p>}
       {future&&<p role="status" className="mt-1 text-amber-800">For {row.arrival}. Check in only when the guest arrives; no bed or payment is recorded yet.</p>}
     </div>
-    <label>Expected checkout (IST)<input required type="datetime-local" className={field+' appearance-none box-border'} value={checkout} onChange={e=>setCheckout(e.target.value)}/></label>
+    <label>Expected checkout (IST)<input required type="datetime-local" className={field+' appearance-none box-border'} value={checkout} onChange={e=>{setCheckout(e.target.value);setBed('');setVerified(false)}}/></label>
     <label>Amount received (₹)<input required type="number" inputMode="decimal" min="0.01" max="100000" step="0.01" value={received} onChange={e=>{setReceived(e.target.value);setVerified(false)}} className={field}/></label>
     <div className="grid gap-2 sm:grid-cols-2">
       <label>Payment method<select required className={field} value={method} onChange={e=>{setMethod(e.target.value);setVerified(false)}}><option value="">Select</option>{['Cash','UPI','Bank transfer','Other'].map(x=><option key={x}>{x}</option>)}</select></label>
@@ -67,10 +74,11 @@ export default function ShortStayConfirmation({row,onCancel,onDone}){
     </div>
     {method&&method!=='Cash'&&<label>Reference (if available)<input maxLength={100} className={field} value={reference} onChange={e=>{setReference(e.target.value);setVerified(false)}}/></label>}
     <label>Property<select className={field} required value={property} onChange={e=>{setProperty(e.target.value);setBed('')}}>{properties.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-    <label>Available bed<select className={field} required disabled={!rooms} value={bed} onChange={e=>setBed(e.target.value)}>
-      <option value="">{rooms?(available.length?'Choose bed':'No physically free beds'):'Loading beds…'}</option>
-      {available.map(b=><option key={b.id} value={b.id}>{b.label}</option>)}
+    <label>Bed for short stay<select className={field} required disabled={!rooms} value={bed} onChange={e=>setBed(e.target.value)}>
+      <option value="">{rooms?(available.length?'Choose bed':'No beds free for these dates'):'Loading beds…'}</option>
+      {options.map(b=><option key={b.id} value={b.id} disabled={!b.eligible}>{b.label}</option>)}
     </select></label>
+    {options.some(b=>b.bookedFrom)&&<p className="text-xs text-slate2">Booked beds can be used until the day before monthly joining.</p>}
     <button type="button" onClick={()=>{setBed('');refresh(x=>x+1)}} className="text-left text-xs text-slate2 underline">Refresh available beds</button>
     {mismatch&&<p role="status" className="text-xs text-amber-800">Room type differs from the request. Confirm the agreed room and amount.</p>}
     <label className="flex gap-2 text-xs text-ink"><input type="checkbox" required checked={verified} onChange={e=>setVerified(e.target.checked)}/>Guest has arrived; I verified this payment and have not already recorded it in Finance.</label>
