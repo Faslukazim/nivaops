@@ -15,7 +15,8 @@ export default function ResidentPortalAdmin(){
   async function run(op){
     if(posting.current)return
     if(op!=='list'&&!selected)return
-    if(op==='revoke'&&!confirm('Revoke My StayB access for '+selected.name+'?'))return
+    if(op==='revoke'&&!confirm('Revoke My StayB and Google access for '+selected.name+'?'))return
+    if(op==='approve_google'&&!confirm('Confirm '+selected.googleEmail+' belongs to '+selected.name+'? This grants access to their own rent records.'))return
     if(op==='issue'&&selected.expires&&!confirm('Replace the current private link for '+selected.name+'?'))return
     posting.current=true;setBusy(true);setStatus('');setLink('')
     try{
@@ -23,13 +24,14 @@ export default function ResidentPortalAdmin(){
       if(error)throw error
       setRows(data.rows??[])
       if(data.secret){setLink('https://my.staybhostels.in/#resident='+data.secret);setStatus('Private invite ready. Share only with this resident.')}
-      if(op==='revoke')setStatus('Portal access revoked.')
+      if(op==='revoke')setStatus('Portal and Google access revoked.')
+      if(op==='approve_google')setStatus('Google account approved.')
     }catch(err){setStatus(err.message||'Could not manage access. Try again.')}
     finally{posting.current=false;setBusy(false)}
   }
   async function copy(){
     if(!link||!selected)return
-    const draft='Hi '+selected.name+', welcome to '+selected.building+'! Use this private My StayB link to view your stay details and manage meals if included. Please keep the link private.\n'+link
+    const draft='Hi '+selected.name+', welcome to '+selected.building+'! Use this private My StayB link to view your stay details and connect your Google account for rent and receipts. Please keep the link private.\n'+link
     try{await navigator.clipboard.writeText(draft);setStatus('Welcome message copied. Send privately to the intended resident.')}
     catch{setStatus('Copy the private link manually.')}
   }
@@ -39,18 +41,20 @@ export default function ResidentPortalAdmin(){
     <div className="space-y-3 text-sm">
       <p className="text-xs text-slate2">Create a private My StayB link after tenant assignment. Access is independent of meal plans and ends at checkout.</p>
       {busy&&<p role="status" className="text-xs text-slate2">Working…</p>}
-      {rows&&<>
+      {rows&&<><p className="text-xs font-medium text-slate2">{rows.filter(r=>r.googleStatus==='pending').length} Google connections awaiting approval</p>
         <input type="search" aria-label="Find resident for portal access" placeholder="Name, room or property" value={query} onChange={e=>setQuery(e.target.value)} className="min-h-11 w-full rounded-xl border px-3"/>
         <label className="block text-xs font-semibold">Resident
           <select value={target} onChange={e=>{setTarget(e.target.value);setLink('');setStatus('')}} className="mt-1 min-h-11 w-full rounded-xl border p-2 text-base" disabled={busy}>
             <option value="">Choose resident</option>
-            {visible.map(r=><option key={r.id} value={r.id}>{r.name} · {r.building} {r.room}</option>)}
+            {visible.map(r=><option key={r.id} value={r.id}>{r.name} · {r.building} {r.room}{r.googleStatus==='pending'?' · Approve Google':r.googleStatus==='approved'?' · Connected':''}</option>)}
           </select>
         </label>
+        {selected?.googleStatus==='pending'&&<div className="rounded-xl border border-border bg-mist p-3 space-y-2"><p className="break-all text-sm font-semibold">{selected.googleEmail}</p><p className="text-xs text-slate2">Verify this Google email with the resident before approving rent access.</p><button type="button" className={action} disabled={busy} onClick={()=>run('approve_google')}>Approve Google</button></div>}
+        {selected?.googleStatus==='approved'&&<p className="break-all text-xs text-slate2">Google connected · {selected.googleEmail}</p>}
         {selected&&<p className="text-xs text-slate2">{selected.expires?'Access active until '+new Date(selected.expires).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'No active private invite'}</p>}
         <div className="flex flex-wrap gap-2">
           <button type="button" className={action} disabled={busy||!selected} onClick={()=>run('issue')}>{selected?.expires?'Replace link':'Create invite'}</button>
-          {selected?.expires&&<button type="button" disabled={busy} className="min-h-11 px-3 text-sm underline" onClick={()=>run('revoke')}>Revoke</button>}
+          {(selected?.expires||['pending','approved'].includes(selected?.googleStatus))&&<button type="button" disabled={busy} className="min-h-11 px-3 text-sm underline" onClick={()=>run('revoke')}>Revoke access</button>}
           <button type="button" className="min-h-11 px-2 text-xs underline" disabled={busy} onClick={()=>run('list')}>Refresh</button>
         </div>
       </>}
@@ -78,7 +82,7 @@ export function ResidentInviteButton({resident}){
         url='https://my.staybhostels.in/#resident='+data.secret
         setLink(url)
       }
-      const draft='Hi '+resident.name+', welcome to '+(resident.propertyName||'StayB')+'! Use this private My StayB link for your stay details and meals, if included. Keep this link private.\n'+url
+      const draft='Hi '+resident.name+', welcome to '+(resident.propertyName||'StayB')+'! Use this private My StayB link for your stay details and connect your Google account for rent and receipts. Keep this link private.\n'+url
       await navigator.clipboard.writeText(draft);setMessage('Welcome copied. Share privately.')
     }catch(err){setMessage(err.message||'Could not copy invite.')}
     finally{posting.current=false;setBusy(false)}
