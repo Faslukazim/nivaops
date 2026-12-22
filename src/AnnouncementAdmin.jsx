@@ -82,21 +82,19 @@ export default function AnnouncementAdmin(){
         return result
       }
       if(op==='save'){
-        const prior=data?.drafts?.find(d=>d.id===payload.id)
-        // Ensure an actual draft exists before attaching an image. Preserve the
-        // previous attachment state until the new upload succeeds.
-        const result=await rpc({...payload,media:posterDirty?Boolean(prior?.media):payload.media})
+        // Create the draft before uploading, including poster-only drafts.
+        // A failed upload remains a draft, never an eligible message to send.
+        const result=await rpc(payload)
         const id=result.saved
         setDraft(x=>({...x,id}))
         if(posterDirty){
           if(payload.media&&poster){
             const {error:uploadError}=await supabase.storage.from(posterBucket).upload(posterPath(id),poster,{contentType:'image/jpeg',upsert:true,cacheControl:'0'})
-            if(uploadError){setError('Text saved, but the poster upload failed. Keep the image selected and tap Save draft to retry.');return}
+            if(uploadError){setError('Draft saved, but the poster upload failed. Keep the image selected and tap Save draft to retry.');return}
           }else{
             const {error:removeError}=await supabase.storage.from(posterBucket).remove([posterPath(id)])
-            if(removeError){setError('Text saved, but the poster could not be removed. Tap Save draft to retry.');return}
+            if(removeError){setError('Draft saved, but the poster could not be removed. Tap Save draft to retry.');return}
           }
-          await rpc({...payload,id})
           setPosterDirty(false)
         }
         setNotice('Draft saved. Nothing sent.')
@@ -130,7 +128,7 @@ export default function AnnouncementAdmin(){
         <label>Audience<select className={field} value={draft.audience} onChange={e=>change('audience',e.target.value)}><option value="all">Both properties</option><option value="stayb">StayB</option><option value="elite">StayB Elite</option></select></label>
       </div>
       <label className="block">Draft title<input className={field} value={draft.title} maxLength={100} placeholder="Mess holiday reminder" onChange={e=>change('title',e.target.value)}/></label>
-      <label className="block">Message<textarea className={field} rows={4} value={draft.body} maxLength={1024} placeholder="Dear residents…" onChange={e=>change('body',e.target.value)}/></label>
+      <label className="block">Message {draft.media&&<span className="text-slate2">(optional)</span>}<textarea className={field} rows={4} value={draft.body} maxLength={1024} placeholder={draft.media?'Add a caption if needed…':'Dear residents…'} onChange={e=>change('body',e.target.value)}/></label>
       <div className="space-y-2">
         <label className="block">Poster <span className="text-slate2">(optional)</span>
           <input type="file" accept="image/*" className={field+" max-w-full file:mr-2 file:rounded-lg file:border-0 file:bg-mist file:px-3 file:py-2 file:text-sm"} disabled={busy||posterBusy}
@@ -158,8 +156,8 @@ export default function AnnouncementAdmin(){
         </div>}
       </div>}
       <div className="flex flex-wrap gap-3">
-        <button type="button" className={primary} disabled={busy||posterBusy||!draft.title.trim()||!draft.body.trim()||!data||(draft.media&&!poster)} onClick={()=>run('save',draft)}>{busy?'Saving…':'Save draft'}</button>
-        <button type="button" className="min-h-11 font-semibold text-tint" disabled={!draft.body.trim()} onClick={async()=>{try{await navigator.clipboard.writeText(draft.body);setNotice('Message copied. Nothing sent.')}catch{setNotice('Select the message to copy it.')}}}>Copy text</button>
+        <button type="button" className={primary} disabled={busy||posterBusy||!draft.title.trim()||(!draft.body.trim()&&!poster)||!data||(draft.media&&!poster)} onClick={()=>run('save',draft)}>{busy?'Saving…':'Save draft'}</button>
+        {draft.body.trim()&&<button type="button" className="min-h-11 font-semibold text-tint" onClick={async()=>{try{await navigator.clipboard.writeText(draft.body);setNotice('Message copied. Nothing sent.')}catch{setNotice('Select the message to copy it.')}}}>Copy text</button>}
         {draft.id&&<button type="button" className="min-h-11 text-slate2" disabled={busy||posterBusy} onClick={newDraft}>New</button>}
       </div>
       <div className="border-t border-border pt-3 space-y-2">
@@ -167,7 +165,8 @@ export default function AnnouncementAdmin(){
         {readiness&&<div role="status" className="text-xs text-slate2">
           {readiness.state==='verified'?<><p>StayB notification number verified. {readiness.approved.length} approved utility or marketing templates{readiness.complete?' found.':' shown; list may be incomplete.'}</p>
             {readiness.approved.length>0&&<details className="mt-2"><summary className="cursor-pointer">Approved templates</summary><ul className="mt-1 max-h-40 overflow-y-auto">{readiness.approved.map(t=><li key={t.name+t.language} className="py-1 break-all">{t.name} · {t.category} · {t.language}{t.format==='IMAGE'?' · Image':''}</li>)}</ul></details>}</>:
-            <p>{readiness.state==='account_unverified'?'The template account does not yet match the StayB notification number.':readiness.state==='missing_token'?'The notification bot token is not available.':'Meta template access could not be verified.'}</p>}
+            <p>{readiness.state==='account_unverified'?'The template account does not yet match the StayB notification number.':readiness.state==='missing_token'?'The notification bot token is not available.':readiness.state==='meta_permission_denied'?'Meta denied template access. Check the WhatsApp Business Management permission.':readiness.state==='meta_token_invalid'?'Meta reports an invalid or expired bot token.':readiness.state==='meta_account_access_failed'?'Meta could not access the bot’s WhatsApp Business account.': 'Meta template access could not be verified.'}</p>}
+          {readiness.stage&&<p className="mt-1">Check: {readiness.stage}{readiness.code?' · Meta code '+readiness.code:''}</p>}
         </div>}
         <p className="text-xs text-slate2">Bot sending is not enabled yet. Approved templates and confirmed recipient permission are required. Drafts are not sent.</p>
       </div>
