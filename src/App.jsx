@@ -559,9 +559,15 @@ function BedSelector({ rooms, loadingRooms, properties, propertyId, roomId, bedI
   const selectedRoom = rooms.find(r => r.id === roomId);
   const notice = b => b?.status==='occupied' && b.occupancy?.notice_end_date;
   const departure = notice(selectedRoom?.beds.find(b=>b.id===bedId));
+  const shortUntil=b=>b?.status==='occupied'&&!b.occupancy&&!b.tenant&&b.shortStay?.expected_checkout;
+  const shortEligible=b=>{
+    const until=shortUntil(b);
+    return Boolean(bookingMode&&until&&joinDate>until.slice(0,10)&&Date.parse(until.replace(' ','T')+'+05:30')>Date.now()&&!b.booking);
+  };
+  const selectedShort=shortUntil(selectedRoom?.beds.find(b=>b.id===bedId));
   const isSelectableBed = b =>
     (b.status === 'available' && !b.booking) ||
-    (bookingMode && notice(b) && !b.booking) ||
+    (bookingMode && notice(b) && !b.booking) || shortEligible(b) ||
     b.id === editingBedId ||
     b.id === reservedBedId ||
     b.id === bedId;
@@ -585,7 +591,8 @@ function BedSelector({ rooms, loadingRooms, properties, propertyId, roomId, bedI
       options: rooms.map(r => {
         const free = r.beds?.filter(isSelectableBed).length ?? 0;
         const leaving = r.beds.filter(b=>isSelectableBed(b) && notice(b)).length;
-        return { value: r.id, label: `Room ${r.room_number}${isAcRoom(r.id) ? ' · AC · ₹9,000' : ''} (${free-leaving} free${leaving?' · '+leaving+' on notice':''})`, disabled: free === 0 };
+        const gaps=r.beds.filter(shortEligible).length;
+        return { value: r.id, label: `Room ${r.room_number}${isAcRoom(r.id) ? ' · AC · ₹9,000' : ''} (${free-leaving-gaps} free${leaving?' · '+leaving+' on notice':''}${gaps?' · '+gaps+' after short stay':''})`, disabled: free === 0 };
       }).sort((a,b)=>Number(a.disabled)-Number(b.disabled)),
       placeholder: loadingRooms ? 'Loading…' : 'Select room',
     },
@@ -595,7 +602,7 @@ function BedSelector({ rooms, loadingRooms, properties, propertyId, roomId, bedI
       disabled: !roomId,
       options: availableBeds.map(b => ({
         value: b.id,
-        label: notice(b) ? `Bed ${b.bed_number} · Vacating ${notice(b)}` : b.status === 'reserved' ? `Bed ${b.bed_number} (Reserved)` : `Bed ${b.bed_number}`,
+        label: shortUntil(b) ? `Bed ${b.bed_number} · Short stay until ${shortUntil(b).slice(0,10)}` : notice(b) ? `Bed ${b.bed_number} · Vacating ${notice(b)}` : b.status === 'reserved' ? `Bed ${b.bed_number} (Reserved)` : `Bed ${b.bed_number}`,
       })),
       placeholder: 'Select bed',
     },
@@ -623,6 +630,7 @@ function BedSelector({ rooms, loadingRooms, properties, propertyId, roomId, bedI
           </div>
         </label>
       ))}
+      {selectedShort&&<p role="status" className="sm:col-span-2 rounded-lg border border-border p-3 text-sm text-slate2">Short stay until {selectedShort.slice(0,10)}. Reserve only for a later joining date; check in after actual checkout.</p>}
       {departure && !editingBedId && <p role="status" className="sm:col-span-2 rounded-xl bg-violet-50 p-3 text-sm text-violet-900">
         {bookingMode ? (joinDate<departure ? 'Choose a joining date on or after '+departure+'.' : 'On notice until '+departure+'. The current tenant stays active until checkout.') : 'Complete the current tenant’s checkout before check-in.'}
       </p>}
@@ -843,6 +851,10 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
     if ((initialTenant || prefill?.monthlyAdmissionId) && form.joinDate > today) {
       setPhoneError('Join date cannot be in the future');
       return;
+    }
+    if(bookingMode&&selectedBed?.shortStay&&(
+      !selectedBed.shortStay.expected_checkout||form.joinDate<=selectedBed.shortStay.expected_checkout.slice(0,10))){
+      setPhoneError('Choose a joining date after the short-stay checkout date.');return;
     }
     if (!bookingMode && blocked) {
       setPhoneError(readiness);
@@ -2761,6 +2773,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         setPendingBookings(rows => [saved, ...rows.filter(b => b.id !== saved.id)]);
         setRoomsVersion(v => v + 1);
         setAddedTenant(null);
+        setRoomPrefill(null);
         toast.success(saved.hold_until?'Bed held pending verification':saved.name + ' booked for ' + saved.expected_join_date + '. Rent has not started.');
         navigateTo('bookings');
         return;
@@ -2837,6 +2850,18 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   }
 
   function handleNewBooking(request, action = 'booking') {
+    if (request?.id && action === 'followup-booking' && request.kind==='enquiry' && request.beds===1) {
+      setEditingTenant(null);
+      setRoomPrefill({
+        bookingOnly:true, sourceRequest:request.id, propertyId:request.property_id||request.match_property_id||selectedPropertyId,
+        prefillName:request.contact_name,prefillPhone:request.phone,
+        joinDate:request.target_date<dateInIndia()?dateInIndia():request.target_date,
+        plan:request.room_type==='ac'?'ac':request.room_type==='nonac'?'standard':undefined,
+        terms:{admissionFee:'500',depositAmount:'500'},
+      });
+      navigateTo('tenants');
+      return;
+    }
     if (request?.id && action === 'monthly-admission') {
       setEditingTenant(null);
       setRoomPrefill(monthlyAdmissionPrefill(request,selectedPropertyId,dateInIndia()));

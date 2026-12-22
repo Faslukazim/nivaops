@@ -8,7 +8,7 @@ import MonthlyAdmissionsPanel from './MonthlyAdmissionsPanel'
 import { FollowUpQueue } from './components/FollowUpQueue'
 import { supportsStayBEnquiries } from './utils/enquiryMatches'
 import { useEffect, useRef, useState } from 'react'
-import { MessageCircle, Check, ArrowRight, Snowflake, Fan, ChevronRight, RefreshCw } from 'lucide-react'
+import { MessageCircle, Check, ArrowRight, Snowflake, Fan, ChevronRight, RefreshCw, Ellipsis } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import { dateInIndia } from './utils/receiptDate'
 
@@ -146,17 +146,26 @@ function compactStayDates(arrival, checkout) {
   return end ? start+' → '+end : start
 }
 const rowAction = 'inline-flex min-h-11 items-center gap-1.5 rounded px-1 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50'
-const disclosureIcon = 'shrink-0 text-slate2 transition-transform motion-reduce:transition-none'
 
 const stayBRequestProperties=['ab8a2c26-c6fd-436d-8c10-6fa3a826743c','d9aae7c5-b59a-4281-9a7b-ccf8e3f9afd4']
 
 export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShortConfirmed}){
   const [rows,setRows]=useState([])
+  const [requestLoading,setRequestLoading]=useState(false)
   const [message,notify]=useState('')
   const [deleting,setDeleting]=useState(null)
   const [followRequest,setFollowRequest]=useState(null)
   const [expanded,setExpanded]=useState(false)
   const [handled,setHandled]=useState([])
+  const [inboxCounts,setInboxCounts]=useState(null)
+  const [historyOpen,setHistoryOpen]=useState(false)
+  const [closedLeads,setClosedLeads]=useState(null)
+  const [copyNote,setCopyNote]=useState('')
+  const monthlyLink='https://book.staybhostels.in/?stay=monthly'
+  async function copyForm(url){
+    try{await navigator.clipboard.writeText(url);setCopyNote('Link copied.')}
+    catch{setCopyNote(url)}
+  }
   const [handledExpanded,setHandledExpanded]=useState(false)
   const [loadingHandled,setLoadingHandled]=useState(false)
   const [shortMessage,setShortMessage]=useState('')
@@ -235,13 +244,36 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
   }
   const refreshRequests=()=>{notify('');setShortMessage('');reload(v=>v+1)}
   useEffect(()=>{
+    if(!enabled||!canDelete||!expanded||!supabase)return
+    let active=true
+    const load=()=>supabase.rpc('stayb_enquiry_inbox_counts').then(({data,error})=>{
+      if(active)setInboxCounts(error?null:data)
+    }).catch(()=>{if(active)setInboxCounts(null)})
+    load()
+    const tick=()=>{if(document.visibilityState==='visible')load()}
+    const timer=window.setInterval(tick,60000)
+    window.addEventListener('focus',tick)
+    return ()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',tick)}
+  },[enabled,canDelete,expanded,version])
+  useEffect(()=>{
+    if(!enabled||!canDelete||!expanded||!historyOpen||!supabase)return
+    let active=true
+    setClosedLeads(null)
+    supabase.from('stayb_followups').select('id,contact_name,beds,room_type,kind,target_date,status,linked_booking_id')
+      .eq('organization_id','d58a3cb8-9b68-4947-b743-0da9f0e27a41').in('status',['booked','closed']).order('created_at',{ascending:false}).limit(50)
+      .then(({data,error})=>{if(active)setClosedLeads(error?false:data??[])}).catch(()=>{if(active)setClosedLeads(false)})
+    return ()=>{active=false}
+  },[enabled,canDelete,expanded,historyOpen,version])
+  useEffect(()=>{
     if(!enabled||!expanded||!supabase)return
     let active=true
+    setRequestLoading(true)
     supabase.from('stayb_requests').select('*').in('property_id',stayBRequestProperties).eq('closed',false).order('created_at',{ascending:false}).then(({data,error})=>{
       if(!active)return
+      setRequestLoading(false)
       if(error)notify('Unable to load requests.')
-      else setRows(data)
-    })
+      else setRows(data??[])
+    }).catch(()=>{if(active){setRequestLoading(false);notify('Unable to load requests.')}})
     return ()=>{active=false}
   },[propertyId,version,enabled,expanded])
   useEffect(()=>{
@@ -291,22 +323,20 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
   return <details ref={details} className="scroll-mt-24 rounded-2xl border bg-white px-4" onToggle={e=>setExpanded(e.currentTarget.open)}>
     <summary ref={summary} className="flex min-h-12 cursor-pointer list-none items-center gap-2 py-2.5 font-semibold [&::-webkit-details-marker]:hidden">
       <ChevronRight size={16} aria-hidden="true" className={expanded?'shrink-0 rotate-90 text-slate2':'shrink-0 text-slate2'}/>
-      Enquiries &amp; follow-ups
+      Enquiries &amp; follow-ups <span className="ml-auto text-xs font-normal text-slate2">All properties</span>
     </summary>
-    {canDelete&&<FollowUpQueue active={expanded} openMatchesRequest={openMatchesRequest} websiteRequest={followRequest} clearWebsiteRequest={()=>setFollowRequest(null)} refreshRequests={refreshRequests}/>}
+    {canDelete&&<FollowUpQueue active={expanded} openMatchesRequest={openMatchesRequest} websiteRequest={followRequest} clearWebsiteRequest={()=>setFollowRequest(null)} refreshRequests={refreshRequests} onChanged={()=>reload(v=>v+1)} onBook={row=>onOpen(row,'followup-booking')}/>}
     {!canDelete&&rows.length>0&&<button type="button" className="min-h-11 text-sm underline" onClick={refreshRequests}>Refresh requests</button>}
     {message&&<p className="pb-2 text-sm text-slate2" role="status">{message}</p>}
+    {shortMessage&&<p className="pb-2 text-sm text-slate2" role="status">{shortMessage}</p>}
     <details className="group/short min-w-0 border-t border-border">
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 py-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-        <span className="flex items-center gap-2"><ChevronRight size={15} aria-hidden="true" className="shrink-0 text-slate2 group-open/short:rotate-90"/>Short-stay requests</span>
-        <span className="text-xs tabular-nums text-slate2">{shortRequests.length}</span>
+        <span className="flex items-center gap-2"><ChevronRight size={15} aria-hidden="true" className="shrink-0 text-slate2 group-open/short:rotate-90"/>Short stays</span>
+        <span className="text-xs tabular-nums text-slate2">{inboxCounts?.short??(requestLoading?'—':shortRequests.length)}</span>
       </summary>
-      <div className="flex min-w-0 items-center justify-between border-b border-border">
-        <a className={rowAction+' text-slate2 hover:text-ink'} href={SHORT_STAY_LINK} target="_blank" rel="noopener noreferrer">Open booking form</a>
-        <button type="button" aria-label="Refresh short-stay requests" title="Refresh" className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-slate2 hover:text-ink" onClick={refreshRequests}><RefreshCw size={16} aria-hidden="true"/></button>
-      </div>
-      {shortMessage&&<p className="pb-2 text-sm text-slate2" role="status">{shortMessage}</p>}
-      {shortRequests.length===0&&<p className="pb-3 text-sm text-slate2">No open short-stay requests.</p>}
+
+      {requestLoading&&<p className="pb-3 text-sm text-slate2">Loading…</p>}
+      {!requestLoading&&shortRequests.length===0&&<p className="pb-3 text-sm text-slate2">No open short-stay requests.</p>}
       <ul className="divide-y divide-border">
         {shortRequests.map(r=>{
           const request=describeShortStayRequest(r.arrival,r.details)
@@ -322,8 +352,8 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
             <p className="mt-0.5 break-words text-xs text-slate2">{[request?.type,dates,request?.early?'Early check-in':null,request?.late?'Late checkout':null].filter(Boolean).join(' · ')||'Stay details not available'}</p>
             <div className="flex min-w-0 flex-wrap items-start gap-x-3">{phone&&<a className={rowAction+' text-ink'} href={'https://wa.me/91'+phone} target="_blank" rel="noopener noreferrer"><MessageCircle size={15} aria-hidden="true"/>WhatsApp</a>}
               {canDelete&&request&&<button type="button" className={rowAction+' text-tint'} aria-expanded={confirmShortId===r.id} onClick={()=>setConfirmShortId(confirmShortId===r.id?'':r.id)}>Confirm short stay</button>}
-              <button type="button" className={rowAction+' text-slate2'} aria-expanded={rowOpen} aria-controls={'short-stay-'+r.id}
-                onClick={()=>setOpenShortId(rowOpen?'':r.id)}><ChevronRight size={14} aria-hidden="true" className={disclosureIcon+(rowOpen?' rotate-90':'')}/>Details<span className="sr-only">{' for '+r.full_name}</span></button>
+              <button type="button" className={rowAction+' ml-auto min-w-11 justify-center text-slate2'} aria-label={'Details for '+r.full_name} title="Details" aria-expanded={rowOpen} aria-controls={'short-stay-'+r.id}
+                onClick={()=>setOpenShortId(rowOpen?'':r.id)}><Ellipsis size={18} aria-hidden="true"/></button>
             </div>
             {confirmShortId===r.id&&<ShortStayConfirmation key={r.id} row={r} onCancel={()=>setConfirmShortId('')} onDone={confirmDone}/>}
             <div hidden={!rowOpen} id={'short-stay-'+r.id} className="min-w-0 space-y-1 border-t border-border px-1 pt-2 text-xs text-slate2">
@@ -331,7 +361,7 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
                 {request&&<>
                   <p>Check-in: {request.checkIn} IST{request.early?' · early requested':''}</p>
                   <p>Checkout: {request.checkOut} IST{request.late?' · late requested':''}</p>
-                  <p>{request.price.nights} {request.price.nights===1?'night':'nights'}{(request.early||request.late)?' · Confirm the total before collecting payment.':''}</p>
+                  <p>{request.price.nights} {request.price.nights===1?'night':'nights'}{request.estimate?.extraNights?' + '+request.estimate.extraNights+' timing extra':''}{(request.early||request.late)?' · Confirm total before payment.':''}</p>
                 </>}
                 {canDelete&&<div className="flex flex-wrap items-center gap-x-3">
                   <button type="button" className="min-h-11 text-slate2 underline underline-offset-4" disabled={!!statusBusy||!!deleting} onClick={()=>setShortStatus(r,'declined')}>{statusBusy===r.id?'Saving…':'Decline request'}</button>
@@ -342,8 +372,25 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
           </li>
         })}
       </ul>
-      {canDelete&&<details className="border-t border-border" onToggle={e=>setHandledExpanded(e.currentTarget.open)}>
-        <summary className="cursor-pointer py-3 text-sm font-semibold">Recently handled</summary>
+    </details>
+    {canDelete&&<MonthlyAdmissionsPanel count={inboxCounts?.monthly} refreshKey={version} onAssign={row=>onOpen(row,'monthly-admission')}/>}
+    {canDelete&&<details className="min-w-0 border-t border-border">
+      <summary className="cursor-pointer min-h-11 py-3 text-sm font-semibold">Share forms</summary>
+      <div className="flex flex-wrap gap-x-4 pb-2 text-sm">
+        <button type="button" className={rowAction+' text-tint'} onClick={()=>copyForm(SHORT_STAY_LINK)}>Copy short-stay link</button>
+        <button type="button" className={rowAction+' text-tint'} onClick={()=>copyForm(monthlyLink)}>Copy monthly link</button>
+        {copyNote&&<p className="w-full break-all text-xs text-slate2" role="status">{copyNote}</p>}
+      </div>
+    </details>}
+    {canDelete&&<details className="border-t border-border" onToggle={e=>setHistoryOpen(e.currentTarget.open)}>
+      <summary className="cursor-pointer min-h-12 py-3 text-sm font-semibold">History</summary>
+      <details className="border-t border-border">
+        <summary className="cursor-pointer py-3 text-sm font-semibold">Closed enquiries</summary>
+        {closedLeads===null?<p className="text-xs text-slate2">Loading…</p>:closedLeads===false?<p className="text-sm text-coral">Could not load history.</p>:!closedLeads.length?<p className="text-xs text-slate2">No closed enquiries.</p>:
+          <ul className="divide-y divide-border">{closedLeads.map(r=><li key={r.id} className="py-2 text-sm"><strong>{r.contact_name}</strong><p className="text-xs text-slate2">{r.kind==='shift'?'Room shift · ':''}{r.beds} {r.room_type==='any'?'':r.room_type.toUpperCase()+' '}bed{r.beds===1?'':'s'} · {pretty(r.target_date)} · {r.status==='booked'?'Booked':'Closed'}</p></li>)}</ul>}
+      </details>
+      <details className="border-t border-border" onToggle={e=>setHandledExpanded(e.currentTarget.open)}>
+        <summary className="cursor-pointer py-3 text-sm font-semibold">Handled short stays</summary>
         <p className="text-xs text-slate2">Linked check-ins and payments remain in the stay and Finance records.</p>
         {loadingHandled?<p className="py-2 text-sm text-slate2" role="status">Loading…</p>:
           handled.length===0?<p className="py-2 text-sm text-slate2">No handled requests.</p>:
@@ -354,10 +401,10 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
               {idActions(r)}
             </li>)}
           </ul>}
-      </details>}
-    </details>
-    {canDelete&&<MonthlyAdmissionsPanel onAssign={row=>onOpen(row,'monthly-admission')}/>}
-    {canDelete&&<ShortStayAdmissionsPanel legacy={shortStays} refreshLegacy={refreshRequests}/>}
+      </details>
+      <MonthlyAdmissionsPanel history refreshKey={version}/>
+      <ShortStayAdmissionsPanel legacy={shortStays} refreshLegacy={refreshRequests}/>
+    </details>}
     {bookingRequests.length>0&&<details className="min-w-0 border-t border-border">
       <summary className="cursor-pointer py-3 text-sm font-semibold">Booking requests · {bookingRequests.length}</summary>
       <ul className="divide-y divide-border">

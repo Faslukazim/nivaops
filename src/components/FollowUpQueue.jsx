@@ -14,7 +14,7 @@ const type={ac:'AC',nonac:'Non-AC',any:''};
 const status={waiting:'Waiting',offered:'Offered',booked:'Booked',closed:'Closed'};
 
 function FollowUpEditor({row,busy,save,close,remove}){
- const [draft,setDraft]=useState(()=>({status:row.status,split_rooms:row.split_rooms}));
+ const [draft,setDraft]=useState(()=>({status:row.status,split_rooms:row.split_rooms,target_date:row.target_date,room_type:row.room_type,beds:row.beds}));
  const [confirmDelete,setConfirmDelete]=useState(false);
  const changes=Object.fromEntries(Object.entries(draft).filter(([key,value])=>row[key]!==value));
  const change=(key,value)=>setDraft(prev=>({...prev,[key]:value}));
@@ -32,9 +32,12 @@ function FollowUpEditor({row,busy,save,close,remove}){
  return <form className="mt-2 grid min-w-0 gap-2 border-t border-border pt-3 sm:grid-cols-2" onSubmit={e=>{e.preventDefault();if(Object.keys(changes).length)save(changes);}}>
    <label className="block min-w-0">Status<select aria-label={'Status for '+row.contact_name} className={field} value={draft.status}
      disabled={busy} onChange={e=>change('status',e.target.value)}>{Object.entries(status).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-   {row.beds>1&&<label className="flex items-center gap-2 sm:col-span-2"><input type="checkbox" checked={draft.split_rooms}
+   <label className="block min-w-0">Move-in date<input type="date" required min={row.target_date<dateInIndia()?row.target_date:dateInIndia()} className={field+' appearance-none box-border'} value={draft.target_date} disabled={busy} onChange={e=>change('target_date',e.target.value)}/></label>
+   <label className="block min-w-0">Room preference<select className={field} value={draft.room_type} disabled={busy} onChange={e=>change('room_type',e.target.value)}><option value="any">Any room</option><option value="ac">AC</option><option value="nonac">Non-AC</option></select></label>
+   <label className="block min-w-0">Beds<input type="number" required min="1" max="103" className={field} value={draft.beds} disabled={busy} onChange={e=>setDraft(prev=>({...prev,beds:Number(e.target.value),split_rooms:Number(e.target.value)>1&&prev.split_rooms}))}/></label>
+   {draft.beds>1&&<label className="flex items-center gap-2 sm:col-span-2"><input type="checkbox" checked={draft.split_rooms}
      disabled={busy} onChange={e=>change('split_rooms',e.target.checked)}/>Separate rooms OK</label>}
-   {draft.status==='booked'&&<p className="text-xs text-slate2 sm:col-span-2">Use only if the booking already exists.</p>}
+   {draft.status==='booked'&&<p className="text-xs text-slate2 sm:col-span-2">Use only if all requested beds are already booked.</p>}
    <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
      <Btn type="submit" variant="secondary" disabled={busy||!Object.keys(changes).length}>Save</Btn>
      <button type="button" className="min-h-11 underline underline-offset-4" disabled={busy} onClick={close}>Cancel</button>
@@ -43,7 +46,7 @@ function FollowUpEditor({row,busy,save,close,remove}){
  </form>;
 }
 
-export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, refreshRequests, openMatchesRequest }) {
+export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, refreshRequests, openMatchesRequest, onBook, onChanged }) {
  const [items,setItems]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [loadFailed,setLoadFailed]=useState(false);
  const [token,reload]=useState(0),[limit,setLimit]=useState(8);
@@ -89,7 +92,7 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
       kind:'enquiry',contact_name:r.full_name.trim(),phone,room_type:r.plan==='ac'?'ac':'nonac',
       property_id:r.property_id,beds:1,target_date:r.arrival,follow_on:dateInIndia()});
     if(result.error){if(result.error.code==='23505')throw Error('There is already an open follow-up for this guest.');throw Error('Could not save the follow-up.');}
-    clearWebsiteRequest();reset();
+    clearWebsiteRequest();reset();onChanged?.();
   }catch(err){fail(err.message);}finally{setBusy(false);}
  }
  async function update(id,changes){
@@ -97,7 +100,7 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
   try{
    const {data,error:err}=await supabase.from('stayb_followups').update(changes).eq('id',id).in('status',['waiting','offered']).select('id').maybeSingle();
    if(err||!data)throw Error('Could not update this follow-up. Refresh and try again.');
-   setLinks(x=>({...x,[id]:null}));setEditing(null);reset();
+   setLinks(x=>({...x,[id]:null}));setEditing(null);reset();onChanged?.();
   }catch(err){fail(err.message);}finally{setBusy(false);}
  }
  async function remove(id){
@@ -109,7 +112,7 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
    if(data!==true){setEditing(null);reset();throw Error('This follow-up is no longer open.');}
    setItems(current=>current?.filter(row=>row.id!==id)??null);
    setLinks(current=>({...current,[id]:null}));
-   setEditing(null);reset();
+   setEditing(null);reset();onChanged?.();
   }catch(err){fail(err.message);}finally{setBusy(false);}
  }
  async function prepare(row){
@@ -121,12 +124,23 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
    const msg=row.kind==='shift'
     ? 'Hi '+first+', are you still looking to shift to an '+(row.room_type==='ac'?'AC room':'alternative room')+' around '+day(row.target_date)+'? I’ll check what’s available.'
     : 'Hi '+first+', are you still looking for '+row.beds+' '+(row.room_type==='any'?'':type[row.room_type]+' ')+(row.beds===1?'bed':'beds')+' from '+day(row.target_date)+'? I’ll check what’s available.';
-   setLinks(x=>({...x,[row.id]:whatsapp(normalizePhone(data.phone),msg)}));
+   const url=whatsapp(normalizePhone(data.phone),msg);setLinks(x=>({...x,[row.id]:url}));
+   window.location.assign(url);
+  }catch(err){fail(err.message);}finally{setBusy(false);}
+ }
+ async function book(row){
+  if(busy||row.kind!=='enquiry'||row.beds!==1)return;
+  setBusy(true);setError('');
+  try{
+   const {data,error:err}=await supabase.from('stayb_followups').select('id,phone,contact_name,kind,beds,target_date,room_type,property_id,status').eq('id',row.id).in('status',['waiting','offered']).maybeSingle();
+   if(err||!data||data.kind!=='enquiry'||data.beds!==1)throw Error('Enquiry changed. Refresh before booking.');
+   onBook?.({...data,match_property_id:row.match_property_id});
   }catch(err){fail(err.message);}finally{setBusy(false);}
  }
  const all=items??[];
  const attention=all.filter(isVacancyMatch);
- const visible=filter==='attention'?attention:all;
+ const waiting=all.filter(row=>!isVacancyMatch(row));
+ const visible=filter==='attention'?attention:waiting;
  const choose=next=>{setFilter(next);setLimit(8);setEditing(null);};
  return <section ref={heading} id="stayb-enquiry-queue" aria-label="Follow-ups" className="min-w-0">
    {websiteRequest&&<form onSubmit={addWebsite} className="grid min-w-0 gap-2 border-b border-border py-3">
@@ -139,7 +153,7 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
        <button type="button" aria-pressed={filter==='attention'} className="min-h-11 text-slate2 aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:underline underline-offset-4"
          onClick={()=>choose('attention')}>To do{items?' '+attention.length:''}</button>
        <button type="button" aria-pressed={filter==='all'} className="min-h-11 text-slate2 aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:underline underline-offset-4"
-         onClick={()=>choose('all')}>All{items?' '+all.length:''}</button>
+         onClick={()=>choose('all')}>Waiting{items?' '+waiting.length:''}</button>
      </div>
      <button type="button" aria-label="Refresh enquiries" title="Refresh" className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center" disabled={busy}
        onClick={()=>{setError('');reset();refreshRequests?.();}}><RefreshCw size={16} aria-hidden="true"/></button>
@@ -147,27 +161,29 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
    {error&&<p className="mt-2 text-sm text-coral" role="alert">{error}</p>}
    {loadFailed&&<p className="mt-2 text-sm text-coral" role="alert">Could not refresh matches. Try again before offering a bed.</p>}
    {items==null&&!loadFailed&&!error&&<p className="py-3 text-sm text-slate2" role="status">Loading…</p>}
-   {items&&visible.length===0&&<p className="py-3 text-sm text-slate2">{filter==='attention'?'No matching vacancies yet.':'No open follow-ups.'}</p>}
+   {items&&visible.length===0&&<p className="py-3 text-sm text-slate2">{filter==='attention'?'No matching vacancies yet.':'No waiting enquiries.'}</p>}
    <ul className="divide-y divide-border">
    {visible.slice(0,limit).map(row=><li className="min-w-0 pt-2.5 pb-1 text-sm" key={row.id}>
      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
        <strong className="min-w-0 break-words">{row.contact_name}</strong>
-       <span className="text-xs text-slate2">{[row.match_kind==='notice'?'On notice':row.match_kind==='free'?'Free now':null,row.status==='offered'||!row.match_kind?status[row.status]:null].filter(Boolean).join(' · ')}</span>
+       <span className="text-xs text-slate2">{[row.match_kind==='notice'?'Expected':row.match_kind==='short'?'After short stay':row.match_kind==='free'?'Free now':null,row.status==='offered'||!row.match_kind?status[row.status]:null].filter(Boolean).join(' · ')}</span>
      </div>
      <p className="mt-0.5 break-words text-xs text-slate2">
        {[row.kind==='shift'?'Room shift':null,row.beds+(type[row.room_type]?' '+type[row.room_type]:'')+(row.beds===1?' bed':' beds'),shortDay(row.target_date),
-       row.beds>1?(row.split_rooms?'Separate rooms OK':'Same room'):null,row.match_kind==='notice'?'Expected '+shortDay(row.match_available_on):null].filter(Boolean).join(' · ')}
+       row.beds>1?(row.split_rooms?'Separate rooms OK':'Same room'):null,(row.match_kind==='notice'||row.match_kind==='short')?'Expected '+shortDay(row.match_available_on):null].filter(Boolean).join(' · ')}
      </p>
-     <div className="flex items-center justify-between gap-2">
+     {row.match_property&&<p className="mt-1 text-xs font-medium text-slate2">{row.match_property}{row.match_room?' · Room '+row.match_room:''}</p>}
+     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
        {links[row.id]?<a href={links[row.id]} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 rounded font-medium text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"><MessageCircle size={15} aria-hidden="true"/>WhatsApp</a>:
          <button type="button" className="inline-flex min-h-11 items-center gap-1.5 rounded font-medium text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50" disabled={busy} onClick={()=>prepare(row)}><MessageCircle size={15} aria-hidden="true"/>Reply</button>}
-       <button type="button" aria-label={'Update '+row.contact_name+'’s follow-up'} title="Update follow-up" aria-expanded={editing===row.id} className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-slate2 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50" disabled={busy}
+       {onBook&&row.kind==='enquiry'&&row.beds===1&&<button type="button" className="min-h-11 font-semibold text-tint" disabled={busy} onClick={()=>book(row)}>Book bed</button>}
+       <button type="button" aria-label={'Update '+row.contact_name+'’s follow-up'} title="Update follow-up" aria-expanded={editing===row.id} className="ml-auto inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-slate2 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50" disabled={busy}
          onClick={()=>{setError('');setEditing(editing===row.id?null:row.id);}}><Ellipsis size={18} aria-hidden="true"/></button>
      </div>
      {editing===row.id&&<FollowUpEditor row={row} busy={busy} save={changes=>update(row.id,changes)} remove={()=>remove(row.id)} close={()=>setEditing(null)}/>}
    </li>)}
    </ul>
-   {visible.slice(0,limit).some(row=>row.match_kind)&&<p className="pb-2 text-xs text-slate2">Verify the date before offering. Notice does not confirm checkout.</p>}
+   {visible.slice(0,limit).some(row=>row.match_kind)&&<p className="pb-2 text-xs text-slate2">Expected availability is not confirmed until checkout.</p>}
    {limit<visible.length&&<button className="min-h-11 text-sm underline" type="button" onClick={()=>setLimit(n=>n+8)}>Show more</button>}
  </section>;
 }
