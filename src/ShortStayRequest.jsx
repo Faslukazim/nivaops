@@ -48,13 +48,20 @@ export function getShortStayEstimate(price,early,late) {
   return {...price,extraNights,total:price.base+extraNights*price.rate}
 }
 
+// Safari autofill and WhatsApp copy/paste may introduce formatting or invisible direction marks.
+const normalizeIndianMobile = value => {
+  const formatted=String(value||'').normalize('NFKC').replace(/[\s().\-\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'')
+  return formatted.replace(/^(?:\+91|91|0)(?=[6-9]\d{9}$)/,'')
+}
+
 export function makeShortStayRequest(form,today) {
   const resident=String(form.name||'').trim()
-  const mobile=String(form.phone||'').replace(/[\s()-]/g,'').replace(/^\+91/,'')
+  const mobile=normalizeIndianMobile(form.phone)
   const {room,food,arrival,checkout}=form
   const price=getShortStayPrice(room,food,arrival,checkout)
   if(!price||arrival<today||arrival>daysAfter(today,7))throw Error('Choose check-in within 7 days and a stay of 1 to 7 nights.')
-  if(resident.length<2||resident.length>100||!/^[6-9]\d{9}$/.test(mobile))throw Error('Enter your name and a valid Indian WhatsApp number.')
+  if(resident.length<2||resident.length>100)throw Error('Enter your full name.')
+  if(!/^[6-9]\d{9}$/.test(mobile))throw Error('Enter a valid 10-digit Indian WhatsApp number.')
   const arrivalTime=form.arrivalTime
   if(typeof arrivalTime!=='string'||!timePattern.test(arrivalTime))throw Error('Choose your expected arrival time.')
   const estimate=getShortStayEstimate(price,earlyCheckInAddsNight(arrivalTime),false)
@@ -114,7 +121,7 @@ export function shortStayRecoveryWhatsApp(payload) {
 
 export default function ShortStayRequest() {
   const today=dateInIndia()
-  const [form,setForm]=useState(()=>({room:'nonac',food:'without',arrival:today,checkout:daysAfter(today,1),arrivalTime:'',name:'',phone:''}))
+  const [form,setForm]=useState(()=>({room:'nonac',food:'without',arrival:today,checkout:daysAfter(today,1),arrivalTime:''}))
   const [error,setError]=useState('')
   const [sent,setSent]=useState('')
   const [recovery,setRecovery]=useState('')
@@ -131,9 +138,11 @@ export default function ShortStayRequest() {
     if(posting.current||sent||recovery)return
     setError('')
     let payload
-    try{payload=makeShortStayRequest(form,dateInIndia())}
+    const fields=new FormData(event.currentTarget)
+    setForm(prev=>({...prev,name:String(fields.get('name')||''),phone:String(fields.get('phone')||'')}))
+    try{payload=makeShortStayRequest({...form,name:fields.get('name'),phone:fields.get('phone')},dateInIndia())}
     catch(err){setError(err.message);return}
-    const idFile=new FormData(event.currentTarget).get('proof')
+    const idFile=fields.get('proof')
     posting.current=true;setBusy(true)
     try{
       let proof
@@ -201,8 +210,8 @@ export default function ShortStayRequest() {
           <span className="mt-1 block text-xs font-normal text-[#d7dac6]">Arriving before 6:30 a.m. adds one night.</span>
         </label>
         <div className="grid min-w-0 gap-2 min-[380px]:grid-cols-2">
-          <label className="block min-w-0 text-sm font-semibold">Name<input className={field} autoComplete="name" minLength={2} maxLength={100} value={form.name} onChange={e=>change('name',e.target.value)} required/></label>
-          <label className="block min-w-0 text-sm font-semibold">WhatsApp number<input className={field} type="tel" autoComplete="tel" maxLength={22} value={form.phone} onChange={e=>change('phone',e.target.value)} required/></label>
+          <label className="block min-w-0 text-sm font-semibold">Name<input className={field} name="name" defaultValue={form.name||''} autoComplete="name" minLength={2} maxLength={100} onInput={()=>setError('')} required/></label>
+          <label className="block min-w-0 text-sm font-semibold">WhatsApp number<input className={field} name="phone" defaultValue={form.phone||''} type="tel" inputMode="tel" autoComplete="tel" maxLength={30} onInput={()=>setError('')} required/></label>
         </div>
         <label className="block min-w-0 text-sm font-semibold">Government photo ID
           <input name="proof" className={field+' text-sm file:mr-2 file:rounded-lg file:border-0 file:bg-[#f8f6ef] file:px-2 file:py-1 file:text-[#121914]'}
