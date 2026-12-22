@@ -1,3 +1,4 @@
+import { nextTenantPanel } from './utils/tenantPanels';
 import { payee, number } from './utils/staybMessage';
 import ShortStayRelocation from './components/ShortStayRelocation';
 import HomeMoveOuts from './components/HomeMoveOuts';
@@ -423,7 +424,7 @@ export function Header({ organizationName, properties, selectedPropertyId, onPro
             type="button"
             ref={menuTrigger}
             onClick={() => setMobileMenuOpen(true)}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-white shadow-card text-slate2 transition-colors hover:bg-ink/[0.09] hover:text-ink sm:hidden"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-white shadow-card text-slate2 transition-colors hover:bg-ink/[0.09] hover:text-ink"
             aria-label="Workspace menu"
             aria-haspopup="dialog"
             aria-expanded={mobileMenuOpen}
@@ -435,7 +436,7 @@ export function Header({ organizationName, properties, selectedPropertyId, onPro
 
       {mobileMenuOpen && createPortal(
         <dialog ref={menuDialog} aria-label="Workspace menu" onCancel={e => { e.preventDefault(); closeMenu(); }} onClick={e => { if (e.target === e.currentTarget) closeMenu(); }}
-          className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto overscroll-contain [scrollbar-gutter:auto] rounded-t-[24px] border-0 bg-mist p-0 text-ink shadow-lift backdrop:bg-ink/40">
+          className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto overscroll-contain [scrollbar-gutter:auto] rounded-t-[24px] border-0 bg-mist p-0 text-ink shadow-lift backdrop:bg-ink/40 sm:inset-0 sm:m-auto sm:max-w-md sm:rounded-[22px]">
           <div className="pb-[max(1rem,env(safe-area-inset-bottom))]">
             <header className="today-deck p-4">
               <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-ink/15" aria-hidden="true" />
@@ -481,6 +482,7 @@ export function Header({ organizationName, properties, selectedPropertyId, onPro
                 <div className="rounded-[18px] bg-white p-2 shadow-card">
                   <UpdateAppButton className="w-full !justify-start !gap-3 !border-0 !px-2 !text-sm [&>svg]:h-8 [&>svg]:w-8 [&>svg]:rounded-[10px] [&>svg]:bg-tint/10 [&>svg]:p-2 [&>svg]:text-tint" />
                   {canManagePush && <EnquiryPushSettings/>}
+                  <MealAdmin key={selectedPropertyId} propertyId={selectedPropertyId} inMenu/>
                   {isAdmin && <MenuAction icon={ShieldCheck} onClick={() => runMenuAction(onOpenAdmin)}>Admin panel</MenuAction>}
                   {onSignOut && <MenuAction icon={LogOut} danger onClick={() => runMenuAction(() => setSignOutOpen(true))}>Sign out</MenuAction>}
                 </div>
@@ -2256,6 +2258,9 @@ function TenantsPage({
   const [statusFilter, setStatusFilter] = useState('all');
   const [showPast, setShowPast] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const [tenantPanel,setTenantPanel]=useState('');
+  const toggleAnnouncements=useCallback(open=>setTenantPanel(current=>nextTenantPanel(current,'announcements',open)),[]);
+  const toggleEnquiries=useCallback(open=>setTenantPanel(current=>nextTenantPanel(current,'enquiries',open)),[]);
   const tenantFormRef = useRef(null);
   useEffect(() => {
     if (!showForm) return;
@@ -2353,9 +2358,8 @@ function TenantsPage({
       )}
       <div className="flex min-w-0 flex-col gap-3">
         <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink px-0.5 pt-1">Tenants</h1>
-        {!showForm && <MealAdmin key={selectedPropertyId} propertyId={selectedPropertyId}/>}
-        {!showForm && canRecordMoveIn && properties.some(p=>p.organization_id===stayBOrg&&!p.is_demo) && <AnnouncementAdmin/>}
-        {(!showForm || enquiryOpenRequest) && <Requests canDelete={canDelete} key={selectedPropertyId} propertyId={selectedPropertyId} onOpen={onAddBooking} openMatchesRequest={enquiryOpenRequest} onShortConfirmed={onShortConfirmed}/>}
+        {!showForm && canRecordMoveIn && properties.some(p=>p.organization_id===stayBOrg&&!p.is_demo) && <AnnouncementAdmin visible={tenantPanel==='announcements'} onVisibleChange={toggleAnnouncements}/>}
+        {(!showForm || enquiryOpenRequest) && <Requests canDelete={canDelete} key={selectedPropertyId} propertyId={selectedPropertyId} onOpen={onAddBooking} openMatchesRequest={enquiryOpenRequest} onShortConfirmed={onShortConfirmed} expanded={tenantPanel==='enquiries'} onExpandedChange={toggleEnquiries}/>}
         <section aria-label="Tenant directory" className="today-deck space-y-4 rounded-[22px] p-4 sm:p-5">
           <div aria-live="polite" className="flex flex-wrap items-baseline gap-x-2 text-slate2">
             {showPast && (loadingVacated || vacatedError) ? (
