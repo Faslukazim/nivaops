@@ -36,8 +36,8 @@ const groupLabel=g=>({all:'Everyone',monthly:'Monthly residents',booking:'Confir
 const contactLabel=g=>({monthly:'Monthly',booking:'Booked',short:'Short stay'})[g||'monthly']
 const displayDate=d=>d?new Date(d+'T12:00Z').toLocaleDateString('en-IN',{day:'numeric',month:'short',timeZone:'Asia/Kolkata'}):''
 export const eligibleRecipient=(row,category)=>Boolean(row.phone && !row.duplicate && row[category]===true)
-export default function AnnouncementAdmin(){
-  const [visible,setVisible]=useState(false),[data,setData]=useState(null),[draft,setDraft]=useState(empty)
+export default function AnnouncementAdmin({visible,onVisibleChange}){
+  const [data,setData]=useState(null),[draft,setDraft]=useState(empty)
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
   const [query,setQuery]=useState(''),[review,setReview]=useState(false),[history,setHistory]=useState(false)
   const [readiness,setReadiness]=useState(null),[checking,setChecking]=useState(false),[submitting,setSubmitting]=useState(false),[templateResult,setTemplateResult]=useState(null)
@@ -154,7 +154,7 @@ export default function AnnouncementAdmin(){
   }
   return <section className="rounded-2xl border border-border bg-white p-4">
     <button type="button" className="flex w-full items-center justify-between gap-2 text-left font-semibold" aria-expanded={visible}
-      onClick={()=>{setVisible(!visible);if(!visible)run('list')}}>Announcements <ChevronDown size={18} className={visible?'rotate-180':''}/></button>
+      onClick={()=>{onVisibleChange(!visible);if(!visible)run('list')}}>Announcements <ChevronDown size={18} className={visible?'rotate-180':''}/></button>
     {visible&&<div className="mt-4 min-w-0 space-y-4 text-sm">
       {error&&<p role="alert" className="text-red-700">{error}</p>}
       {notice&&<p role="status" className="text-green-hover">{notice}</p>}

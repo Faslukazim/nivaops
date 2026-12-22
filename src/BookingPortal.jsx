@@ -149,13 +149,12 @@ const rowAction = 'inline-flex min-h-11 items-center gap-1.5 rounded px-1 text-s
 
 const stayBRequestProperties=['ab8a2c26-c6fd-436d-8c10-6fa3a826743c','d9aae7c5-b59a-4281-9a7b-ccf8e3f9afd4']
 
-export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShortConfirmed}){
+export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShortConfirmed,expanded,onExpandedChange}){
   const [rows,setRows]=useState([])
   const [requestLoading,setRequestLoading]=useState(false)
   const [message,notify]=useState('')
   const [deleting,setDeleting]=useState(null)
   const [followRequest,setFollowRequest]=useState(null)
-  const [expanded,setExpanded]=useState(false)
   const [handled,setHandled]=useState([])
   const [inboxCounts,setInboxCounts]=useState(null)
   const [historyOpen,setHistoryOpen]=useState(false)
@@ -231,14 +230,13 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
   const summary=useRef(null)
   useEffect(()=>{
     if(!openMatchesRequest||!canDelete||!enabled)return
-    details.current.open=true
-    setExpanded(true)
+    onExpandedChange(true)
     const frame=requestAnimationFrame(()=>{
       summary.current?.focus({preventScroll:true})
       details.current?.scrollIntoView({block:'start'})
     })
     return ()=>cancelAnimationFrame(frame)
-  },[openMatchesRequest,canDelete,enabled])
+  },[openMatchesRequest,canDelete,enabled,onExpandedChange])
   const confirmDone=id=>{
     setConfirmShortId('');setOpenShortId('');setRows(current=>current.filter(x=>x.id!==id));setShortMessage('Short stay confirmed. Payment recorded in Finance and bed checked in.');reload(v=>v+1);onShortConfirmed?.()
   }
@@ -320,7 +318,7 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
   const shortStays=rows.filter(isShortStay)
   const shortRequests=rows.filter(isShortStayRequest)
   const bookingRequests=rows.filter(r=>!isShortStay(r)&&!isShortStayRequest(r))
-  return <details ref={details} className="scroll-mt-24 rounded-2xl border bg-white px-4" onToggle={e=>setExpanded(e.currentTarget.open)}>
+  return <details ref={details} open={expanded} className="scroll-mt-24 rounded-2xl border bg-white px-4" onToggle={e=>{if(e.currentTarget.open!==expanded)onExpandedChange(e.currentTarget.open)}}>
     <summary ref={summary} className="flex min-h-12 cursor-pointer list-none items-center gap-2 py-2.5 font-semibold [&::-webkit-details-marker]:hidden">
       <ChevronRight size={16} aria-hidden="true" className={expanded?'shrink-0 rotate-90 text-slate2':'shrink-0 text-slate2'}/>
       Enquiries &amp; follow-ups <span className="ml-auto text-xs font-normal text-slate2">All properties</span>
