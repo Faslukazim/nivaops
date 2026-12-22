@@ -123,7 +123,18 @@ export default function MonthlyStayAdmission(){
             <input className={field+' file:mr-3 file:rounded-md file:border-0 file:px-2 file:py-1'} name="proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required/>
             <span className="mt-1 block text-sm text-[#d7dac6]">Photo or PDF, up to 5 MB. Kept private for admission.</span>
           </label>
-          <label className="flex items-start gap-3"><input className="mt-1" name="rules" type="checkbox" required/><span>I agree to the StayB house rules shared with me.</span></label>
+          <section className="rounded-2xl border border-white/15 bg-[#151e25] p-4" aria-labelledby="stayb-rules-heading">
+            <h2 id="stayb-rules-heading" className="font-semibold">StayB house rules</h2>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[#d7dac6]">
+              <li>Residents must give management at least two weeks’ notice before vacating. The security deposit will not be refunded if prior notice is not given.</li>
+              <li>The mess will be closed on the second Saturday and Sunday of every month.</li>
+              <li>Smoking, alcohol and illegal activities are prohibited on hostel premises.</li>
+              <li>Management is not responsible for lost personal belongings. Residents must take care of their valuables.</li>
+              <li>Rent and other charges must be paid on or before the due date.</li>
+              <li>The security deposit is refundable subject to the rules. Admission fees and room rent, once paid, are non-refundable.</li>
+            </ol>
+            <label className="mt-4 flex items-start gap-3 border-t border-white/15 pt-4"><input className="mt-1" name="rules" type="checkbox" required/><span>I have read and agree to the StayB house rules.</span></label>
+          </section>
           {error&&<p role="alert" className="text-sm text-[#ffc6bb]">{error}</p>}
           <button className={button} type="submit" disabled={busy}>{busy?'Submitting…':'Submit admission'}</button>
         </form>
