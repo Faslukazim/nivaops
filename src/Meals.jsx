@@ -188,7 +188,8 @@ function Meals({residentPass,googleAccount=false,onBack,onSignOut}={}){
 }
 
 function PortalEntry(){
-  const [legacy]=useState(()=>{const p=new URLSearchParams(location.hash.slice(1));return !p.has('resident')&&(p.has('pass')||(!sessionStorage.getItem('stayb-resident-portal')&&!!sessionStorage.getItem(key)))})
+  const [legacy]=useState(()=>new URLSearchParams(location.hash.slice(1)).has('pass'))
+  const [legacyStored]=useState(()=>!!sessionStorage.getItem(key))
   const [residentPass,setResidentPass]=useState(()=>staff?null:readResidentPass())
   const [session,setSession]=useState(undefined)
   const [basic,setBasic]=useState(false)
@@ -200,11 +201,12 @@ function PortalEntry(){
     const {data}=supabase.auth.onAuthStateChange((_event,value)=>{if(active)setSession(value??null)})
     return ()=>{active=false;data.subscription.unsubscribe()}
   },[legacy])
-  const exit=()=>{sessionStorage.removeItem(key);sessionStorage.removeItem('stayb-resident-portal');setResidentPass(null);setSession(null);setBasic(false)}
+  const exit=()=>{if(basic&&session)supabase.auth.signOut({scope:'local'}).catch(()=>{});sessionStorage.removeItem(key);sessionStorage.removeItem('stayb-resident-portal');setResidentPass(null);setSession(null);setBasic(false)}
   if(staff||legacy)return <Meals/>
   if(session===undefined)return <main className="min-h-screen bg-[#efeadf] p-6 text-[#17221a]" role="status">Loading My StayB…</main>
   if(session&&!basic)return <ResidentGooglePortal key={session.user.id} pass={residentPass} renderMeals={props=><Meals {...props}/>} onExit={exit} onBasic={()=>setBasic(true)}/>
   if(residentPass)return <ResidentPortal pass={residentPass} renderMeals={props=><Meals {...props}/>} onExit={exit} onGoogle={()=>session?(setBasic(false),Promise.resolve()):beginResidentGoogle(true)}/>
+  if(legacyStored&&sessionStorage.getItem(key))return <Meals/>
   return <ResidentLoginScreen/>
 }
 
