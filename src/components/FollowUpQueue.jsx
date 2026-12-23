@@ -5,6 +5,7 @@ import { Btn, normalizePhone } from './ui';
 import ActionSheet from './ActionSheet';
 import { dateInIndia } from '../utils/receiptDate';
 import { whatsapp } from '../utils/staybMessage';
+import { indexWebsiteRevisions, revisionPayload, revisionDescription, prioritizeUpdatedEnquiries } from '../utils/websiteEnquiryRevision';
 import { isVacancyMatch, isFallbackMatch, fallbackMatchLabel, fallbackEnquiryReply, exactEnquiryReply, isFollowUpDue, prioritizeFollowUps } from '../utils/enquiryMatches';
 
 const ORG='d58a3cb8-9b68-4947-b743-0da9f0e27a41';
@@ -56,6 +57,7 @@ function FollowUpEditor({row,busy,save,close,remove}){
 export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, refreshRequests, openMatchesRequest, onBook, onChanged, selectedFilter, onCounts, show=true, refreshKey }) {
  const [items,setItems]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [loadFailed,setLoadFailed]=useState(false);
+ const [revisions,setRevisions]=useState(null),[revisionFailed,setRevisionFailed]=useState(false);
  const [token,reload]=useState(0),[limit,setLimit]=useState(8);
  const [localFilter,setFilter]=useState('attention');
  const filter=selectedFilter??localFilter;
@@ -73,11 +75,15 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
  useEffect(()=>{
   if(!active||!supabase)return;
   let current=true;
-  supabase.rpc('stayb_vacancy_followups').then(({data,error:err})=>{
+  Promise.all([supabase.rpc('stayb_vacancy_followups'),supabase.rpc('stayb_website_enquiry_revisions')]).then(([matches,updates])=>{
    if(!current)return;
-   if(err||!Array.isArray(data)){setLoadFailed(true);return;}
-   setLoadFailed(false);setItems(data);setLinks({});
-  }).catch(()=>{if(current)setLoadFailed(true);});
+   if(matches.error||!Array.isArray(matches.data)){setLoadFailed(true);}
+   else {setLoadFailed(false);setItems(matches.data);}
+   const indexed=!updates.error&&indexWebsiteRevisions(updates.data);
+   if(!indexed){setRevisionFailed(true);}
+   else {setRevisions(indexed);setRevisionFailed(false);}
+   setLinks({});
+  }).catch(()=>{if(current){setLoadFailed(true);setRevisionFailed(true);setLinks({});}});
   return ()=>{current=false;};
  },[active,token,refreshKey]);
  useEffect(()=>{
@@ -89,6 +95,23 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
  },[active]);
  const reset=()=>reload(n=>n+1);
  function fail(msg){setError(msg);}
+ async function review(row,revision,action){
+  if(busy||!revision)return;setBusy(true);setError('');
+  try{
+   const {data,error:err}=await supabase.rpc('stayb_review_website_enquiry_revision',{
+     p_revision:revision.id,p_action:action,p_expected:revisionPayload(row)
+   });
+   if(err||data!==true)throw Error(err?.message||'Could not review this update. Refresh and try again.');
+   setRevisions(prev=>{const copy={...(prev||{})};delete copy[row.id];return copy;});
+   setLinks(x=>({...x,[row.id]:null}));setEditing(null);reset();onChanged?.();
+  }catch(err){fail(err.message);reset();}finally{setBusy(false);}
+ }
+ async function checkRevision(row,updates){
+  if(updates.error||!Array.isArray(updates.data))throw Error('Could not verify enquiry updates. Refresh before continuing.');
+  const newest=indexWebsiteRevisions(updates.data)?.[row.id];
+  setRevisions(prev=>{const copy={...(prev||{})};if(newest)copy[row.id]=newest;else delete copy[row.id];return copy;});
+  if(newest){setEditing(row.id);throw Error('Guest updated the requirements. Review the update before replying or booking.');}
+ }
  async function addWebsite(e){
   e.preventDefault();if(!websiteRequest||busy)return;
   const r=websiteRequest;
@@ -126,10 +149,12 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
  async function prepare(row){
   if(busy)return;setBusy(true);setError('');
   try{
-   const [{data,error:err},{data:matches,error:matchError}]=await Promise.all([
+   const [{data,error:err},{data:matches,error:matchError},updates]=await Promise.all([
     supabase.from('stayb_followups').select('phone,contact_name,status').eq('id',row.id).in('status',['waiting','offered']).maybeSingle(),
-    supabase.rpc('stayb_vacancy_followups')
+    supabase.rpc('stayb_vacancy_followups'),
+    supabase.rpc('stayb_website_enquiry_revisions',{p_followup_id:row.id})
    ]);
+   await checkRevision(row,updates);
    if(err||!data?.phone)throw Error('Could not open contact details.');
    if(matchError||!Array.isArray(matches))throw Error('Could not refresh availability. Please try again.');
    const latest=matches.find(item=>item.id===row.id);
@@ -147,10 +172,12 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
   if(busy||row.kind!=='enquiry'||row.beds!==1||isFallbackMatch(row))return;
   setBusy(true);setError('');
   try{
-   const [{data,error:err},{data:matches,error:matchError}]=await Promise.all([
+   const [{data,error:err},{data:matches,error:matchError},updates]=await Promise.all([
      supabase.from('stayb_followups').select('id,phone,contact_name,kind,beds,target_date,room_type,property_id,status').eq('id',row.id).in('status',['waiting','offered']).maybeSingle(),
-     supabase.rpc('stayb_vacancy_followups')
+     supabase.rpc('stayb_vacancy_followups'),
+     supabase.rpc('stayb_website_enquiry_revisions',{p_followup_id:row.id})
    ]);
+   await checkRevision(row,updates);
    if(err||!data||data.kind!=='enquiry'||data.beds!==1)throw Error('Enquiry changed. Refresh before booking.');
    if(matchError||!Array.isArray(matches))throw Error('Could not refresh availability. Please try again.');
    const latest=matches.find(item=>item.id===row.id);
@@ -163,10 +190,11 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
  }
  const all=items??[];
  const today=dateInIndia();
- const attention=prioritizeFollowUps(all.filter(isVacancyMatch),today);
- const waiting=prioritizeFollowUps(all.filter(row=>!isVacancyMatch(row)),today,{sortUpcoming:true});
+ const attention=prioritizeUpdatedEnquiries(prioritizeFollowUps(all.filter(isVacancyMatch),today),revisions);
+ const waiting=prioritizeUpdatedEnquiries(prioritizeFollowUps(all.filter(row=>!isVacancyMatch(row)),today,{sortUpcoming:true}),revisions);
  const visible=filter==='attention'?attention:waiting;
- useEffect(()=>{if(items)onCounts?.({attention:attention.length,waiting:waiting.length});},[items,onCounts]);
+ useEffect(()=>{if(items)onCounts?.({attention:attention.length,waiting:waiting.length,
+   attentionUpdates:attention.filter(r=>revisions?.[r.id]).length,waitingUpdates:waiting.filter(r=>revisions?.[r.id]).length});},[items,revisions,onCounts]);
  useEffect(()=>{setEditing(null);setLimit(8);},[filter,show]);
  if(!show)return null;
  const choose=next=>{setFilter(next);setLimit(8);setEditing(null);};
@@ -188,10 +216,12 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
    </div>}
    {error&&<p className="mt-2 text-sm text-coral" role="alert">{error}</p>}
    {loadFailed&&<p className="mt-2 text-sm text-coral" role="alert">Could not refresh matches. Try again before offering a bed.</p>}
+   {revisionFailed&&<p className="mt-2 text-sm text-coral" role="alert">Could not verify guest updates. Refresh before replying or booking.</p>}
    {items==null&&!loadFailed&&!error&&<p className="py-3 text-sm text-slate2" role="status">Loading…</p>}
    {items&&visible.length===0&&<p className="py-3 text-sm text-slate2">{filter==='attention'?'No available or expected bed matches yet.':'No waiting enquiries.'}</p>}
    <ul className="divide-y divide-border">
    {visible.slice(0,limit).map(row=>{
+     const revision=revisions?.[row.id];
      const description=[row.kind==='shift'?'Room shift':null,row.beds+(type[row.room_type]?' '+type[row.room_type]:'')+(row.beds===1?' bed':' beds'),(row.kind==='shift'?'From ':'Joining ')+shortDay(row.target_date),
        row.beds>1?(row.split_rooms?'Separate rooms OK':'Same room'):null].filter(Boolean).join(' · ');
      const match=row.match_kind?(isFallbackMatch(row)?fallbackMatchLabel(row,shortDay):row.match_kind==='free'?'Available now':row.match_kind==='notice'||row.match_kind==='short'?((row.match_free_count>0&&row.match_free_count<row.beds)?row.match_free_count+' available now · '+(row.beds-row.match_free_count)+' expected '+shortDay(row.match_available_on):(row.match_kind==='notice'?'Expected vacancy: ':'After short stay: ')+shortDay(row.match_available_on)):'Short stay needs relocation'):null;
@@ -209,19 +239,28 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
      return <li className="min-w-0 py-3 text-sm" key={row.id}>
        <div className="flex min-w-0 items-center gap-2">
          <p className="min-w-0 flex-1 break-words font-semibold">{row.contact_name}{row.status==='offered'&&<span className="ml-2 text-xs font-normal text-slate2">Offered</span>}</p>
-         {links[row.id]?<a href={links[row.id]} target="_blank" rel="noreferrer" className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-ink"><MessageCircle size={16} aria-hidden="true"/><span>Reply</span></a>:
-           <button type="button" className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg bg-mist px-2 text-xs font-semibold text-ink disabled:opacity-50" disabled={busy} onClick={()=>prepare(row)}><MessageCircle size={16} aria-hidden="true"/>Reply</button>}
+         {revision?<button type="button" className="min-h-11 shrink-0 rounded-lg bg-mist px-2 text-xs font-semibold text-ink" disabled={busy} onClick={()=>{setError('');setEditing(row.id);}}>Review update</button>:
+           <button type="button" className={'inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-ink disabled:opacity-50 '+(links[row.id]?'':'bg-mist')} disabled={busy||revisionFailed||!revisions} onClick={()=>prepare(row)}><MessageCircle size={16} aria-hidden="true"/>Reply</button>}
          <button type="button" aria-label={'Details for '+row.contact_name} title="Details" className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-slate2 focus-visible:outline focus-visible:outline-2 disabled:opacity-50" disabled={busy}
            onClick={()=>{setError('');setEditing(row.id);}}><Ellipsis size={20} aria-hidden="true"/></button>
        </div>
        <p className="mt-0.5 break-words text-xs text-slate2">{description}</p>
-       {match?<p className={'mt-1 break-words text-xs font-medium '+(row.match_kind==='free'?'text-tint':'text-amber-800')}>{compactMatch}{!isFallbackMatch(row)&&row.match_room?' · '+row.match_room:''}{due&&<span className="font-medium text-coral"> · {follow}</span>}</p>:<p className="mt-1 text-xs text-slate2">No suitable bed yet{follow&&<span className={due?'font-medium text-coral':''}> · {follow}</span>}</p>}
+       {revision?<p className="mt-1 text-xs font-medium text-amber-800">Guest updated requirements{revision.pending_count>1?' · '+revision.pending_count+' updates':''}</p>:match?<p className={'mt-1 break-words text-xs font-medium '+(row.match_kind==='free'?'text-tint':'text-amber-800')}>{compactMatch}{!isFallbackMatch(row)&&row.match_room?' · '+row.match_room:''}{due&&<span className="font-medium text-coral"> · {follow}</span>}</p>:<p className="mt-1 text-xs text-slate2">No suitable bed yet{follow&&<span className={due?'font-medium text-coral':''}> · {follow}</span>}</p>}
        <ActionSheet open={editing===row.id} title={row.contact_name} subtitle={description} onClose={()=>{if(!busy)setEditing(null);}}>
-         {match&&<p className="text-sm font-medium text-ink">{matchType?matchType+' · ':''}{match}{row.match_property?' · '+row.match_property:''}{row.match_room?' · '+row.match_room:''}</p>}
-         {follow&&<p className="text-xs text-slate2">{follow}</p>}
          {error&&<p role="alert" className="text-sm text-coral">{error}</p>}
-         {onBook&&row.kind==='enquiry'&&row.beds===1&&!isFallbackMatch(row)&&<button type="button" className="min-h-11 w-full rounded-xl bg-mist px-3 text-left font-semibold text-ink disabled:opacity-50" disabled={busy} onClick={()=>book(row)}>{row.match_kind==='free'?'Book bed':'Check booking options'}</button>}
-         {editing===row.id&&<FollowUpEditor row={row} busy={busy} save={changes=>update(row.id,changes)} remove={()=>remove(row.id)} close={()=>setEditing(null)}/>}
+         {revision?<div className="space-y-3 text-sm">
+           <p className="font-semibold">Guest updated their requirements</p>
+           <p className="text-xs text-slate2">Received {new Date(revision.submitted_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST{revision.pending_count>1?' · '+revision.pending_count+' updates':''}</p>
+           <div className="rounded-xl border border-border p-3"><p className="text-xs text-slate2">Current</p><p className="break-words">{row.contact_name} · {revisionDescription(revisionPayload(row))}</p></div>
+           <div className="rounded-xl border border-border bg-mist p-3"><p className="text-xs text-slate2">Latest requested</p><p className="break-words font-semibold">{revision.requested.contact_name} · {revisionDescription(revision.requested)}</p></div>
+           {revision.linked_booking?<p className="text-xs text-amber-800">A booking is linked. Review that booking separately; applying changes here is disabled.</p>:row.status==='offered'?<p className="text-xs text-amber-800">The existing offer remains recorded. Applying this update changes only the enquiry requirements.</p>:<p className="text-xs text-slate2">Applying the update recalculates availability. No message or booking is created.</p>}
+           <div className="flex flex-wrap gap-2"><Btn type="button" variant="secondary" disabled={busy||revision.linked_booking||revisionFailed} onClick={()=>review(row,revision,'apply')}>Apply update</Btn><button type="button" className="min-h-11 px-2 text-sm font-medium underline" disabled={busy||revisionFailed} onClick={()=>review(row,revision,'keep')}>Keep current</button></div>
+         </div>:<>
+           {match&&<p className="text-sm font-medium text-ink">{matchType?matchType+' · ':''}{match}{row.match_property?' · '+row.match_property:''}{row.match_room?' · '+row.match_room:''}</p>}
+           {follow&&<p className="text-xs text-slate2">{follow}</p>}
+           {onBook&&row.kind==='enquiry'&&row.beds===1&&!isFallbackMatch(row)&&<button type="button" className="min-h-11 w-full rounded-xl bg-mist px-3 text-left font-semibold text-ink disabled:opacity-50" disabled={busy||revisionFailed||!revisions} onClick={()=>book(row)}>{row.match_kind==='free'?'Book bed':'Check booking options'}</button>}
+           {editing===row.id&&revisions&&!revisionFailed&&<FollowUpEditor row={row} busy={busy} save={changes=>update(row.id,changes)} remove={()=>remove(row.id)} close={()=>setEditing(null)}/>}
+         </>}
        </ActionSheet>
      </li>
    })}
