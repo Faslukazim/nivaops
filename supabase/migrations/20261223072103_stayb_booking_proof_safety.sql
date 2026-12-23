@@ -1,4 +1,5 @@
--- DRAFT ONLY. Apply only after review and integration tests. No data backfill or mutation.
+-- Tested booking payment-proof safety. Functions only; no existing operational rows mutated.
+set local lock_timeout='4s';
 
 CREATE OR REPLACE FUNCTION public.guard_booking_payment()
  RETURNS trigger

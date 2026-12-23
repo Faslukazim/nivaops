@@ -81,7 +81,7 @@ create unique index linked_booking on stayb_followups(linked_booking_id) where l
 create unique index open_enquiry on stayb_followups(organization_id,phone,target_date) where kind='enquiry' and status in('waiting','offered');
 create unique index website_source on stayb_followups(source_request_id) where source_request_id is not null and status in('waiting','offered');
 `);
-await db.exec(readFileSync('docs/stayb_booking_proof_safety.sql','utf8'));
+await db.exec(readFileSync('supabase/migrations/20261223072103_stayb_booking_proof_safety.sql','utf8'));
 await db.exec("create trigger stayb_link_enquiry_booking after insert or update of status on public.bookings for each row execute function public.stayb_link_enquiry_booking()");
 const payload={action:'save',id:x,room:r,bed:z,name:'Sample',phone:'919876543210',joining:new Date(Date.now()+3*86400000).toISOString().slice(0,10),rent:7500,fee:500,deposit:500,due:12,expected:0,payment:4250,reason:'verification',method:'UPI',reference:'fixture-proof',accepted:false,details:{}};
 const run=async args=>(await db.query('select * from manage_reservation($1)',[args])).rows[0];
