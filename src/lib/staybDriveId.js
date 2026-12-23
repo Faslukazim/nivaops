@@ -7,6 +7,7 @@ export async function callStaybDriveId(op, id, extra = {}) {
   const result = await supabase.functions.invoke('stayb-drive-id', { body: { ...extra, op, id } })
   if (!result.error && result.data) return result.data
   const code = await result.error?.context?.json?.().then(value => value.code).catch(() => null)
+  if (code === 'existing_booking') throw Object.assign(new Error('Existing booking enquiry'), { code: 'PST01' })
   if (code === 'duplicate') throw Object.assign(new Error('Already requested'), { code: '23505' })
   if (code === 'invalid') throw Object.assign(new Error('Invalid request'), { code: '22023' })
   if (code === 'missing') return null

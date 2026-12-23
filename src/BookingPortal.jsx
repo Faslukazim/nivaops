@@ -366,16 +366,18 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
           return <li className="min-w-0 py-3 text-sm" key={r.id}>
             <div className="flex min-w-0 items-center gap-2">
               <p className="min-w-0 flex-1 break-words font-semibold">{r.full_name}</p>
-              {canDelete&&request?<button type="button" className="min-h-11 shrink-0 rounded-lg bg-mist px-2 text-xs font-semibold" onClick={()=>setConfirmShortId(r.id)}>Confirm stay</button>:phone?<a className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg bg-mist px-2 text-xs font-semibold" href={'https://wa.me/91'+phone} target="_blank" rel="noopener noreferrer"><MessageCircle size={16}/>Reply</a>:null}
+              {canDelete&&request?(r.short_id_attached?<button type="button" className="min-h-11 shrink-0 rounded-lg bg-mist px-2 text-xs font-semibold" onClick={()=>setConfirmShortId(r.id)}>Confirm stay</button>:<button type="button" className="min-h-11 shrink-0 rounded-lg bg-mist px-2 text-xs font-semibold" onClick={()=>setOpenShortId(r.id)}>Review ID</button>):phone?<a className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg bg-mist px-2 text-xs font-semibold" href={'https://wa.me/91'+phone} target="_blank" rel="noopener noreferrer"><MessageCircle size={16}/>Reply</a>:null}
               <button type="button" className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-slate2" aria-label={'Details for '+r.full_name} title="Details" onClick={()=>setOpenShortId(r.id)}><Ellipsis size={20} aria-hidden="true"/></button>
             </div>
             <p className="mt-0.5 break-words text-xs text-slate2">{[request?.type,dates,request?.early?'Early check-in requested':null,request?.late?'Late checkout requested':null].filter(Boolean).join(' · ')||'Stay details not available'}</p>
             {quote&&<p className="mt-1 text-xs font-medium tabular-nums">{quote} <span className="font-normal text-slate2">{request.estimate?'estimated':'base price'}</span></p>}
+            {!r.short_id_attached&&<p className="mt-1 text-xs font-medium text-amber-800">Government ID missing</p>}
             {confirmShortId===r.id&&<ShortStayConfirmation key={r.id} row={r} onCancel={()=>setConfirmShortId('')} onDone={confirmDone}/>}
             <ActionSheet open={rowOpen} title={r.full_name} subtitle={dates} onClose={()=>{setOpenShortId('');setConfirmRemoveId('')}}>
                 {shortMessage&&<p role="status" className="text-sm text-slate2">{shortMessage}</p>}
                 {phone&&<a className={rowAction+' text-ink'} href={'https://wa.me/91'+phone} target="_blank" rel="noopener noreferrer"><MessageCircle size={15} aria-hidden="true"/>WhatsApp</a>}
                 {r.phone&&<p>Phone: {r.phone}</p>}
+                {!r.short_id_attached&&<p className="text-xs text-amber-800">Review the guest's government ID before confirming. If this is an older request with no ID, review it and arrange a new ID submission.</p>}
                 {request&&<>
                   <p>Check-in: {request.checkIn} IST{request.early?' · early requested':''}</p>
                   <p>Checkout: {request.checkOut} IST{request.late?' · late requested':''}</p>

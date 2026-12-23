@@ -173,7 +173,8 @@ export default function ShortStayRequest() {
         failure=result.error
       }
       if(failure){
-        if(failure.code==='23505')setRecovery(shortStayRecoveryWhatsApp(payload))
+        if(failure.code==='PST01')setError('An existing booking enquiry uses this number and date. Please message StayB to complete your short-stay request.')
+        else if(failure.code==='23505')setRecovery(shortStayRecoveryWhatsApp(payload))
         else if(failure.code==='22023')setError('Check your details and choose a JPG, PNG, WebP or PDF up to 5 MB.')
         else throw failure
         return

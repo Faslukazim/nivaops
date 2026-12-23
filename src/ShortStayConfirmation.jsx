@@ -58,7 +58,7 @@ export default function ShortStayConfirmation({row,onCancel,onDone}){
   const mismatch=selected&&quote&&(row.details?.room==='ac')!==selected.ac
   async function save(e){
     e.preventDefault()
-    if(posting.current||future||!verified||!selected||!method||!receiptDate||!(Number(received)>0))return
+    if(posting.current||future||!row.short_id_attached||!verified||!selected||!method||!receiptDate||!(Number(received)>0))return
     posting.current=true;setSaving(true);setError('')
     try{
       const {data,error}=await supabase.rpc('stayb_confirm_short_stay',{p_request:row.id,p_bed:selected.id,p_checkout:checkout,p_amount:Number(received),p_method:method,p_reference:reference,p_receipt_date:receiptDate})
@@ -77,7 +77,7 @@ export default function ShortStayConfirmation({row,onCancel,onDone}){
       </div>
     <div><p className="font-semibold">{row.full_name}</p><p className="mt-1 text-xs text-slate2">{row.phone}</p>
       {quote&&<p className="text-xs text-slate2">{quote.type} · {amount(quote.estimate?.total??quote.price.base)} estimated</p>}
-      {row.short_id_attached&&<p className="text-xs text-slate2">ID already attached to request.</p>}
+      {row.short_id_attached?<p className="text-xs text-slate2">ID attached. Review it before confirming.</p>:<p role="status" className="text-xs font-semibold text-amber-800">Government ID is required before confirmation.</p>}
       {future&&<p role="status" className="mt-1 text-amber-800">For {row.arrival}. Check in only when the guest arrives; no bed or payment is recorded yet.</p>}
     </div>
     <label>Expected checkout (IST)<input required type="datetime-local" className={field+' appearance-none box-border [&::-webkit-date-and-time-value]:min-w-0'} value={checkout} onChange={e=>{setCheckout(e.target.value);setBed('');setVerified(false)}}/></label>
@@ -95,10 +95,10 @@ export default function ShortStayConfirmation({row,onCancel,onDone}){
     {options.some(b=>b.bookedFrom)&&<p className="text-xs text-slate2">Booked beds can be used until the day before monthly joining.</p>}
     <button type="button" onClick={()=>{setBed('');refresh(x=>x+1)}} className="text-left text-xs text-slate2 underline">Refresh available beds</button>
     {mismatch&&<p role="status" className="text-xs text-amber-800">Room type differs from the request. Confirm the agreed room and amount.</p>}
-    <label className="flex gap-2 text-xs text-ink"><input type="checkbox" required checked={verified} onChange={e=>setVerified(e.target.checked)}/>Guest has arrived; I verified this payment and have not already recorded it in Finance.</label>
+    <label className="flex gap-2 text-xs text-ink"><input type="checkbox" required checked={verified} onChange={e=>setVerified(e.target.checked)}/>Guest has arrived; I reviewed their ID and verified this payment is not already recorded in Finance.</label>
     {error&&<p role="alert" className="text-sm text-coral">{error}</p>}
     <div className="flex flex-wrap items-center gap-3">
-      <button disabled={future||saving||!verified||!selected} className="min-h-11 rounded-lg bg-tint px-3 font-semibold text-white disabled:opacity-50" type="submit">{saving?'Confirming…':'Confirm payment & assign bed'}</button>
+      <button disabled={future||saving||!row.short_id_attached||!verified||!selected} className="min-h-11 rounded-lg bg-tint px-3 font-semibold text-white disabled:opacity-50" type="submit">{saving?'Confirming…':'Confirm payment & assign bed'}</button>
       <button type="button" className="min-h-11 text-slate2" disabled={saving} onClick={onCancel}>Cancel</button>
     </div>
   </form></dialog>
