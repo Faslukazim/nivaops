@@ -2,9 +2,10 @@ import {useState} from 'react'
 import {ChevronDown} from 'lucide-react'
 import {supabase} from './lib/supabase'
 import ResidentPortalAdmin from './ResidentPortalAdmin'
+import WelcomeAdmin from './WelcomeAdmin'
 
 const btn='rounded-xl bg-[#065e36] text-white px-4 py-3 font-semibold disabled:opacity-50'
-export default function MealAdmin({propertyId,inMenu=false}){
+export default function MealAdmin({propertyId,inMenu=false,canManageWelcome=false}){
   const [data,set]=useState(null)
   const [pending,edit]=useState({})
   const [busy,wait]=useState(false)
@@ -37,6 +38,7 @@ export default function MealAdmin({propertyId,inMenu=false}){
   return <details className={inMenu?"group rounded-xl px-2":"group rounded-2xl border bg-white p-4"} onToggle={e=>{if(e.currentTarget.open&&!data)run('list');else if(!e.currentTarget.open)show(null)}}>
     <summary className={inMenu?"flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold [&::-webkit-details-marker]:hidden":"cursor-pointer font-semibold"}>Meals &amp; portal access {inMenu&&<ChevronDown size={16} className="shrink-0 text-slate2 group-open:rotate-180" aria-hidden="true"/>}</summary>
     <ResidentPortalAdmin/>
+    {canManageWelcome&&<WelcomeAdmin/>}
     <p role="status" className="my-2 text-sm">{busy?'Loading…':notice}</p>
     {data && <fieldset disabled={busy} className="min-w-0 space-y-3 text-sm">
       <p>Both properties · {rows.filter(r=>r.food).length} with meals · {rows.filter(r=>r.food===null).length} to review</p>

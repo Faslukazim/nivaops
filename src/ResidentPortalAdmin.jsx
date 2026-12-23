@@ -29,7 +29,7 @@ export default function ResidentPortalAdmin(){
   }
   async function copy(){
     if(!link||!selected)return
-    const draft='Hi '+selected.name+', welcome to '+selected.building+'! Use this private My StayB link to view your stay details and manage meals if included. Please keep the link private.\n'+link
+    const draft='Hi '+selected.name+', welcome to '+selected.building+'! Use this private My StayB link to view your stay details, Wi-Fi when available, and meals if included. Please keep the link private.\n'+link
     try{await navigator.clipboard.writeText(draft);setStatus('Welcome message copied. Send privately to the intended resident.')}
     catch{setStatus('Copy the private link manually.')}
   }
@@ -78,7 +78,7 @@ export function ResidentInviteButton({resident}){
         url='https://my.staybhostels.in/#resident='+data.secret
         setLink(url)
       }
-      const draft='Hi '+resident.name+', welcome to '+(resident.propertyName||'StayB')+'! Use this private My StayB link for your stay details and meals, if included. Keep this link private.\n'+url
+      const draft='Hi '+resident.name+', welcome to '+(resident.propertyName||'StayB')+'! Use this private My StayB link for your stay details, Wi-Fi when available, and meals if included. Keep this link private.\n'+url
       await navigator.clipboard.writeText(draft);setMessage('Welcome copied. Share privately.')
     }catch(err){setMessage(err.message||'Could not copy invite.')}
     finally{posting.current=false;setBusy(false)}
