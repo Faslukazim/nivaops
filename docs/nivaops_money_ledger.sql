@@ -260,7 +260,7 @@ begin
      'missing',(select count(*) from stays s where s.property_id=p.id and s.start_date<=last_day and coalesce(s.end_date,last_day+1)>first_day and s.status='active' and not exists(select from bills b where b.occupancy_id=s.id and b.month=period))
      ) order by p.id) from props p left join weights w on w.property_id=p.id left join accrual a on a.property_id=p.id),
    'cash',coalesce((select jsonb_agg(to_jsonb(l) order by l.day,l.property_id,l.kind,l.value) from ledger l),'[]'),
-   'movements',coalesce((select jsonb_agg(jsonb_build_object('day',m.day,'kind',m.kind,'amount',m.amount,'principal',m.principal,'interest',m.interest) order by m.day,m.id) from nivaops_review.money_movements m where m.company=finance_period.company and m.reversed_at is null and m.day between first_day and last_day),'[]'::jsonb),
+   'movements',coalesce((select jsonb_agg(to_jsonb(m) order by m.kind) from (select j.kind,sum(j.amount) amount,sum(j.principal) principal,sum(j.interest) interest from nivaops_review.money_movements j where j.company=finance_period.company and j.reversed_at is null and j.day between first_day and last_day group by j.kind) m),'[]'::jsonb),
    'accruals',nivaops_review.service_costs(company,first_day),
    'expenses',coalesce((select jsonb_agg(jsonb_build_object('id',id,'propertyId',property_id,'shared',is_shared,'category',case when exists(select from public.bookings z where z.refund_expense_id=expenses.id) then 'booking_refund' else category end,'description',description,'amount',amount,'expenseDate',expense_date,'scheduled',is_scheduled_payment,
        'opening',(select o.service_period from nivaops_review.opening_costs o where o.id=expenses.id and o.organization_id=company)) order by id)
