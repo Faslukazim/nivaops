@@ -5,7 +5,7 @@ import { Btn, normalizePhone } from './ui';
 import ActionSheet from './ActionSheet';
 import { dateInIndia } from '../utils/receiptDate';
 import { whatsapp } from '../utils/staybMessage';
-import { isVacancyMatch, isFallbackMatch, fallbackMatchLabel, fallbackEnquiryReply, exactEnquiryReply } from '../utils/enquiryMatches';
+import { isVacancyMatch, isFallbackMatch, fallbackMatchLabel, fallbackEnquiryReply, exactEnquiryReply, isFollowUpDue, prioritizeFollowUps } from '../utils/enquiryMatches';
 
 const ORG='d58a3cb8-9b68-4947-b743-0da9f0e27a41';
 const field='min-h-11 block w-full min-w-0 max-w-full rounded-xl border border-border bg-white px-2 text-sm text-ink';
@@ -162,8 +162,9 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
   }catch(err){fail(err.message);}finally{setBusy(false);}
  }
  const all=items??[];
- const attention=all.filter(isVacancyMatch);
- const waiting=all.filter(row=>!isVacancyMatch(row)).sort((a,b)=>(a.follow_on||'9999').localeCompare(b.follow_on||'9999'));
+ const today=dateInIndia();
+ const attention=prioritizeFollowUps(all.filter(isVacancyMatch),today);
+ const waiting=prioritizeFollowUps(all.filter(row=>!isVacancyMatch(row)),today,{sortUpcoming:true});
  const visible=filter==='attention'?attention:waiting;
  useEffect(()=>{if(items)onCounts?.({attention:attention.length,waiting:waiting.length});},[items,onCounts]);
  useEffect(()=>{setEditing(null);setLimit(8);},[filter,show]);
@@ -194,7 +195,8 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
      const description=[row.kind==='shift'?'Room shift':null,row.beds+(type[row.room_type]?' '+type[row.room_type]:'')+(row.beds===1?' bed':' beds'),(row.kind==='shift'?'From ':'Joining ')+shortDay(row.target_date),
        row.beds>1?(row.split_rooms?'Separate rooms OK':'Same room'):null].filter(Boolean).join(' · ');
      const match=row.match_kind?(isFallbackMatch(row)?fallbackMatchLabel(row,shortDay):row.match_kind==='free'?'Available now':row.match_kind==='notice'||row.match_kind==='short'?((row.match_free_count>0&&row.match_free_count<row.beds)?row.match_free_count+' available now · '+(row.beds-row.match_free_count)+' expected '+shortDay(row.match_available_on):(row.match_kind==='notice'?'Expected vacancy: ':'After short stay: ')+shortDay(row.match_available_on)):'Short stay needs relocation'):null;
-     const follow=row.follow_on?(row.follow_on<=dateInIndia()?'Follow-up due':'Follow up '+shortDay(row.follow_on)):'';
+     const due=isFollowUpDue(row,today);
+     const follow=row.follow_on?(due?(row.follow_on<today?'Follow-up overdue':'Follow-up due today'):'Follow up '+shortDay(row.follow_on)):'';
      const matchType=({alternative:'Alternative',staged:'Staged availability',partial:'Partial match',relocate:'Relocation needed'})[row.match_kind];
      const free=Number(row.match_free_count)||0, byDate=Number(row.match_count)||0, total=Number(row.match_total_count)||byDate;
      const compactMatch=isFallbackMatch(row)?[
@@ -213,7 +215,7 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
            onClick={()=>{setError('');setEditing(row.id);}}><Ellipsis size={20} aria-hidden="true"/></button>
        </div>
        <p className="mt-0.5 break-words text-xs text-slate2">{description}</p>
-       {match?<p className={'mt-1 break-words text-xs font-medium '+(row.match_kind==='free'?'text-tint':'text-amber-800')}>{compactMatch}{!isFallbackMatch(row)&&row.match_room?' · '+row.match_room:''}</p>:<p className="mt-1 text-xs text-slate2">No suitable bed yet{follow?' · '+follow:''}</p>}
+       {match?<p className={'mt-1 break-words text-xs font-medium '+(row.match_kind==='free'?'text-tint':'text-amber-800')}>{compactMatch}{!isFallbackMatch(row)&&row.match_room?' · '+row.match_room:''}{due&&<span className="font-medium text-coral"> · {follow}</span>}</p>:<p className="mt-1 text-xs text-slate2">No suitable bed yet{follow&&<span className={due?'font-medium text-coral':''}> · {follow}</span>}</p>}
        <ActionSheet open={editing===row.id} title={row.contact_name} subtitle={description} onClose={()=>{if(!busy)setEditing(null);}}>
          {match&&<p className="text-sm font-medium text-ink">{matchType?matchType+' · ':''}{match}{row.match_property?' · '+row.match_property:''}{row.match_room?' · '+row.match_room:''}</p>}
          {follow&&<p className="text-xs text-slate2">{follow}</p>}

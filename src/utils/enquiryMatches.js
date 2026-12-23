@@ -9,6 +9,18 @@ export const isFallbackMatch = row => ['alternative','staged','partial'].include
 export const isVacancyMatch = row => exactKinds.has(row.match_kind) || isFallbackMatch(row);
 const bedCount = n => n+' '+(n===1?'bed':'beds');
 
+export const isFollowUpDue = (row,today) => Boolean(row.follow_on && row.follow_on<=today);
+
+export function prioritizeFollowUps(rows,today,{sortUpcoming=false}={}){
+  return [...rows].sort((a,b)=>{
+    const aDue=isFollowUpDue(a,today), bDue=isFollowUpDue(b,today);
+    if(aDue!==bDue)return aDue?-1:1;
+    if(aDue||sortUpcoming)return (a.follow_on||'9999').localeCompare(b.follow_on||'9999');
+    return 0; // Keep the server's matching rank among non-due opportunities.
+  });
+}
+
+
 export function fallbackMatchLabel(row,fmtDate){
   const now=Number(row.match_free_count)||0, byDate=Number(row.match_count)||0;
   const total=Number(row.match_total_count)||byDate, requested=Number(row.beds);
