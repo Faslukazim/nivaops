@@ -42,10 +42,10 @@ export function periodTotals(data,ids,all) {
   const movement=kind=>sum(movements.filter(m=>m.kind===kind),'amount');
   const loanPrincipal=sum(movements.filter(m=>m.kind==='loan_repayment'),'principal');
   const financingInterest=sum(movements.filter(m=>m.kind==='loan_repayment'),'interest');
-  const financingIn=movement('owner_funding')+movement('loan_received');
-  const financingOut=movement('owner_withdrawal')+movement('loan_repayment');
-  const inflow=sum(cash,'value')+financingIn, outflow=sum(expenses,'amount')+financingOut;
+  const financingIn=Math.round((movement('owner_funding')+movement('loan_received'))*100)/100;
+  const financingOut=Math.round((movement('owner_withdrawal')+movement('loan_repayment'))*100)/100;
+  const inflow=Math.round((sum(cash,'value')+financingIn)*100)/100, outflow=Math.round((sum(expenses,'amount')+financingOut)*100)/100;
   return {opening,cashCosts,field,credit,cost,cash,expenses,operating,running,earned,unallocated,movements,movement,loanPrincipal,financingInterest,financingIn,financingOut,profitAfterRecordedInterest:earned-running-financingInterest,
     shared:sum(expenses.filter(e=>e.shared),'amount'),profit:earned-running,
-    inflow,outflow,net:inflow-outflow};
+    inflow,outflow,net:Math.round((inflow-outflow)*100)/100};
 }
