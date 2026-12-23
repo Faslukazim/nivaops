@@ -13,6 +13,7 @@ function label(b,today){
   if(b.expired_at)return 'Expired'
   if(b.status==='converted')return 'Checked in'
   if(b.status==='cancelled')return b.refund_due>0&&!b.refund_expense_id?'Refund pending':'Cancelled'
+  if(b.payment_submission)return 'Awaiting verification'
   return b.hold_until?'On hold':b.expected_join_date<today?'Overdue':b.expected_join_date===today?'Today':'Confirmed'
 }
 export default function Bookings({properties,onNew,onOpen,manager,onChanged,onMessage,onEnquiries}){
@@ -82,8 +83,8 @@ export default function Bookings({properties,onNew,onOpen,manager,onChanged,onMe
           <span className={due||state==='Overdue'?'font-semibold text-coral':pending?'font-semibold text-leaf':'text-slate2'}>{state}</span></div>
         <p>{p?.name} · Room {b.room?.room_number} · Bed {b.bed?.bed_number} · {b.expected_join_date}</p>
         <p>Advance {fmt(b.advance_amount)} · {b.phone||'Missing phone'} · {b.move_in_terms?fmt(b.move_in_terms.monthlyRent)+'/mo':'Missing rent terms'}</p>
-        {pending&&b.hold_until&&<p className="text-amber">{due?'Expiring · ':''}Hold until {new Date(b.hold_until).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
-        {pending&&b.payment_submission&&<p className="text-amber">Verify {fmt(b.payment_submission.amount)} · {b.payment_submission.method} {b.payment_submission.reference}</p>}
+        {pending&&b.hold_until&&!b.payment_submission&&<p className="text-amber">{due?'Expiring · ':''}Hold until {new Date(b.hold_until).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
+        {pending&&b.payment_submission&&<p className="text-amber">Bed retained · submitted {fmt(b.payment_submission.amount)} · {b.payment_submission.method} {b.payment_submission.reference}</p>}
         {b.refund_due!=null&&<p>Refund {fmt(b.refund_due)} · Retained {fmt(b.advance_amount-b.refund_due)}</p>}
         {pending && b.expected_join_date===dateInIndia(new Date(Date.now()+86400000))&&<p className="font-semibold text-amber">Arriving tomorrow · Send a reminder</p>}
         <div className="flex flex-wrap items-center gap-2">
@@ -100,9 +101,9 @@ export default function Bookings({properties,onNew,onOpen,manager,onChanged,onMe
             <div className="flex flex-wrap gap-2 pt-2">
           {pending&&b.organization_id===stayBOrg&&b.phone&&!b.payment_submission&&<Btn variant="secondary" onClick={()=>onMessage(b.id)}>WhatsApp</Btn>}
           {pending&&b.organization_id===stayBOrg&&b.phone&&b.advance_amount>0&&<a className="p-3 font-medium text-tint" href={whatsapp(normalizePhone(b.phone),'Hi '+b.name+', your StayB check-in is scheduled for '+b.expected_join_date+'. Please confirm your arrival time.')} target="_blank" rel="noreferrer">Send arrival reminder</a>}
-          {pending&&manager&&b.hold_until&&<select aria-label="Extend hold" disabled={busy} className="rounded-xl border p-2" value="" onChange={e=>{const hours=Number(e.target.value);run(()=>manage({action:'extend',hours,id:b.id}))}}>
+          {pending&&manager&&b.hold_until&&!b.payment_submission&&<select aria-label="Extend hold" disabled={busy} className="rounded-xl border p-2" value="" onChange={e=>{const hours=Number(e.target.value);run(()=>manage({action:'extend',hours,id:b.id}))}}>
             <option value="">Extend hold</option>{[6,12,24,48].map(h=><option key={h} value={h}>+{h} hours</option>)}</select>}
-          {pending&&manager&&<Btn disabled={busy} variant="danger" onClick={()=>b.payment_submission?confirm('Reject unverified payment?')&&run(()=>manage({action:'reject',id:b.id})):run(()=>cancelBooking(b.id,b.bed_id))}>{b.payment_submission?'Reject payment':'Cancel booking'}</Btn>}
+          {pending&&manager&&<Btn disabled={busy} variant="danger" onClick={()=>b.payment_submission?confirm('Reject unverified payment?')&&run(()=>manage({action:'reject',id:b.id,submissionAt:b.payment_submission.at})):run(()=>cancelBooking(b.id,b.bed_id))}>{b.payment_submission?'Reject payment':'Cancel booking'}</Btn>}
             </div>
           <details className="pt-2"><summary className="cursor-pointer py-2 font-semibold">History</summary>
           {b.advance_history?.map((v,i)=><p key={i}>{v.recorded_at?.slice(0,10)} · {fmt(v.amount)} {v.method} {v.reference}</p>)}
