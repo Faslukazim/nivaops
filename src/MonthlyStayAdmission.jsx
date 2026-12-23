@@ -2,7 +2,7 @@ import {StayRulesIntro} from './components/ShortStayRulesIntro';
 import { normalizeIndianMobile } from './utils/indianMobile';
 import { useRef, useState } from 'react'
 import { CalendarDays, Utensils, Ban, ShieldCheck, ReceiptText, Wallet } from 'lucide-react'
-import { callStaybDriveId, encodeShortStayId } from './lib/staybDriveId'
+import { callStaybDriveId, staybDriveRecoveryMessage, staybDriveRefreshMessage, encodeShortStayId } from './lib/staybDriveId'
 import './shortStayRequest.css'
 
 const field='mt-1 block w-full min-w-0 max-w-full rounded-xl border border-[#5b614d] bg-[#151e25] px-3 py-3 text-base text-[#f8f6ef]'
@@ -72,10 +72,11 @@ export default function MonthlyStayAdmission(){
         const answer=await callStaybDriveId('monthly-photo',attempt.current.id,{proof:photoProof})
         if(answer?.ok!==true)throw Error('Could not upload the photo.')
       }catch(problem){
+        if(problem.code==='55000')throw Error(staybDriveRefreshMessage)
         if(problem.code==='23505')throw Error('An admission was already received for this number. Message StayB if you need to change it.')
         if(problem.code==='busy')throw Error('Please wait a minute and retry, or message StayB.')
         if(problem.code==='22023'){attempt.current=null;throw Error('Complete every field and choose supported files up to 5 MB each.')}
-        throw Error('Could not submit right now. Retry with the same details and ID, or message StayB.')
+        throw Error(staybDriveRecoveryMessage)
       }
       attempt.current=null
       setSent(true)

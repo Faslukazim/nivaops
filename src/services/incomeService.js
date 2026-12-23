@@ -1,4 +1,4 @@
-import { driveShortStayEnabled, stayBOrg, storeStaybStaffId } from '../lib/staybDriveId';
+import { stayBOrg, storeStaybStaffId } from '../lib/staybDriveId';
 import { supabase } from '../lib/supabase';
 
 export const INCOME_CATEGORIES = ['Food', 'Laundry', 'Guest Stay', 'Parking', 'Miscellaneous'];
@@ -20,7 +20,7 @@ export async function fetchIncomeRecords(propertyId, month) {
 
 export async function addIncomeRecord(propertyId, organizationId, record, photoFile) {
   if (record.type === 'day_guest' && photoFile) {
-    if (driveShortStayEnabled && organizationId === stayBOrg) {
+    if (organizationId === stayBOrg) {
       const { name, phone, date, days, daily_rate, note } = record;
       const result = await storeStaybStaffId('day_guest', propertyId, photoFile, {name,phone,date,days,daily_rate,note});
       if (!result?.record) throw new Error('Could not save the Day Guest ID and payment.');
@@ -39,7 +39,7 @@ export async function addIncomeRecord(propertyId, organizationId, record, photoF
 }
 
 export async function attachTenantId(orgId, tenantId, file) {
-  if (driveShortStayEnabled && orgId === stayBOrg) {
+  if (orgId === stayBOrg) {
     const result = await storeStaybStaffId('tenant', tenantId, file);
     if (!result?.path) throw new Error('Could not attach the tenant ID.');
     return result.path;

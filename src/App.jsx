@@ -2890,7 +2890,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         try {
           c.id_photo_url = await attachTenantId(property.organization_id, c.id, _photoFile);
         } catch {
-          toast.error('Tenant added, but the ID photo could not be saved.');
+          toast.error('Tenant added. ID upload could not be confirmed. Open this tenant and attach the same ID; do not add the tenant again.');
         }
       }
       if (roomPrefill?.sourceRequest || roomPrefill?.monthlyAdmissionId) setRoomPrefill(null);

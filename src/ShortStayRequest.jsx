@@ -3,7 +3,7 @@ import { normalizeIndianMobile } from './utils/indianMobile';
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Loader2 } from 'lucide-react'
 import { supabase } from './lib/supabase'
-import { callStaybDriveId, driveShortStayEnabled, encodeShortStayId } from './lib/staybDriveId'
+import { callStaybDriveId, staybDriveRecoveryMessage, staybDriveRefreshMessage, encodeShortStayId } from './lib/staybDriveId'
 import './shortStayRequest.css'
 import { dateInIndia } from './utils/receiptDate'
 import { amount, formatShortStayTime } from './ShortStayAdmission'
@@ -162,19 +162,18 @@ export default function ShortStayRequest() {
       try{proof=await encodeShortStayId(idFile)}
       catch(err){setError(err.message);return}
       let failure
-      if(driveShortStayEnabled){
-        if(driveAttempt.current?.proof!==proof || driveAttempt.current?.details!==JSON.stringify(payload)){
-          driveAttempt.current={proof, details:JSON.stringify(payload), id:crypto.randomUUID()}
-        }
-        try { await callStaybDriveId('submit',driveAttempt.current.id,{details:payload,proof}) }
-        catch(err){ failure=err }
-      }else{
-        const result=await supabase.rpc('stayb_short_request_with_id',{...payload,id_base64:proof})
-        failure=result.error
+      if(driveAttempt.current?.proof!==proof || driveAttempt.current?.details!==JSON.stringify(payload)){
+        driveAttempt.current={proof, details:JSON.stringify(payload), id:crypto.randomUUID()}
       }
+      try {
+        const result=await callStaybDriveId('submit',driveAttempt.current.id,{details:payload,proof})
+        if(result?.ok!==true)throw Error(staybDriveRecoveryMessage)
+      } catch(err){ failure=err }
       if(failure){
         if(failure.code==='PST01')setError('An existing booking enquiry uses this number and date. Please message StayB to complete your short-stay request.')
         else if(failure.code==='23505')setRecovery(shortStayRecoveryWhatsApp(payload))
+        else if(failure.code==='55000')setError(staybDriveRefreshMessage)
+        else if(failure.code==='busy')setError('Upload still processing. Wait a minute and retry with the same file and details.')
         else if(failure.code==='22023')setError('Check your details and choose a JPG, PNG, WebP or PDF up to 5 MB.')
         else throw failure
         return
@@ -183,7 +182,7 @@ export default function ShortStayRequest() {
       const url=shortStayWhatsApp(payload)
       setSent(url)
       // Show the saved confirmation before continuing to WhatsApp.
-    }catch{setError('Could not save the request. Try again or message StayB on WhatsApp.')}
+    }catch{setError(staybDriveRecoveryMessage)}
     finally{posting.current=false;setBusy(false)}
   }
   return <main className="stayb-short-request min-h-screen w-full min-w-0 overflow-x-clip bg-[#121914] font-['Inter_Tight',Arial,sans-serif] text-[#f8f6ef] [color-scheme:dark]">
