@@ -55,7 +55,7 @@ begin
 end $function$;
 REVOKE ALL ON FUNCTION public.stayb_record_website_enquiry(text,text,date,integer,text,boolean,text) FROM public,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.stayb_record_website_enquiry(text,text,date,integer,text,boolean,text) TO service_role;
-\ir ../docs/stayb_website_enquiry_revisions.sql
+\ir ../supabase/migrations/20261223055829_stayb_website_enquiry_revisions.sql
 DO $setup$
 DECLARE d date:=(now() at time zone 'Asia/Kolkata')::date+2;
 DECLARE f uuid;
