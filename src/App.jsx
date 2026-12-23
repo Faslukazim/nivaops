@@ -904,7 +904,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
         saveAsBooking: Boolean(bookingMode),
         admissionDetails:bookingId && (normalizePhone(prefill.prefillPhone)!==normalizePhone(fullPhone)||prefill.prefillName!==form.name)?{}:form.admissionDetails,
         promisedOn:collectAtAdmission && Number(moveInAmount)<totalCharges-advanceAlreadyPaid?promise:null,
-        ...(bookingMode && { payment: Number(payment), receipt, reason, verified, submitPayment:!canRecordMoveIn && Number(payment)>0,history:prefill?.history||[] }),
+        ...(bookingMode && { payment: Number(payment), receipt, reason, verified, submissionAt:prefill?.submission?.at, submitPayment:!canRecordMoveIn && Number(payment)>0,history:prefill?.history||[] }),
         originalBed: prefill?.bookingId ? prefill.bedId : null,
         phone: normalizePhone(fullPhone),
         monthlyRent: rent,
@@ -1091,7 +1091,8 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                     type="date"
                     value={form.joinDate}
                     max={initialTenant || prefill?.monthlyAdmissionId || (prefill?.sourceRequest && !prefill.bookingOnly) ? dateInIndia() : undefined}
-                    min={bookingMode ? dateInIndia() : undefined}
+                    min={bookingMode ? (prefill?.submission && prefill.originalArrival<dateInIndia()?prefill.originalArrival:dateInIndia()) : undefined}
+                    readOnly={bookingMode&&!!prefill?.submission}
                     onChange={e => {
                       const d = e.target.value;
                       set('joinDate', d);
@@ -1186,12 +1187,12 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                       <Label>{advanceAlreadyPaid ? 'Additional payment (₹)' : 'Booking advance (₹)'}</Label>
                       <input type="number" inputMode="numeric" min="0" step="1"
                         max={Math.max(0, fin.totalCharges - advanceAlreadyPaid)} placeholder="0"
-                        value={payment} onChange={e => {setVerified(false);setPayment(e.target.value);setReceipt({...receipt,accepted:false});}} className={inputCls} />
+                        value={payment} readOnly={!!prefill?.submission} onChange={e => {setVerified(false);setPayment(e.target.value);setReceipt({...receipt,accepted:false});}} className={inputCls} />
                       <span className="mt-1 block text-xs text-slate2">{!advanceAlreadyPaid && <>Suggested {fmt(Math.ceil(fin.totalCharges/2))}. </>}Enter the new payment only. Use 0 for no payment.</span>
                     </label>
                   )}
                   {bookingMode && Number(payment)>0 && <>
-                    <ReceiptFields value={receipt} onChange={v=>{setVerified(false);setReceipt(v)}} />
+                    {prefill?.submission?<div className="space-y-1 text-sm"><p className="font-medium">Submitted payment · {receipt.method}{receipt.reference?' · '+receipt.reference:''}</p><p className="text-xs text-slate2">Verify this payment first; room, joining date and other booking changes can be made separately afterward.</p></div>:<ReceiptFields value={receipt} onChange={v=>{setVerified(false);setReceipt(v)}} />}
                     {canRecordMoveIn ? <label className="flex gap-2 text-sm"><input type="checkbox" required checked={verified} onChange={e=>setVerified(e.target.checked)}/>I verified receipt of this payment</label> : <p>Submit for manager verification. No credit until verified.</p>}
                     {fin.bookingAdvance < Math.ceil(fin.totalCharges/2) &&
                       <label className="flex items-start gap-2 text-sm text-ink">
@@ -1203,7 +1204,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                   {bookingMode && <label className="block text-sm">{bookingId?'Reason for transfer or rescheduling':'Hold reason (required for unpaid holds)'}
                     {bookingId&&advanceAlreadyPaid>0&&form.bedId!==prefill.bedId&&<span className="block text-sm">Advance retained · {fmt(advanceAlreadyPaid)}. Top up by {fmt(Math.max(0,Math.ceil(fin.totalCharges/2)-advanceAlreadyPaid))} now or leave it for check-in.</span>}
                     <input className={inputCls} value={reason} onChange={e=>setReason(e.target.value)}/>
-                    {!advanceAlreadyPaid && (!Number(payment)||!canRecordMoveIn) && <span>Unverified beds are held for 24 hours.</span>}
+                    {!advanceAlreadyPaid && (!Number(payment)||!canRecordMoveIn) && <span>{prefill?.submission||Number(payment)>0&&!canRecordMoveIn?'Submitted payments retain the reservation until reviewed.':'Unpaid holds without payment proof expire after 24 hours.'}</span>}
                   </label>}
                   {directMoveIn && (
                     <fieldset className="space-y-3 border-t border-border pt-3">
