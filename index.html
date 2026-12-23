@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>NivaOps</title>
     <meta name="description" content="NivaOps is the mobile-first PG management app built for Indian operators. Track beds, send 1-tap WhatsApp rent reminders with UPI, and manage deposits effortlessly." />
@@ -48,29 +49,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="preload" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"></noscript>
-    <!-- Meta Pixel Code -->
-    <script>
-      !function(f,b,e,v,n,t,s)
-      {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-      n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-      if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-      n.queue=[];t=b.createElement(e);t.async=!0;
-      t.src=v;s=b.getElementsByTagName(e)[0];
-      s.parentNode.insertBefore(t,s)}(window, document,'script',
-      'https://connect.facebook.net/en_US/fbevents.js');
-      window.trackMetaEvent = function(name, params) {
-        try {
-          if (window.fbq) { window.fbq('track', name, params); }
-        } catch (e) {
-          console.warn('Meta event error', e);
-        }
-      };
-      var pixelId = window.META_PIXEL_ID || localStorage.getItem('meta_pixel_id') || 'META_PIXEL_ID_PLACEHOLDER';
-      if (pixelId && pixelId !== 'META_PIXEL_ID_PLACEHOLDER') {
-        fbq('init', pixelId);
-        fbq('track', 'PageView');
-      }
-    </script>
+    <!-- No third-party tracking scripts on this private app entry point. -->
   </head>
   <body>
     <div id="root">

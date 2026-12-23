@@ -1,6 +1,7 @@
 import {useEffect,useState,useRef} from 'react'
 import {Home,UserRound,MapPin,BedDouble,CalendarDays,Utensils,MessageCircle,ChevronRight,LogOut} from 'lucide-react'
 import {supabase} from './lib/supabase'
+import ResidentWelcome from './ResidentWelcome'
 
 const residentKey='stayb-resident-portal'
 export function readResidentPass(){
@@ -18,7 +19,7 @@ export function readResidentPass(){
 const card='rounded-2xl border border-[#dcded4] bg-[#fffefa] p-4'
 const support='https://wa.me/919633310117?text='+encodeURIComponent('Hi StayB, I need help with my stay.')
 
-export function ResidentHome({profile,onMeals,onSignOut}){
+export function ResidentHome({profile,pass,onMeals,onSignOut}){
   const first=profile.name?.trim().split(/\s+/)[0]||'there'
   const details=[
     [MapPin,'Property',profile.building],
@@ -48,7 +49,8 @@ export function ResidentHome({profile,onMeals,onSignOut}){
       {profile.food===true&&<button type="button" onClick={onMeals} className={card+' flex min-h-16 w-full items-center gap-3 text-left'}>
         <Utensils size={23} strokeWidth={1.6} aria-hidden="true"/><span className="flex-1"><strong className="block">Meals</strong><span className="text-xs text-[#566158]">Menu, skip or pack</span></span><ChevronRight size={19} aria-hidden="true"/>
       </button>}
-      <a href={support} className={card+' flex min-h-16 items-center gap-3'}><MessageCircle size={23} strokeWidth={1.6} aria-hidden="true"/><span className="flex-1"><strong className="block">StayB support</strong><span className="text-xs text-[#566158]">Contact management</span></span><ChevronRight size={19} aria-hidden="true"/></a>
+      {profile.test!==true&&pass&&<ResidentWelcome key={[profile.building,profile.room,profile.bed].join('|')} pass={pass}/>}
+      <a href={support} className={card+' flex min-h-16 items-center gap-3'}><MessageCircle size={23} strokeWidth={1.6} aria-hidden="true"/><span className="flex-1"><strong className="block">StayB support</strong><span className="text-xs text-[#566158]">+91 96333 10117 · WhatsApp</span></span><ChevronRight size={19} aria-hidden="true"/></a>
       <p className="text-center text-xs text-[#566158]">StayB Hostels · Powered by NivaOps</p>
     </section>
   </main>
@@ -88,5 +90,5 @@ export default function ResidentPortal({pass,renderMeals,onExit}){
     <div className={card}>{loading?<p role="status">Checking your stay…</p>:<><p role="alert">{error}</p><a className="mt-4 block min-h-11 text-sm font-semibold underline" href={support}>Contact StayB</a><button type="button" className="min-h-11 text-sm underline" onClick={signOut}>Sign out</button></>}</div>
   </section></main>
   if(page==='meals'&&profile.food===true)return renderMeals({residentPass:pass,onBack:()=>setPage('home'),onSignOut:signOut})
-  return <ResidentHome profile={profile} onMeals={()=>setPage('meals')} onSignOut={signOut}/>
+  return <ResidentHome profile={profile} pass={pass} onMeals={()=>setPage('meals')} onSignOut={signOut}/>
 }

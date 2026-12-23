@@ -483,7 +483,7 @@ export function Header({ organizationName, properties, selectedPropertyId, onPro
                 <div className="rounded-[18px] bg-white p-2 shadow-card">
                   <UpdateAppButton className="w-full !justify-start !gap-3 !border-0 !px-2 !text-sm [&>svg]:h-8 [&>svg]:w-8 [&>svg]:rounded-[10px] [&>svg]:bg-tint/10 [&>svg]:p-2 [&>svg]:text-tint" />
                   {canManagePush && <EnquiryPushSettings/>}
-                  <MealAdmin key={selectedPropertyId} propertyId={selectedPropertyId} inMenu/>
+                  <MealAdmin key={selectedPropertyId} propertyId={selectedPropertyId} inMenu canManageWelcome={isOwner}/>
                   {isAdmin && <MenuAction icon={ShieldCheck} onClick={() => runMenuAction(onOpenAdmin)}>Admin panel</MenuAction>}
                   {onSignOut && <MenuAction icon={LogOut} danger onClick={() => runMenuAction(() => setSignOutOpen(true))}>Sign out</MenuAction>}
                 </div>
