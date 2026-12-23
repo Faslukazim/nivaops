@@ -16,6 +16,7 @@ import { dateInIndia } from './utils/receiptDate';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import ActionSheet from './components/ActionSheet';
 import FinanceOverview from './FinanceOverview';
+import MoneyMovement from './components/MoneyMovement';
 import UpcomingPayments from './UpcomingPayments';
 import MonthlyReview from './components/MonthlyReview';
 import ExpenseBreakdown from './components/ExpenseBreakdown';
@@ -1061,7 +1062,7 @@ function IncomeTab({ canReverse, financeIds, selectedPropertyId, organizationId,
   );
 }
 
-function PeriodReport({ active, financeIds, includeShared, properties, organizationId, cashFlow }) {
+function PeriodReport({ active, financeIds, includeShared, properties, organizationId, cashFlow,externalRevision=0 }) {
   const [ym,setYm]=useState(ymNow);
   const [report,setReport]=useState(null);
   const [error,setError]=useState('');
@@ -1069,7 +1070,7 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
   const [revision,reload]=useState(0);
   const [revealed,reveal]=useState(false);
   const [reason,setReason]=useState('');
-  const key=JSON.stringify([organizationId,ym,revision]);
+  const key=JSON.stringify([organizationId,ym,revision,externalRevision]);
   useEffect(()=>{
     let current=true;
     setReport(null); setError(''); reveal(false); setReason('');
@@ -1102,15 +1103,16 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
   const lines=cashFlow ? [
     ['Bill receipts',credit('receipts')],['Booking advances received',credit('advances')],
     ['Separately confirmed admission fees',credit('fees')],['Separately confirmed deposits',credit('deposits')],
-    ['Other income',credit('other')],['Cash in',totals.inflow,true],
-    ['Operating payments',totals.cashCosts],['Refunds',cost('deposit_refund')+cost('booking_refund')],['Loan repayments',cost('loan_emi')],
+    ['Other income',credit('other')],...(includeShared?[['Owner funding',totals.movement('owner_funding')],['Business loans received',totals.movement('loan_received')]]:[]),['Cash in',totals.inflow,true],
+    ['Operating payments',totals.cashCosts],['Refunds',cost('deposit_refund')+cost('booking_refund')],['Legacy loan & EMI',cost('loan_emi')],
+    ...(includeShared?[['Business loan principal repaid',totals.loanPrincipal],['Business loan interest paid',totals.financingInterest]]:[]),
     ...(totals.opening ? [['Prior-period settlements',totals.opening]] : []),
-    ['Assets and owner withdrawals',cost('asset_purchase')+cost('owner_withdrawal')],['Cash out',totals.outflow,true]
+    ['Asset purchases',cost('asset_purchase')],['Owner withdrawals',cost('owner_withdrawal')+totals.movement('owner_withdrawal')],['Cash out',totals.outflow,true]
   ] : [
     ['Billed charges',field('gross')],['Approved deductions',-field('deductions')],
     ['Admission, advance and deposit adjustments',field('adjustments')],
     ['Booking cancellation income',field('cancellations')],['Forfeited deposits',field('forfeited')],['Other income',credit('other')],
-    ['Earned income',totals.earned,true],['Operating costs',running,true]
+    ['Earned income',totals.earned,true],['Operating costs',running,true],...(includeShared&&totals.financingInterest>0?[['Recorded financing interest (separate)',totals.financingInterest],['Operating profit less recorded interest',totals.profitAfterRecordedInterest,true]]:[])
   ];
   const result=cashFlow?net:profit;
   const unknown=data.properties.some(p=>p.unknown);
@@ -1122,7 +1124,7 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
       <button type="button" aria-label={revealed?'Hide result':'Reveal result'} onClick={()=>reveal(v=>!v)}
         className={'my-2 font-display text-3xl font-bold tabular-nums '+(revealed&&result<0?'text-coral':'text-ink')}>
         {revealed?fmt(result,2):'₹ •••••'}</button>
-      <p className="text-xs text-slate2">{cashFlow?'Recorded receipts less payments, including advances, refunds and EMI.':'Includes scheduled costs for the service month, even when unpaid. Any estimates included are marked below. Excludes refundable deposits and loan repayments. Interest is not split out.'}</p>
+      <p className="text-xs text-slate2">{cashFlow?'Recorded receipts less payments, including owner funding, withdrawals and business loan movements. Internal account transfers are excluded.':'Includes scheduled costs for the service month, even when unpaid. Excludes refundable deposits, owner movements and loan principal. New loan interest is shown separately; legacy EMI may not have a split.'}</p>
       {!cashFlow && totals.operating.some(e=>e.estimated) && <p className="mt-2 text-sm text-due-ink">
         Includes {fmt(totals.operating.filter(e=>e.estimated).reduce((sum,e)=>sum+e.amount,0),2)} in estimated costs.
         {data.closed ? ' Reopen this month to reconcile the actual bill.' : ' In Upcoming payments, use Enter bill for shared kitchen suppliers and Add bill for electricity. Match the service month before closing.'}
@@ -1171,6 +1173,7 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
 }
 export default function FinancePage({ active, properties, selectedPropertyId, propertyName, organizationId, tenants, rentRevision, onViewTenant, onPaymentChange, onScheduleVacate, onConfirmVacate, onCancelVacateNotice, openTabRequest, onTabChange }) {
   const [scope, setScope] = useState('all');
+  const [moneyRevision,setMoneyRevision]=useState(0);
   const [entryProperty, setEntryProperty] = useState('');
   const buildings = useMemo(() => (properties ?? []).filter(p => p.organization_id === organizationId && !p.is_demo), [properties, organizationId]);
   const financeIds = useMemo(() => scope === 'all' && buildings.length ? buildings.map(p => p.id)
@@ -1229,7 +1232,8 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
       {tab === 'expenses'  && <ExpensesTab key={entryId} organizationId={organizationId} properties={properties} financeIds={financeIds} selectedPropertyId={entryId} propertyName={scope === "all" && buildings.length > 1 ? "All StayB" : buildings.find(p => p.id === entryId)?.name ?? propertyName} addRequest={addRequest} canDelete={access.rights.includes('adjust')} includeShared={scope === 'all'} />}
       {tab === 'income' && <IncomeTab canReverse={access.rights.includes('adjust')} key={entryId} financeIds={financeIds} selectedPropertyId={entryId} organizationId={organizationId} tenants={tenants} rentRevision={rentRevision} />}
       {tab === 'upcoming' && <UpcomingPayments key={organizationId} organizationId={organizationId} buildings={buildings} propertyFilter={scope === 'all' ? null : entryId} canManage={access.rights.includes('bills')} />}
-      {(tab === 'pl' || tab === 'cash') && <PeriodReport cashFlow={tab==='cash'} organizationId={organizationId} properties={properties} active={active} key={tab+financeIds.join(",")} financeIds={financeIds} includeShared={scope === 'all'} />}
+      {tab==='cash'&&scope==='all'&&access?.owner&&<MoneyMovement key={organizationId} company={organizationId} active={active} revision={rentRevision} onChanged={()=>setMoneyRevision(v=>v+1)}/>}
+      {(tab === 'pl' || tab === 'cash') && <PeriodReport externalRevision={moneyRevision} cashFlow={tab==='cash'} organizationId={organizationId} properties={properties} active={active} key={tab+financeIds.join(",")} financeIds={financeIds} includeShared={scope === 'all'} />}
     </div>
   );
 }
