@@ -1,6 +1,6 @@
 import {ShortStayRulesIntro,ShortStayRulesReview,ShortStayUploadProgress} from './components/ShortStayRulesIntro';
 import { useEffect, useRef, useState } from 'react'
-import { callStaybDriveId, driveShortStayEnabled, encodeShortStayId } from './lib/staybDriveId'
+import { callStaybDriveId, staybDriveRecoveryMessage, staybDriveRefreshMessage, encodeShortStayId } from './lib/staybDriveId'
 import { supabase } from './lib/supabase'
 
 export const SHORT_STAY_LINK = 'https://book.staybhostels.in/?stay=short'
@@ -9,7 +9,7 @@ export const isShortStay = row => row.details?.flow === 'short_stay_v1'
 export const amount = value => new Intl.NumberFormat('en-IN', {style:'currency', currency:'INR', maximumFractionDigits:2, minimumFractionDigits:0}).format(Number(value))
 export const quoteTotal = ({stay_price, early_fee, late_fee}) =>
   (Math.round(Number(stay_price)*100)+Math.round(Number(early_fee)*100)+Math.round(Number(late_fee)*100))/100
-const types = ['image/jpeg','image/png','image/webp','application/pdf',...(driveShortStayEnabled ? [] : ['image/heic','image/heif'])]
+const types = ['image/jpeg','image/png','image/webp','application/pdf']
 const input = 'mt-1 block w-full min-w-0 max-w-full rounded-xl border border-[#5b614d] bg-[#151e25] p-3 text-base text-[#f8f6ef]'
 
 export function formatShortStayTime(value) {
@@ -32,7 +32,6 @@ export default function ShortStayAdmission() {
   const [rulesSeen,setRulesSeen]=useState(false)
   const [error, setError] = useState('')
   const submitting = useRef(false)
-  const uploaded = useRef(false)
 
   useEffect(() => {
     if (!valid) return
@@ -63,27 +62,19 @@ export default function ShortStayAdmission() {
     const file = values.get('proof')
     if (name.length < 2 || name.length > 100 || !/^[6-9]\d{9}$/.test(phone)) return setError('Enter your name and a valid Indian WhatsApp number.')
     if (values.get('rules') !== 'on') return setError('Confirm the StayB short-stay rules before submitting.')
-    if (!uploaded.current && (!file?.size || file.size > 5242880 || !types.includes(file.type))) return setError('Choose a photo or PDF of your ID, up to 5 MB.')
+    if (!file?.size || file.size > 5242880 || !types.includes(file.type)) return setError('Choose a photo or PDF of your ID, up to 5 MB.')
     submitting.current = true
     setBusy(true)
     try {
-      if (driveShortStayEnabled) {
-        const proof = await encodeShortStayId(file)
-        await callStaybDriveId('invite-submit',invite,{proof,details:{name,phone,rules:true}})
-        setSaved(true)
-        return
-      }
-      if (!uploaded.current) {
-        const {error: failure} = await supabase.storage.from(SHORT_ID_BUCKET).upload(invite+'/proof',file,{contentType:file.type,upsert:false})
-        if (failure && !['409','Duplicate','ResourceAlreadyExists','KeyAlreadyExists'].includes(String(failure.statusCode || failure.code)) && !/already exists/i.test(failure.message || '')) throw failure
-        uploaded.current = true
-      }
-      const {data, error: failure} = await supabase.rpc('submit_stayb_short_admission',{p_invite:invite,p_name:name,p_phone:phone,p_rules:true})
-      if (failure || data !== true) throw failure || Error('Unknown submission outcome')
+      const proof = await encodeShortStayId(file)
+      const result = await callStaybDriveId('invite-submit',invite,{proof,details:{name,phone,rules:true}})
+      if(result?.ok!==true)throw Error(staybDriveRecoveryMessage)
       setSaved(true)
     } catch (problem) {
       if (problem.code === '23505') { setError('Use the original details and ID file, or ask StayB for a new link.'); return }
-      setError('Could not submit the form. Try again or message StayB if you need a new link.')
+      if (problem.code === '55000') { setError(staybDriveRefreshMessage); return }
+      if (problem.code === '22023') { setError('Check your details and ID file. If the link expired, ask StayB for a new one.'); return }
+      setError(staybDriveRecoveryMessage)
     } finally {
       submitting.current = false
       setBusy(false)
@@ -124,7 +115,7 @@ export default function ShortStayAdmission() {
             </fieldset>
             <fieldset className="space-y-3 border-t border-white/15 pt-3"><legend className="font-semibold">Identification</legend>
             <label className="block text-sm font-semibold">Photo ID
-              <input className={input+' file:mr-3 file:rounded-lg file:border-0 file:bg-[#f8f6ef] file:px-2 file:py-1 file:text-[#121914]'} name="proof" type="file" accept={types.join(',')} required={!uploaded.current} disabled={busy || uploaded.current}/>
+              <input className={input+' file:mr-3 file:rounded-lg file:border-0 file:bg-[#f8f6ef] file:px-2 file:py-1 file:text-[#121914]'} name="proof" type="file" accept={types.join(',')} required disabled={busy}/>
               <span className="mt-1 block text-xs font-normal text-[#d7dac6]">Photo or PDF, up to 5 MB. If using Aadhaar, upload a masked copy.</span>
             </label>
             </fieldset>
