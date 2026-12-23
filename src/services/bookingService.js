@@ -45,5 +45,5 @@ export function saveFutureBooking(f, original) {
   return manage({action:'save', id:f.bookingId||f.requestId,original,room:f.roomId,bed:f.bedId,
     details:f.admissionDetails||{},name:f.name,phone:f.phone,joining:f.joinDate,rent:f.monthlyRent,fee:f.admissionFee,deposit:f.depositAmount,
     due:f.rentDueDay,expected:f.advanceAmount,payment:f.payment,method:f.receipt.method,reference:f.receipt.reference,
-    accepted:!!f.receipt.accepted,verified:f.verified,submit:f.submitPayment,reason:f.reason,history:f.history});
+    accepted:!!f.receipt.accepted,verified:f.verified,submissionAt:f.submissionAt,submit:f.submitPayment,reason:f.reason,history:f.history});
 }
