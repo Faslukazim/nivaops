@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { indexWebsiteRevisions, revisionPayload, revisionDescription, prioritizeUpdatedEnquiries } from '../src/utils/websiteEnquiryRevision.js';
+const rows=[{id:'a'},{id:'b'},{id:'c'}];
+const revision={id:7,followup_id:'b',requested:{contact_name:'Synthetic B',room_type:'ac',beds:2,split_rooms:true}};
+assert.equal(indexWebsiteRevisions(null),null);
+assert.deepEqual(indexWebsiteRevisions([]),{});
+const indexed=indexWebsiteRevisions([revision]);
+assert.equal(indexed.b.id,7);
+assert.deepEqual(prioritizeUpdatedEnquiries(rows,indexed).map(x=>x.id),['b','a','c']);
+assert.equal(rows.length,3);
+assert.equal(revisionDescription(revision.requested),'2 AC beds · Separate rooms OK');
+assert.equal(revisionDescription({beds:1,room_type:'any',split_rooms:false}),'1 bed');
+assert.deepEqual(revisionPayload({...revision.requested,beds:'2'}),revision.requested);
+console.log('Website enquiry revision UI helper tests passed');
