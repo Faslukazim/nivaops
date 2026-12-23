@@ -1,9 +1,10 @@
 import {useEffect,useRef,useState} from 'react'
 import {Plus,RefreshCw,ArrowDownLeft,ArrowUpRight,ArrowLeftRight,Wallet,Landmark} from 'lucide-react'
-import {supabase} from './lib/supabase'
-import {dateInIndia} from './utils/receiptDate'
-import {fmt,Card,Btn,LoadingBtn} from './components/ui'
-import ActionSheet from './components/ActionSheet'
+import {supabase} from '../lib/supabase'
+import {dateInIndia} from '../utils/receiptDate'
+import {fmt,Card,Btn,LoadingBtn} from './ui'
+import ActionSheet from './ActionSheet'
+import {useToast} from '../lib/toast.jsx'
 
 const typeLabels={owner_funding:'Owner funding',owner_withdrawal:'Owner withdrawal',loan_received:'Business loan received',loan_repayment:'Business loan repayment',account_transfer:'Account transfer'}
 const kindLabels={bank:'Bank account',cash:'Cash',clearing:'Owner collection / clearing'}
@@ -37,6 +38,7 @@ function MoveForm({data,form,set,busy,submit}){
 }
 
 export default function MoneyMovement({company,active,revision,onChanged}){
+  const toast=useToast()
   const [open,setOpen]=useState(false),[view,setView]=useState('moves'),[period,setPeriod]=useState(()=>today().slice(0,7))
   const [snapshot,setSnapshot]=useState(null),[error,setError]=useState(''),[formError,setFormError]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false)
   const [version,reload]=useState(0),[sheet,setSheet]=useState(null),[form,setForm]=useState(emptyForm),[query,setQuery]=useState(''),[unassignedOnly,setUnassignedOnly]=useState(true)
@@ -62,7 +64,7 @@ export default function MoneyMovement({company,active,revision,onChanged}){
     try{
       const {error}=await supabase.rpc('money_manage',{p_company:company,p_request:attempt.current.id,p_operation:operation,p_payload:payload})
       if(error)throw error
-      attempt.current=null;setSheet(null);reload(v=>v+1);onChanged?.()
+      attempt.current=null;setSheet(null);reload(v=>v+1);onChanged?.();toast.success(({movement:'Money movement recorded',account:'Account added',loan:'Loan added',reconcile:'Balance checked',assign:'Account assignment saved',reverse:'Movement reversed'})[operation]||'Saved')
     }catch(e){setFormError(e.message||'Could not save. Retry with the same details.')}
     finally{posting.current=false;setBusy(false)}
   }
@@ -85,7 +87,7 @@ export default function MoneyMovement({company,active,revision,onChanged}){
         <div className="flex items-center gap-2"><input aria-label="Money ledger month" type="month" min="2026-12" max={data.today.slice(0,7)} className="min-h-11 flex-1 rounded-xl border border-border px-3 text-sm" value={period} onChange={e=>setPeriod(e.target.value)}/><button type="button" aria-label="Refresh money ledger" disabled={loading} className="grid min-h-11 min-w-11 place-items-center rounded-xl border border-border" onClick={()=>reload(v=>v+1)}><RefreshCw size={18} className={loading?'motion-safe:animate-spin':''}/></button></div>
         <div className="grid grid-cols-2 gap-2 text-sm">
           <div className="rounded-xl bg-mist p-3"><p className={note}>Expected tracked balance · today</p><strong className="block text-lg">{data.accounts.length?cash(total):'Not set up'}</strong></div>
-          <div className="rounded-xl bg-mist p-3"><p className={note}>Outstanding business loans</p><strong className="block text-lg">{cash(loanTotal)}</strong></div>
+          <div className="rounded-xl bg-mist p-3"><p className={note}>Outstanding business loans</p><strong className="block text-lg">{data.loans.length?cash(loanTotal):'Not set up'}</strong></div>
         </div>
         <p className={note}>{pending?pending+' recorded transactions still need an account. Expected balance is incomplete.':data.accounts.length?'Reconcile each balance with the actual statement or cash count.':'Add accounts with actual opening balances first.'}</p>
         <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Money ledger sections">{[['moves','Movements'],['accounts','Accounts'],['sources','Recorded transactions'],['loans','Loans']].map(([v,label])=><button key={v} type="button" aria-pressed={view===v} onClick={()=>choose(v)} className="min-h-11 rounded-lg border border-border px-2 text-xs font-medium aria-pressed:bg-ink aria-pressed:text-white">{label}</button>)}</div>
@@ -104,7 +106,7 @@ export default function MoneyMovement({company,active,revision,onChanged}){
           </li>)}</ul>
         </section>}
         {view==='accounts'&&<section className="space-y-2"><div className="flex items-center justify-between gap-2"><p className="font-semibold text-sm">Tracked accounts</p><Btn variant="secondary" onClick={()=>show('account',{kind:'bank'})}><Plus size={16}/>Add account</Btn></div>
-          <p className={note}>Use only business money held in each bank, cash or owner clearing account. Opening balance is at the start of the selected date.</p>
+          <p className={note}>Use only business money in each bank, cash or owner clearing account. Prefer the same opening date for all accounts, with the balance at the start of that date.</p>
           {data.accounts.map(a=><div className="rounded-xl border border-border p-3 space-y-1" key={a.id}><div className="flex justify-between gap-2"><strong className="text-sm break-words">{a.label}</strong><strong className="shrink-0">{cash(a.expected)}</strong></div><p className={note}>{kindLabels[a.kind]} · Opening {cash(a.opening_balance)} on {a.opened_on}</p>
             {a.reconciliation?<p className="text-xs">Checked {a.reconciliation.day}: actual {cash(a.reconciliation.actual)} · Difference <strong className={intPaise(a.reconciliation.actual)-intPaise(a.reconciliation.expected)!==0?'text-coral':'text-tint'}>{cash((intPaise(a.reconciliation.actual)-intPaise(a.reconciliation.expected))/100)}</strong></p>:<p className={note}>Not reconciled yet.</p>}
             <Btn variant="ghost" size="sm" onClick={()=>show('reconcile',{account:a.id})}>Reconcile</Btn></div>)}
