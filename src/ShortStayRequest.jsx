@@ -6,6 +6,7 @@ import { supabase } from './lib/supabase'
 import { callStaybDriveId, driveShortStayEnabled, encodeShortStayId } from './lib/staybDriveId'
 import './shortStayRequest.css'
 import { dateInIndia } from './utils/receiptDate'
+import { isChristmasClosedStay, applyChristmasFoodRestriction } from './utils/staybChristmasFood'
 import { amount, formatShortStayTime } from './ShortStayAdmission'
 
 const rates = { nonac: { without:350, with:450 }, ac: { without:450, with:550 } }
@@ -60,6 +61,7 @@ export function makeShortStayRequest(form,today) {
   const {room,food,arrival,checkout}=form
   const price=getShortStayPrice(room,food,arrival,checkout)
   if(!price||arrival<today||arrival>daysAfter(today,7))throw Error('Choose check-in within 7 days and a stay of 1 to 7 nights.')
+  if(food==='with'&&isChristmasClosedStay(arrival,checkout))throw Error('The mess is closed for these dates. Choose Without food.')
   if(resident.length<2||resident.length>100)throw Error('Enter your full name.')
   if(!/^[6-9]\d{9}$/.test(mobile))throw Error('Enter a valid 10-digit Indian WhatsApp number.')
   const arrivalTime=form.arrivalTime
@@ -142,7 +144,8 @@ export default function ShortStayRequest() {
   },[sent,recovery])
   const price=getShortStayPrice(form.room,form.food,form.arrival,form.checkout)
   const estimate=timePattern.test(form.arrivalTime)?getShortStayEstimate(price,earlyCheckInAddsNight(form.arrivalTime),false):null
-  const change=(key,value)=>setForm(prev=>({
+  const closureOnly=isChristmasClosedStay(form.arrival,form.checkout)
+  const change=(key,value)=>setForm(prev=>applyChristmasFoodRestriction({
     ...prev,[key]:value,...(key==='arrival'&&value&&(!prev.checkout||prev.checkout<=value||prev.checkout>daysAfter(value,7))?{checkout:daysAfter(value,1)}:{})
   }))
   async function submit(event){
@@ -209,9 +212,9 @@ export default function ShortStayRequest() {
                 <label className="block text-sm font-semibold">Room &amp; meals <span className="font-normal text-[#d7dac6]">· Four sharing</span>
           <select className={field} aria-label="Room and meals" value={form.room+'-'+form.food} onChange={e=>{
             const [room,food]=e.target.value.split('-')
-            setForm(prev=>({...prev,room,food}))
+            setForm(prev=>applyChristmasFoodRestriction({...prev,room,food}))
           }}>
-            {Object.entries(rates).flatMap(([room,options])=>Object.entries(options).map(([food,rate])=><option key={room+food} value={room+'-'+food}>
+            {Object.entries(rates).flatMap(([room,options])=>Object.entries(options).map(([food,rate])=><option key={room+food} value={room+'-'+food} disabled={closureOnly&&food==='with'}>
               {rateText(room,food)} · {amount(rate)}/night
             </option>))}
           </select>
@@ -224,6 +227,7 @@ export default function ShortStayRequest() {
             <input className={timingField} type="date" min={form.arrival?daysAfter(form.arrival,1):daysAfter(today,1)} max={form.arrival?daysAfter(form.arrival,7):undefined} value={form.checkout} onChange={e=>change('checkout',e.target.value)} required/>
           </label>
         </div>
+        {closureOnly&&<p role="status" className="text-xs leading-relaxed text-[#d7dac6]">The mess is closed from 24–27 December. Only stays without food are available for these dates.</p>}
         <label className="block min-w-0 text-sm font-semibold">Expected check-in time (IST)
           <input className={timingField} type="time" value={form.arrivalTime} onChange={e=>change('arrivalTime',e.target.value)} required/>
         </label>
