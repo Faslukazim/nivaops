@@ -208,6 +208,7 @@ Deno.serve(async req=>{
         p_joining:details.joining,p_resident:details.resident,p_mobile:details.mobile,p_info:details.info,p_digest:digest});
       if(check.error){
         const c=check.error.code;
+        if(c==="PST01")return reply({code:"existing_booking"},409);
         if(c==="23505")return reply({code:"duplicate"},409);
         if(c==="22023"||c==="22007"||c==="22008")return reply({code:"invalid"},400);
         if(c==="55P03")return reply({code:"busy"},409);
@@ -220,6 +221,8 @@ Deno.serve(async req=>{
         throw new RequestError("unavailable",503);
       const finish=await service.rpc("stayb_drive_short_finish",{p_id:body.id,p_file_id:uploaded.fileId});
       // Keep a stable upload ID for uncertain commits; do not trash a file that may already be referenced.
+      if(finish.error?.code==="PST01")return reply({code:"existing_booking"},409);
+      if(finish.error?.code==="23505")return reply({code:"duplicate"},409);
       if(finish.error||finish.data!=="saved")throw new RequestError("unavailable",503);
       return reply({ok:true});
     }
