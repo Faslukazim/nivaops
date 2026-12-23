@@ -38,7 +38,14 @@ export function periodTotals(data,ids,all) {
   const field=key=>sum(selected,key);
   const earned=field('gross')-field('deductions')+field('adjustments')+credit('other')+field('forfeited')+field('cancellations');
   const running=sum(operating,'amount');
-  return {opening,cashCosts,field,credit,cost,cash,expenses,operating,running,earned,unallocated,
+  const movements=all?(data.movements||[]):[];
+  const movement=kind=>sum(movements.filter(m=>m.kind===kind),'amount');
+  const loanPrincipal=sum(movements.filter(m=>m.kind==='loan_repayment'),'principal');
+  const financingInterest=sum(movements.filter(m=>m.kind==='loan_repayment'),'interest');
+  const financingIn=Math.round((movement('owner_funding')+movement('loan_received'))*100)/100;
+  const financingOut=Math.round((movement('owner_withdrawal')+movement('loan_repayment'))*100)/100;
+  const inflow=Math.round((sum(cash,'value')+financingIn)*100)/100, outflow=Math.round((sum(expenses,'amount')+financingOut)*100)/100;
+  return {opening,cashCosts,field,credit,cost,cash,expenses,operating,running,earned,unallocated,movements,movement,loanPrincipal,financingInterest,financingIn,financingOut,profitAfterRecordedInterest:earned-running-financingInterest,
     shared:sum(expenses.filter(e=>e.shared),'amount'),profit:earned-running,
-    inflow:sum(cash,'value'),outflow:sum(expenses,'amount'),net:sum(cash,'value')-sum(expenses,'amount')};
+    inflow,outflow,net:Math.round((inflow-outflow)*100)/100};
 }

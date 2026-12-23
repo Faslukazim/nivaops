@@ -69,12 +69,13 @@ export default function FinanceOverview({company,canViewBills,onOpen}) {
             <dd className={'text-right font-display text-xl font-bold '+amountClass(t.net)}>{money(t.net)}</dd>
           </div>
         </dl>
-        <p className="mt-2 text-xs text-slate2">Includes advances received and earlier bills paid this month.</p>
+        <p className="mt-2 text-xs text-slate2">Includes advances, owner funding, loans, withdrawals and recorded payments. Not a bank balance; reconcile accounts in Cash.</p>
       </Card>
       <Card className="min-w-0 px-4 pb-4">
         {summaryButton('Estimated operating profit','pl')}
         <p className={'font-display text-3xl font-bold '+amountClass(t.profit)}>{money(t.profit)}</p>
-        <p className="mt-1 text-xs text-slate2">Full-month P&amp;L based on billed income and recorded or estimated costs. Not cash in hand.</p>
+        <p className="mt-1 text-xs text-slate2">Full-month operating P&amp;L based on billed income and recorded or estimated costs. Not cash in hand.</p>
+        {t.financingInterest>0&&<p className="mt-2 text-xs text-slate2">Recorded loan interest separately: {money(t.financingInterest)}.</p>}
         <details className="mt-3 border-t border-border pt-3 text-sm">
           <summary className="min-h-8 cursor-pointer font-semibold">Estimates and forecast</summary>
           <dl className="grid gap-2">

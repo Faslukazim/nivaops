@@ -1,0 +1,2 @@
+-- Released migration: supabase/migrations/20261223032218_owner_money_movement_reconciliation.sql
+-- No account or financial records are seeded. Start with the owner's verified opening balances.
