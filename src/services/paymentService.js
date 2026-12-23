@@ -1,6 +1,6 @@
 import { allRows } from './pages';
 import {askReason} from './financialControls';
-import { canGenerateRent, validateCollection } from '../utils/rentPolicy';
+import { canGenerateRent, validateCollection, tryStayBMonthlyRent } from '../utils/rentPolicy';
 import { hasSupabaseConfig, supabase } from '../lib/supabase';
 import { dateInIndia, receiptTimestamp } from '../utils/receiptDate';
 import { fetchTenants } from './tenantService';
@@ -38,6 +38,9 @@ export function ensurePaymentRecords(propertyId, yearMonth) {
 
 async function ensurePaymentRecordsInternal(propertyId, yearMonth) {
   if (!hasSupabaseConfig) return;
+
+  const generated = await tryStayBMonthlyRent(propertyId, yearMonth, (name, args) => supabase.rpc(name, args));
+  if (generated) return generated;
 
   const query = supabase
     .from('occupancies')
@@ -111,8 +114,15 @@ export async function fetchPaymentRecords(propertyId, yearMonth, { includeFormer
   // Exclude vacated tenants — occupancy ended or tenant archived after move-out
   const active = includeFormer ? data : data.filter(r => r.occupancy?.status === 'active' && r.tenant?.status === 'active');
 
-  return active.map(r => ({
+  return active.map(mapPaymentRecord);
+}
+
+function mapPaymentRecord(r) {
+  return {
     id: r.id,
+    billMonth: r.month,
+    occupancyStatus: r.occupancy?.status ?? null,
+    tenantStatus: r.tenant?.status ?? null,
     tenantId: r.tenant_id,
     occupancyId: r.occupancy_id,
     name: r.tenant?.name ?? '—',
@@ -130,8 +140,18 @@ export async function fetchPaymentRecords(propertyId, yearMonth, { includeFormer
     status: r.status,
     paidAt: r.paid_at,
     bookingAdvance: Number(r.occupancy?.booking_advance || 0),
-    isMoveInMonth: Boolean(r.occupancy?.start_date && String(r.occupancy.start_date).slice(0, 7) === yearMonth),
-  }));
+    isMoveInMonth: Boolean(r.occupancy?.start_date && String(r.occupancy.start_date).slice(0, 7) === r.month),
+  };
+}
+
+// Prior-month arrears are a separate read-only queue. Never regenerate a historical bill.
+export async function fetchPriorRentBalances(propertyId, currentMonth) {
+  if (!hasSupabaseConfig || !propertyId || currentMonth <= '2026-12') return [];
+  const query = supabase.from('payment_records')
+    .select('*, tenant:tenants(name, phone, status), occupancy:occupancies(property_id, monthly_rent, rent_due_day, status, admission_fee, deposit_amount, start_date, booking_advance, room:rooms(room_number), bed:beds(bed_number))')
+    .eq('property_id', propertyId).gte('month', '2026-12').lt('month', currentMonth)
+    .eq('status', 'unpaid').gt('amount', 0).order('month').order('id');
+  return (await allRows(query)).map(mapPaymentRecord);
 }
 
 export async function fetchRentReceipts(propertyId, yearMonth) {

@@ -1,5 +1,6 @@
 import { extensionMessageContext } from './utils/paymentMessage';
 import { compareRentDueDates, noticeRenewal, rentRecordDueDate } from './utils/noticeRenewal';
+import { priorRentReviewReason, isCurrentRentBill } from './utils/rentPolicy';
 import FinanceControls, {useFinanceAccess} from './FinanceControls';
 import { askReason, reverseEntry } from './services/financialControls';
 import { ReceiptFields } from './components/ui';
@@ -31,7 +32,7 @@ import {
   StatusBadge, WhatsAppLink, EmptyState, CollectModal, MoneyInput, normalizePhone,
 } from './components/ui';
 import {
-  ensurePaymentRecords, fetchPaymentRecords,
+  ensurePaymentRecords, fetchPaymentRecords, fetchPriorRentBalances,
   markRecordPaid, markRecordUnpaid, correctUnpaidRecordDue,
 } from './services/paymentService';
 import {
@@ -219,6 +220,7 @@ export function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid,
           <button type="button" onClick={() => onViewTenant?.(r.tenantId)}
             className="break-words text-left text-sm font-semibold text-ink hover:underline">{r.name}</button>
           <p className="mt-0.5 text-xs text-slate2">{r.propertyName && `${r.propertyName} · `}Room {r.roomNumber} · Bed {r.bedNumber}</p>
+          {r.billMonth && r.billMonth < ymNow() && <p className="mt-0.5 text-xs font-medium text-slate2">Original bill · {ymLabel(r.billMonth)}</p>}
         </div>
         <span className="shrink-0 text-base font-semibold tabular-nums text-ink">
           {isExtension ? fmt(noticeBill.quote.due) : reviewExtension ? 'Review' : fmt(r.status === 'paid' ? r.amount + (r.partialTotal || 0) : r.amount)}
@@ -297,7 +299,7 @@ function RentSection({ organizationId, title, meta, records, ym, onMarkPaid, onM
       </div>
       <div className="divide-y divide-border rounded-b-xl bg-white">
         {records.map(r => (
-          <RentStatusRow organizationId={organizationId} key={r.id} r={r} ym={ym} onMarkPaid={onMarkPaid} onMarkUnpaid={onMarkUnpaid} onViewTenant={onViewTenant} upiId={r.upiId} onScheduleVacate={onScheduleVacate} onConfirmVacate={onConfirmVacate} onCancelVacateNotice={onCancelVacateNotice} />
+          <RentStatusRow organizationId={organizationId} key={r.id} r={r} ym={r.billMonth || ym} onMarkPaid={onMarkPaid} onMarkUnpaid={onMarkUnpaid} onViewTenant={onViewTenant} upiId={r.upiId} onScheduleVacate={onScheduleVacate} onConfirmVacate={onConfirmVacate} onCancelVacateNotice={onCancelVacateNotice} />
         ))}
       </div>
     </div>
@@ -308,58 +310,84 @@ function RentTab({ organizationId, rentProperties, tenants, rentRevision, onView
   const toast = useToast();
   const [ym, setYm] = useState(ymNow);
   const [records, setRecords] = useState([]);
+  const [loadedKey, setLoadedKey] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [collecting, setCollecting] = useState(null);
   const [tab, setTab] = useState('unpaid');
   const [query, setQuery] = useState('');
   const [tenantFilter, setTenantFilter] = useState(null);
+  const [generationReview, setGenerationReview] = useState(0);
+  const earlier = tab === 'earlier';
+  const requestKey=[earlier?'earlier':'month',ym,rentRevision,rentProperties.map(p=>p.id).join(',')].join('|');
+  const recordsReady=loadedKey===requestKey;
+  const loadingRows=loading||(!error&&!recordsReady);
+  const lastCurrentMonth = useRef(ymNow());
+  useEffect(() => {
+    const refresh = () => {
+      const next = ymNow(), prior = lastCurrentMonth.current;
+      if (next === prior) return;
+      lastCurrentMonth.current = next;
+      setYm(value => value === prior ? next : value);
+    };
+    const timer = window.setInterval(refresh, 60000);
+    window.addEventListener('focus',refresh);
+    document.addEventListener('visibilitychange',refresh);
+    return () => {window.clearInterval(timer);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};
+  }, []);
 
   useEffect(() => {
     if (!checkRequest) return;
     const tenant = checkRequest.tenant;
-    setTab(tenant && computeTenantStatus(tenant) === STATUS.PAID ? 'paid' : 'unpaid');
+    setTab(checkRequest.action === 'earlier' ? 'earlier' : tenant && computeTenantStatus(tenant) === STATUS.PAID ? 'paid' : 'unpaid');
     setYm(ymNow());
     setQuery(tenant?.name ?? '');
     setTenantFilter(tenant?.id ?? null);
   }, [checkRequest]);
 
   useEffect(() => {
-    if (!rentProperties.length) { setRecords([]); setLoading(false); return; }
+    if (!rentProperties.length) { setRecords([]); setLoadedKey(requestKey); setLoading(false); return; }
     let current = true;
     setLoading(true);
     setError('');
     setRecords([]);
+    setGenerationReview(0);
     Promise.all(rentProperties.map(async property => {
-      await ensurePaymentRecords(property.id, ym);
-      const rows = await fetchPaymentRecords(property.id, ym);
-      return rows.map(row => ({ ...row, propertyId: property.id, propertyName: property.name, upiId: property.upi_id }));
-    })).then(groups => groups.flat())
-      .then(data => { if (current) setRecords(data); })
+      const generation = earlier ? null : await ensurePaymentRecords(property.id, ym);
+      const rows = earlier ? await fetchPriorRentBalances(property.id, ymNow()) : await fetchPaymentRecords(property.id, ym);
+      return {rows:rows.map(row => ({ ...row, propertyId: property.id, propertyName: property.name, upiId: property.upi_id })),review:generation?.needs_review??0};
+    })).then(groups => { if (current) {setRecords(groups.flatMap(g=>g.rows));setLoadedKey(requestKey);setGenerationReview(groups.reduce((n,g)=>n+g.review,0));} })
       .catch(err => { if (current) setError(err.message || 'Could not load rent.'); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [rentProperties, ym, rentRevision]);
+  }, [rentProperties, ym, rentRevision, earlier]);
 
-  const sections = tab === 'paid'
+  const sections = earlier ? [STATUS.OVERDUE] : tab === 'paid'
     ? [STATUS.PAID]
     : [STATUS.OVERDUE, STATUS.DUE_TODAY, STATUS.DUE_SOON, 'vacating', STATUS.UPCOMING];
   const tenantById = new Map((tenants ?? []).map(tenant => [tenant.id, tenant]));
   const grouped = Object.fromEntries(sections.map(status => [status, []]));
   const filter = query.trim().toLowerCase();
-  for (const record of records) {
+  const settlementReview = [];
+  const byAge = (a,b) => rentRecordDueDate(a.billMonth || ym,a.dueDay).localeCompare(rentRecordDueDate(b.billMonth || ym,b.dueDay)) || String(a.id).localeCompare(String(b.id));
+  for (const record of recordsReady?records:[]) {
     const activeTenant = tenantById.get(record.tenantId);
-    const status = noticeRenewal(record, activeTenant, ym) ? 'vacating' : computeRecordStatus(record, ym);
+    const billMonth = record.billMonth || ym;
+    const notice = noticeRenewal(record, activeTenant, billMonth);
+    const status = earlier ? STATUS.OVERDUE : notice ? 'vacating' : computeRecordStatus(record, billMonth);
     const matches = tenantFilter ? record.tenantId === tenantFilter
       : `${record.name} ${record.phone} ${record.propertyName ?? ''} ${record.roomNumber}`.toLowerCase().includes(filter);
-    if (grouped[status] && matches) {
-      grouped[status].push({ ...record, activeTenant });
-    }
+    if (!matches || !grouped[status]) continue;
+    if (earlier && record.status === 'paid') continue;
+    const reviewReason=earlier?priorRentReviewReason(record,activeTenant,notice):null;
+    if (reviewReason) settlementReview.push({...record,reviewReason});
+    else grouped[status].push({ ...record, activeTenant });
   }
   for (const status of [STATUS.OVERDUE, STATUS.DUE_TODAY, STATUS.DUE_SOON, STATUS.UPCOMING]) {
-    grouped[status]?.sort((a, b) => compareRentDueDates(a, b, ym));
+    grouped[status]?.sort(earlier ? byAge : (a, b) => compareRentDueDates(a, b, ym));
   }
-  const matchCount = sections.reduce((sum, status) => sum + grouped[status].length, 0);
+  settlementReview.sort(byAge);
+  const matchCount = sections.reduce((sum, status) => sum + grouped[status].length, 0) + settlementReview.length;
 
   async function confirmPaid(amountCollected, deductionReason, receiptDate, receipt) {
     const record = collecting;
@@ -375,7 +403,7 @@ function RentTab({ organizationId, rentProperties, tenants, rentRevision, onView
       : row));
     setCollecting(null);
     toast.success('Rent payment recorded');
-    if (ym === ymNow()) onPaymentChange?.(record.propertyId, record.tenantId, {paymentStatus:'Paid',paymentDate:dateInIndia(new Date(paidAt)),paidBillMonth:ym});
+    if (isCurrentRentBill(record,ym,ymNow())) onPaymentChange?.(record.propertyId, record.tenantId, {paymentStatus:'Paid',paymentDate:dateInIndia(new Date(paidAt)),paidBillMonth:record.billMonth||ym});
   }
 
   async function handleUnpaid(record) {
@@ -384,7 +412,7 @@ function RentTab({ organizationId, rentProperties, tenants, rentRevision, onView
       setRecords(rows => rows.map(row => row.id === record.id
         ? { ...row, status: 'unpaid', paidAt: null, amountCollected: null, deductionReason: null }
         : row));
-      if(ym===ymNow())onPaymentChange?.(record.propertyId,record.tenantId,{paymentStatus:'Unpaid',paymentDate:'',paidBillMonth:null});
+      if(isCurrentRentBill(record,ym,ymNow()))onPaymentChange?.(record.propertyId,record.tenantId,{paymentStatus:'Unpaid',paymentDate:'',paidBillMonth:null});
       toast.success('Payment undone');
     } catch (err) {
       toast.error(err.message || 'Could not undo payment.');
@@ -395,19 +423,19 @@ function RentTab({ organizationId, rentProperties, tenants, rentRevision, onView
     <div className="flex flex-col gap-3">
       <section aria-label="Rent records" className="today-deck space-y-3 rounded-[22px] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {!loading && !error && (
+          {!loadingRows && !error && (
             <p className="flex flex-wrap items-baseline gap-x-2 font-medium text-slate2">
               <span className="font-display text-[40px] font-bold leading-none tracking-tight tabular-nums text-ink">{matchCount}</span>
-              {tab} rent {matchCount === 1 ? 'record' : 'records'}
+              {earlier?'earlier rent':`${tab} rent`} {matchCount === 1 ? 'record' : 'records'}
             </p>
           )}
-          <MonthNav ym={ym} onChange={setYm} />
+          {earlier?<p className="text-xs text-slate2">All earlier billing months</p>:<MonthNav ym={ym} onChange={setYm} />}
         </div>
         <div className="flex flex-col gap-3 sm:flex-row">
-          <div role="group" aria-label="Payment status" className="grid grid-cols-2 rounded-[14px] bg-ink/[0.05] p-0.5 flex-1">
-            {[['unpaid', 'Unpaid'], ['paid', 'Paid']].map(([id, label]) => (
+          <div role="group" aria-label="Payment status" className="grid grid-cols-3 rounded-[14px] bg-ink/[0.05] p-0.5 flex-1">
+            {[['unpaid', 'Unpaid'], ['paid', 'Paid'], ['earlier','Earlier dues']].map(([id, label]) => (
               <button type="button" key={id} aria-pressed={tab === id}
-                className="min-h-11 rounded-xl px-4 text-[13px] font-semibold text-slate2 transition-colors hover:text-ink focus-visible:outline-tint aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-card" onClick={() => setTab(id)}>{label}</button>
+                className="min-h-11 rounded-xl px-4 text-[13px] font-semibold text-slate2 transition-colors hover:text-ink focus-visible:outline-tint aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-card" onClick={() => {if(id==='earlier')setYm(ymNow());setTab(id);}}>{label}</button>
             ))}
           </div>
           <input type="search" aria-label="Search rent by name, phone, or room" placeholder="Search rent"
@@ -415,28 +443,29 @@ function RentTab({ organizationId, rentProperties, tenants, rentRevision, onView
             className="min-h-11 min-w-0 rounded-[14px] border border-border bg-white px-3 text-sm text-ink focus:ring-2 focus:ring-green/30 sm:w-2/5" />
         </div>
       </section>
+      {!loadingRows&&!error&&generationReview>0&&<p role="alert" className="rounded-xl border border-coral/30 bg-coral/5 p-3 text-sm text-coral">{generationReview} monthly bills need owner review. No receipt or charge was created for those stays.</p>}
       {error ? (
         <div role="alert" className="rounded-xl border border-coral/30 bg-coral/5 p-4 text-sm text-coral">{error}</div>
-      ) : loading ? (
+      ) : loadingRows ? (
         <div role="status" className="flex justify-center py-10">
           <Loader2 className="h-5 w-5 animate-spin text-slate2" aria-label="Loading rent" />
         </div>
       ) : matchCount > 0 ? (
-        sections.map(status => (
+        <>{sections.map(status => (
           <RentSection organizationId={organizationId} key={status} title={STATUS_META[status].label} meta={STATUS_META[status]}
             records={grouped[status]} ym={ym}
             onMarkPaid={setCollecting} onMarkUnpaid={handleUnpaid} onViewTenant={onViewTenant} onScheduleVacate={onScheduleVacate} onConfirmVacate={onConfirmVacate} onCancelVacateNotice={onCancelVacateNotice} />
-        ))
+        ))}{settlementReview.length>0&&<Card className="overflow-hidden"><SectionHeader title="Checkout / settlement review"/><p className="px-4 pb-2 text-xs text-slate2">Verify these older balances against the previous stay before recording payment.</p><div className="divide-y divide-border">{settlementReview.map(r=><div key={r.id} className="flex items-start justify-between gap-3 px-4 py-3"><div className="min-w-0"><p className="break-words font-semibold text-sm">{r.name}</p><p className="text-xs text-slate2">{r.propertyName} · {ymLabel(r.billMonth)} · {recordDaysOverdue(r,r.billMonth)} days late</p><p className="text-xs text-due-ink">{r.reviewReason}</p></div><span className="shrink-0 font-semibold tabular-nums">{fmt(r.amount)}</span></div>)}</div></Card>}</>
       ) : (
         <Card>
           <EmptyState icon={CreditCard}
-            title={filter ? 'No matching rent records' : tab === 'paid' ? 'No payments recorded' : 'No unpaid rent records'} />
+            title={filter ? 'No matching rent records' : earlier ? 'No earlier rent balances' : tab === 'paid' ? 'No payments recorded' : 'No unpaid rent records'} />
         </Card>
       )}
       {collecting && (
         <CollectModal
           record={{ ...collecting, bookingAdvance: collecting.isMoveInMonth ? collecting.bookingAdvance : 0 }}
-          context={[collecting.propertyName, ymLabel(ym)].filter(Boolean).join(' · ')}
+          context={[collecting.propertyName, ymLabel(collecting.billMonth || ym)].filter(Boolean).join(' · ')}
           onCorrectDue={async value => {
             const amount = await correctUnpaidRecordDue(collecting, value);
             setRecords(rows => rows.map(row => row.id === collecting.id ? { ...row, amount } : row));
@@ -1196,7 +1225,7 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
   useEffect(() => {
     if (!openTabRequest) return;
     setTab(openTabRequest.tab);
-    if (openTabRequest.tab === 'rent' && openTabRequest.action === 'due') setScope('all');
+    if (openTabRequest.tab === 'rent' && ['due','earlier'].includes(openTabRequest.action)) setScope('all');
     setAddRequest(openTabRequest.action === 'add' ? openTabRequest : null);
   }, [openTabRequest]);
 
@@ -1228,7 +1257,7 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
           )}
         </div>
       )}
-      {tab === 'rent' && <RentTab organizationId={organizationId} rentProperties={rentProperties} tenants={tenants} rentRevision={rentRevision} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} onScheduleVacate={onScheduleVacate} onConfirmVacate={onConfirmVacate} onCancelVacateNotice={onCancelVacateNotice} checkRequest={['check', 'due'].includes(openTabRequest?.action) ? openTabRequest : null} />}
+      {tab === 'rent' && <RentTab organizationId={organizationId} rentProperties={rentProperties} tenants={tenants} rentRevision={rentRevision} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} onScheduleVacate={onScheduleVacate} onConfirmVacate={onConfirmVacate} onCancelVacateNotice={onCancelVacateNotice} checkRequest={['check', 'due','earlier'].includes(openTabRequest?.action) ? openTabRequest : null} />}
       {tab === 'expenses'  && <ExpensesTab key={entryId} organizationId={organizationId} properties={properties} financeIds={financeIds} selectedPropertyId={entryId} propertyName={scope === "all" && buildings.length > 1 ? "All StayB" : buildings.find(p => p.id === entryId)?.name ?? propertyName} addRequest={addRequest} canDelete={access.rights.includes('adjust')} includeShared={scope === 'all'} />}
       {tab === 'income' && <IncomeTab canReverse={access.rights.includes('adjust')} key={entryId} financeIds={financeIds} selectedPropertyId={entryId} organizationId={organizationId} tenants={tenants} rentRevision={rentRevision} />}
       {tab === 'upcoming' && <UpcomingPayments key={organizationId} organizationId={organizationId} buildings={buildings} propertyFilter={scope === 'all' ? null : entryId} canManage={access.rights.includes('bills')} />}

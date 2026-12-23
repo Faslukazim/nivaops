@@ -432,7 +432,7 @@ BEGIN
  IF got<>req THEN RAISE EXCEPTION 'old historical confirmation setup failed'; END IF;
 END $oldreceipt$;
 SELECT set_config('request.jwt.claim.sub','',true);
-\ir ../docs/stayb_short_stay_id_guard.sql
+\ir ../supabase/migrations/20261223061349_stayb_short_stay_id_guard.sql
 SET LOCAL ROLE anon;
 DO $public$
 DECLARE d date:=(now() at time zone 'Asia/Kolkata')::date;
