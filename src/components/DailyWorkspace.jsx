@@ -7,7 +7,7 @@ import {Btn,IconBtn,fmt,WhatsAppLink} from './ui';
 import {isVacancyMatch} from '../utils/enquiryMatches';
 import {supabase} from '../lib/supabase';
 import {attentionBills,billAttentionWindow,kolkataToday} from '../utils/upcomingBills';
-import {ensurePaymentRecords,fetchPaymentRecords} from '../services/paymentService';
+import {ensurePaymentRecords,fetchPaymentRecords,fetchPriorRentBalances} from '../services/paymentService';
 import {computeRecordStatus,recordDaysOverdue,STATUS} from '../utils/paymentStatus';
 
 export function WorkspaceSearch({tenants,properties,onTenant,onNavigate,onFinance,onAddTenant}) {
@@ -50,15 +50,29 @@ export function DailyAttention({properties,tenants,active,revision,roomsVersion,
     window.addEventListener('focus',refresh);
     return ()=>{current=false;window.clearInterval(timer);window.removeEventListener('focus',refresh);};
   },[active,hasEnquiries,org,roomsVersion]);
-  const today=kolkataToday(),ym=today.slice(0,7);
+  const [today,setToday]=useState(kolkataToday);
+  useEffect(()=>{
+    if(!active)return;
+    const refresh=()=>setToday(kolkataToday());
+    refresh();
+    const timer=window.setInterval(refresh,60000);
+    window.addEventListener('focus',refresh);
+    document.addEventListener('visibilitychange',refresh);
+    return()=>{window.clearInterval(timer);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};
+  },[active]);
+  const ym=today.slice(0,7);
   useEffect(()=>{
     if(!active||!ids)return;
     let current=true;
     const load=async()=>{
-      const groups=await Promise.all(ids.split(',').map(async id=>{await ensurePaymentRecords(id,ym);return (await fetchPaymentRecords(id,ym)).map(r=>({...r,propertyId:id}));}));
+      const groups=await Promise.all(ids.split(',').map(async id=>{
+        const generation=await ensurePaymentRecords(id,ym);
+        const [records,past]=await Promise.all([fetchPaymentRecords(id,ym),fetchPriorRentBalances(id,ym).then(rows=>({rows})).catch(()=>({error:true,rows:[]}))]);
+        return {records:records.map(r=>({...r,propertyId:id})),previous:past.rows.map(r=>({...r,propertyId:id})),previousError:Boolean(past.error),review:generation?.needs_review??0};
+      }));
       const window=billAttentionWindow(today);
       const {data,error}=await supabase.from('upcoming_bills').select('*,upcoming_bill_payments(due_on,paid_on,amount)').eq('organization_id',org).lt('first_due',window.end).or('end_before.is.null,end_before.gt.'+window.start).gte('upcoming_bill_payments.due_on',window.start).lt('upcoming_bill_payments.due_on',window.end);
-      return {ids,ym,today,records:groups.flat(),bills:error?null:attentionBills(data??[],window)};
+      return {ids,ym,today,records:groups.flatMap(g=>g.records),previous:groups.some(g=>g.previousError)?[]:groups.flatMap(g=>g.previous),previousError:groups.some(g=>g.previousError),generationReview:groups.reduce((n,g)=>n+g.review,0),bills:error?null:attentionBills(data??[],window)};
     };
     load().then(v=>{if(current)setState(v)}).catch(()=>{if(current)setState({ids,ym,today,error:true})});
     return ()=>{current=false;};
@@ -71,6 +85,8 @@ export function DailyAttention({properties,tenants,active,revision,roomsVersion,
     .sort((a,b)=>a.noticeEndDate.localeCompare(b.noticeEndDate));
   const bills=ready?state.bills:null;
   const billingTotal=bills?.reduce((sum,b)=>sum+Number(b.remaining??b.amount),0);
+  const previous=ready?state.previous:[];
+  const previousTotal=previous.reduce((sum,r)=>sum+Number(r.amount||0),0);
   const rentCount=ready?overdue.length+due.length:null;
   const rentTotal=ready?overdue.concat(due).reduce((sum,r)=>sum+Number(r.amount||0),0):null;
   const lateList=overdue.map(r=>({...r,days:recordDaysOverdue(r,ym)})).sort((a,b)=>b.days-a.days);
@@ -88,6 +104,9 @@ export function DailyAttention({properties,tenants,active,revision,roomsVersion,
   const shortcuts = (
     <section aria-label="Today shortcuts" className="divide-y divide-border overflow-hidden rounded-[18px] bg-white shadow-card">
       {shortcut({label:'Rent due',Icon:ReceiptText,value:rentCount?fmt(rentTotal):rentCount,action:()=>onFinance('rent','due')})}
+      {previous.length>0&&shortcut({label:'Earlier rent balances',Icon:ReceiptText,value:fmt(previousTotal),action:()=>onFinance('rent','earlier')})}
+      {ready&&state.previousError&&<p role="alert" className="px-3 py-2 text-sm text-slate2">Could not load earlier balances. <button type="button" className="underline" onClick={()=>setRetry(v=>v+1)}>Retry</button></p>}
+      {ready&&state.generationReview>0&&<p role="alert" className="px-3 py-2 text-sm text-coral">{state.generationReview} monthly rent records need owner review before billing. <button type="button" className="underline" onClick={()=>onFinance('pl')}>Review report</button></p>}
       {state?.error&&<p className="px-3 py-2 text-sm text-slate2">Could not load rent totals. <Btn onClick={()=>setRetry(v=>v+1)}>Retry</Btn></p>}
       {shortcut({label:'Checkouts pending',Icon:DoorOpen,value:checkout.length,action:()=>setCheckoutOpen(v=>!v),expanded:checkoutOpen})}
       <div id="today-pending-checkouts" hidden={!checkoutOpen}>
