@@ -10,21 +10,23 @@ export default function ResidentPortalAdmin(){
   const [link,setLink]=useState('')
   const [status,setStatus]=useState('')
   const [busy,setBusy]=useState(false)
+  const [isOwner,setIsOwner]=useState(false)
   const posting=useRef(false)
   const selected=rows?.find(r=>r.id===target)
   async function run(op){
     if(posting.current)return
     if(op!=='list'&&!selected)return
-    if(op==='revoke'&&!confirm('Revoke My StayB and Google access for '+selected.name+'?'))return
+    if(op==='revoke'&&!confirm((isOwner?'Revoke My StayB and Google access for ':'Revoke private invite for ')+selected.name+'?'))return
+    if(op==='approve_google'&&!isOwner)return
     if(op==='approve_google'&&!confirm('Confirm '+selected.googleEmail+' belongs to '+selected.name+'? This grants access to their own rent records.'))return
     if(op==='issue'&&selected.expires&&!confirm('Replace the current private link for '+selected.name+'?'))return
     posting.current=true;setBusy(true);setStatus('');setLink('')
     try{
       const {data,error}=await supabase.rpc('stayb_resident_portal_admin',{op,target:op==='list'?null:target})
       if(error)throw error
-      setRows(data.rows??[])
+      setRows(data.rows??[]);setIsOwner(data.canApproveGoogle===true)
       if(data.secret){setLink('https://my.staybhostels.in/#resident='+data.secret);setStatus('Private invite ready. Share only with this resident.')}
-      if(op==='revoke')setStatus('Portal and Google access revoked.')
+      if(op==='revoke')setStatus(isOwner?'Portal and Google access revoked.':'Private invite revoked.')
       if(op==='approve_google')setStatus('Google account approved.')
     }catch(err){setStatus(err.message||'Could not manage access. Try again.')}
     finally{posting.current=false;setBusy(false)}
@@ -41,7 +43,7 @@ export default function ResidentPortalAdmin(){
     <div className="space-y-3 text-sm">
       <p className="text-xs text-slate2">Create a private My StayB link after tenant assignment. Access is independent of meal plans and ends at checkout.</p>
       {busy&&<p role="status" className="text-xs text-slate2">Working…</p>}
-      {rows&&<><p className="text-xs font-medium text-slate2">{rows.filter(r=>r.googleStatus==='pending').length} Google connections awaiting approval</p>
+      {rows&&<>{isOwner&&<p className="text-xs font-medium text-slate2">{rows.filter(r=>r.googleStatus==='pending').length} Google connections awaiting approval</p>}
         <input type="search" aria-label="Find resident for portal access" placeholder="Name, room or property" value={query} onChange={e=>setQuery(e.target.value)} className="min-h-11 w-full rounded-xl border px-3"/>
         <label className="block text-xs font-semibold">Resident
           <select value={target} onChange={e=>{setTarget(e.target.value);setLink('');setStatus('')}} className="mt-1 min-h-11 w-full rounded-xl border p-2 text-base" disabled={busy}>
@@ -49,12 +51,12 @@ export default function ResidentPortalAdmin(){
             {visible.map(r=><option key={r.id} value={r.id}>{r.name} · {r.building} {r.room}{r.googleStatus==='pending'?' · Approve Google':r.googleStatus==='approved'?' · Connected':''}</option>)}
           </select>
         </label>
-        {selected?.googleStatus==='pending'&&<div className="rounded-xl border border-border bg-mist p-3 space-y-2"><p className="break-all text-sm font-semibold">{selected.googleEmail}</p><p className="text-xs text-slate2">Verify this Google email with the resident before approving rent access.</p><button type="button" className={action} disabled={busy} onClick={()=>run('approve_google')}>Approve Google</button></div>}
-        {selected?.googleStatus==='approved'&&<p className="break-all text-xs text-slate2">Google connected · {selected.googleEmail}</p>}
+        {isOwner&&selected?.googleStatus==='pending'&&<div className="rounded-xl border border-border bg-mist p-3 space-y-2"><p className="break-all text-sm font-semibold">{selected.googleEmail}</p><p className="text-xs text-slate2">Verify this Google email with the resident before approving rent access.</p><button type="button" className={action} disabled={busy} onClick={()=>run('approve_google')}>Approve Google</button></div>}
+        {isOwner&&selected?.googleStatus==='approved'&&<p className="break-all text-xs text-slate2">Google connected · {selected.googleEmail}</p>}
         {selected&&<p className="text-xs text-slate2">{selected.expires?'Access active until '+new Date(selected.expires).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'No active private invite'}</p>}
         <div className="flex flex-wrap gap-2">
           <button type="button" className={action} disabled={busy||!selected} onClick={()=>run('issue')}>{selected?.expires?'Replace link':'Create invite'}</button>
-          {(selected?.expires||['pending','approved'].includes(selected?.googleStatus))&&<button type="button" disabled={busy} className="min-h-11 px-3 text-sm underline" onClick={()=>run('revoke')}>Revoke access</button>}
+          {(selected?.expires||['pending','approved'].includes(selected?.googleStatus))&&<button type="button" disabled={busy} className="min-h-11 px-3 text-sm underline" onClick={()=>run('revoke')}>{isOwner?'Revoke access':'Revoke invite'}</button>}
           <button type="button" className="min-h-11 px-2 text-xs underline" disabled={busy} onClick={()=>run('list')}>Refresh</button>
         </div>
       </>}
