@@ -41,6 +41,7 @@ export default function AnnouncementAdmin({visible,onVisibleChange}){
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
   const [query,setQuery]=useState(''),[review,setReview]=useState(false),[history,setHistory]=useState(false)
   const [readiness,setReadiness]=useState(null),[checking,setChecking]=useState(false),[submitting,setSubmitting]=useState(false),[templateResult,setTemplateResult]=useState(null)
+  const [utilityResult,setUtilityResult]=useState(null)
   const [poster,setPoster]=useState(null),[posterPreview,setPosterPreview]=useState(''),[posterDirty,setPosterDirty]=useState(false),[posterBusy,setPosterBusy]=useState(false)
   useEffect(()=>{
     if(!poster){setPosterPreview('');return}
@@ -71,7 +72,7 @@ export default function AnnouncementAdmin({visible,onVisibleChange}){
     finally{setPosterBusy(false)}
   }
   async function checkBot(){
-    setChecking(true);setReadiness(null);setTemplateResult(null)
+    setChecking(true);setReadiness(null);setTemplateResult(null);setUtilityResult(null)
     try{const {data,error}=await supabase.functions.invoke('stayb-announcement-readiness',{body:{}});setReadiness(error?{state:'template_access_unavailable'}:data)}
     catch{setReadiness({state:'template_access_unavailable'})}finally{setChecking(false)}
   }
@@ -86,9 +87,22 @@ export default function AnnouncementAdmin({visible,onVisibleChange}){
     }catch{setTemplateResult({state:'request_unknown'})}
     finally{setSubmitting(false)}
   }
+  async function submitUtilityTemplates(){
+    if(submitting||checking||!readiness?.canSubmit)return
+    if(!window.confirm('Submit the five StayB transaction templates to Meta for approval? No resident messages will be sent. Messaging automation stays off.'))return
+    setSubmitting(true);setUtilityResult(null)
+    try{
+      const {data,error}=await supabase.functions.invoke('stayb-announcement-readiness',{body:{action:'submit_utility_templates',confirmed:true}})
+      if(error)throw error
+      setUtilityResult(data)
+    }catch{setUtilityResult({state:'request_unknown'})}
+    finally{setSubmitting(false)}
+  }
   const templateLabels={stayb_resident_service_image:'Resident notice',stayb_greeting_image:'Greetings'}
-  const templateStates={APPROVED:'Approved',PENDING:'Pending Meta review',SUBMITTED:'Submitted for review',REJECTED:'Rejected by Meta',REVIEW_EXISTING:'Existing template needs review',REQUEST_FAILED:'Request failed'}
+  const templateStates={APPROVED:'Approved',PENDING:'Pending Meta review',SUBMITTED:'Submitted for review',REJECTED:'Rejected by Meta',REVIEW_EXISTING:'Existing template needs review',REQUEST_FAILED:'Request failed',REQUEST_UNKNOWN:'Unknown submission; check again',MISSING:'Not submitted',UNKNOWN:'Not yet verified'}
   const setupRows=templateResult?.templates||readiness?.setup||[]
+  const utilityRows=utilityResult?.templates||readiness?.utilitySetup||[]
+  const utilityCanSubmit=readiness?.complete&&(!utilityResult||Boolean(utilityResult.templates))&&utilityRows.some(t=>['MISSING','REQUEST_FAILED'].includes(t.status))&&!utilityRows.some(t=>t.status==='REQUEST_UNKNOWN')
   async function run(op,payload={}){
     if(busy)return
     setBusy(true);setError('');setNotice('')
@@ -202,7 +216,7 @@ export default function AnnouncementAdmin({visible,onVisibleChange}){
       <div className="border-t border-border pt-3 space-y-2">
         <button type="button" className="font-semibold text-tint min-h-11" onClick={checkBot} disabled={checking||submitting}>{checking?'Checking Meta…':'Check bot template access'}</button>
         {readiness&&<div role="status" className="text-xs text-slate2">
-          {readiness.state==='verified'?<><p>StayB notification number verified. {readiness.approved.length} approved announcement templates{readiness.complete?' found.':' shown; list may be incomplete.'}</p>
+          {readiness.state==='verified'?<><p>StayB notification number verified. {readiness.approved.length} approved templates{readiness.complete?' found.':' shown; list may be incomplete.'}</p>
             {readiness.approved.length>0&&<details className="mt-2"><summary className="cursor-pointer">Approved templates</summary><ul className="mt-1 max-h-40 overflow-y-auto">{readiness.approved.map(t=><li key={t.name+t.language} className="py-1 break-all">{t.name} · {t.category} · {t.language}{t.format==='IMAGE'?' · Image':''}</li>)}</ul></details>}</>:
             <p>{readiness.state==='account_unverified'?'The template account does not yet match the StayB notification number.':readiness.state==='missing_token'?'The notification bot token is not available.':readiness.state==='meta_permission_denied'?'Meta denied template access. Check the WhatsApp Business Management permission.':readiness.state==='meta_token_invalid'?'Meta reports an invalid or expired bot token.':readiness.state==='meta_account_access_failed'?'Meta could not access the bot’s WhatsApp Business account.': 'Meta template access could not be verified.'}</p>}
           {readiness.stage&&<p className="mt-1">Check: {readiness.stage}{readiness.code?' · Meta code '+readiness.code:''}</p>}
@@ -218,6 +232,18 @@ export default function AnnouncementAdmin({visible,onVisibleChange}){
           {templateResult&&!templateResult.templates&&<p role="alert" className="text-xs text-amber-800">{templateResult.state==='app_unverified'?'Could not verify the bot app for sample upload.':'Template submission could not be confirmed. Check access again before retrying.'}</p>}
           <button type="button" className={primary} disabled={submitting||checking||setupRows.length===2&&setupRows.every(t=>!['REQUEST_FAILED'].includes(t.status))} onClick={submitTemplates}>{submitting?'Submitting to Meta…':'Submit both templates for approval'}</button>
           <p className="text-xs text-slate2">For approval only. No resident message or campaign is sent.</p>
+        </div>}
+        {readiness?.state==='verified'&&readiness.canSubmit&&readiness.utilityCatalog?.length>0&&<div className="rounded-xl bg-mist p-3 space-y-2">
+          <p className="font-semibold">Future transaction templates</p>
+          <p className="text-xs text-slate2">Booking, check-in, receipt, rent and checkout. Approval only; resident messages and automation remain off.</p>
+          <details className="text-xs">
+            <summary className="cursor-pointer font-medium">Review template wording and sample fields</summary>
+            <div className="mt-2 space-y-3">{readiness.utilityCatalog.map(t=><div key={t.name}><p className="font-semibold">{t.label}</p><p className="mt-1">{t.body}</p><p className="mt-1 text-slate2">Fictional examples: {t.examples?.join(' · ')}{t.buttonLabel?' · private portal button: '+t.buttonLabel:''}</p></div>)}</div>
+          </details>
+          {utilityRows.length>0&&<ul className="space-y-1 text-xs" aria-live="polite">{utilityRows.map(t=><li key={t.name}><strong>{readiness.utilityCatalog.find(d=>d.name===t.name)?.label||t.name}</strong> · {templateStates[t.status]||t.status}{t.stage?' · '+t.stage:''}{t.code?' (Meta '+t.code+')':''}</li>)}</ul>}
+          {utilityResult&&!utilityResult.templates&&<p role="alert" className="text-xs text-amber-800">Template submission could not be confirmed. Check access again before retrying.</p>}
+          {!readiness.complete&&<p className="text-xs text-amber-800">Template list is incomplete. Check access again before submitting.</p>}
+          <button type="button" className={primary} disabled={submitting||checking||!utilityCanSubmit} onClick={submitUtilityTemplates}>{submitting?'Submitting to Meta…':'Submit utility templates for approval'}</button>
         </div>}
         <p className="text-xs text-slate2">Bot sending is not enabled yet. Approved templates and confirmed recipient permission are required. Drafts are not sent.</p>
       </div>
