@@ -17,7 +17,7 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 declare who uuid:=auth.uid(); verified_email text; stay_id uuid; existing stayb_admission_private.resident_google_accounts%rowtype; admission_email text; next_status text;
 begin
  if who is null then raise exception 'Sign in with Google first';end if;
- select lower(btrim(u.email)) into verified_email from auth.users u where u.id=who and u.email_confirmed_at is not null
+ select lower(btrim(u.email)) into verified_email from auth.users u where u.id=who and u.email_confirmed_at is not null and u.deleted_at is null
  and exists(select 1 from auth.identities i where i.user_id=u.id and i.provider='google'
  and lower(btrim(i.identity_data->>'email'))=lower(btrim(u.email)) and i.identity_data->>'email_verified'='true');
  if verified_email is null then raise exception 'Use a verified Google account';end if;
@@ -55,6 +55,10 @@ returns uuid language sql stable security definer set search_path='' as $$
  select ga.stay from stayb_admission_private.resident_google_accounts ga
  join public.stayb_roster r on r.stay=ga.stay join public.occupancies o on o.id=r.stay
  where ga.user_id=auth.uid() and ga.status='approved' and r.start_date<=(now() at time zone 'Asia/Kolkata')::date
+ and exists(select 1 from auth.users u join auth.identities i on i.user_id=u.id and i.provider='google'
+   where u.id=ga.user_id and u.email_confirmed_at is not null and u.deleted_at is null
+   and lower(btrim(u.email))=ga.email and lower(btrim(i.identity_data->>'email'))=ga.email
+   and i.identity_data->>'email_verified'='true')
  and o.status='active' and (o.end_date is null or o.end_date>=(now() at time zone 'Asia/Kolkata')::date)
  limit 1
 $$;
@@ -121,10 +125,11 @@ CREATE OR REPLACE FUNCTION public.stayb_resident_portal_admin(op text, target uu
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-declare secret text;
+declare secret text; is_owner boolean;
 begin
  if not exists(select from public.memberships where user_id=auth.uid() and organization_id='d58a3cb8-9b68-4947-b743-0da9f0e27a41' and role::text in ('owner','manager'))
  then raise exception 'Manager access required';end if;
+ is_owner:=exists(select from public.memberships where user_id=auth.uid() and organization_id='d58a3cb8-9b68-4947-b743-0da9f0e27a41' and role::text='owner');
  if op='issue' then
    perform o.id from public.occupancies o join public.stayb_roster r on r.stay=o.id where o.id=target and r.start_date<=(now() at time zone 'Asia/Kolkata')::date for share of o;
    if not found then raise exception 'Assign the resident before issuing portal access';end if;
@@ -133,19 +138,22 @@ begin
    values(target,sha256(convert_to(secret,'UTF8')),now()+interval '30 days',now(),null)
    on conflict(stay) do update set digest=excluded.digest,expires=excluded.expires,issued_at=excluded.issued_at,revoked_at=null;
  elsif op='approve_google' then
+   if not is_owner then raise exception 'Owner access required to approve Google rent access';end if;
    perform o.id from public.occupancies o join public.stayb_roster r on r.stay=o.id where o.id=target for share of o;
    if not found then raise exception 'Resident is no longer active';end if;
    update stayb_admission_private.resident_google_accounts set status='approved',approved_at=now()
-   where stay=target and status='pending';
+   where stay=target and status='pending' and exists(select from auth.users u join auth.identities i on i.user_id=u.id and i.provider='google' where u.id=resident_google_accounts.user_id and u.email_confirmed_at is not null and u.deleted_at is null and lower(btrim(u.email))=resident_google_accounts.email and lower(btrim(i.identity_data->>'email'))=resident_google_accounts.email and i.identity_data->>'email_verified'='true');
    if not found then raise exception 'No pending Google connection';end if;
  elsif op='revoke' then
    if target is null then raise exception 'Choose a resident';end if;
    update stayb_admission_private.resident_portal_passes set revoked_at=now() where stay=target and revoked_at is null;
-   update stayb_admission_private.resident_google_accounts set status='revoked',revoked_at=now() where stay=target and status<>'revoked';
+   if is_owner then
+     update stayb_admission_private.resident_google_accounts set status='revoked',revoked_at=now() where stay=target and status<>'revoked';
+   end if;
  elsif op is distinct from 'list' then raise exception 'Invalid action';
  end if;
- return jsonb_build_object('secret',secret,'rows',coalesce((
-   select jsonb_agg(jsonb_build_object('id',r.stay,'name',r.name,'building',r.building,'room',r.room,'expires',rp.expires,'googleStatus',ga.status,'googleEmail',case when ga.status<>'revoked' then ga.email end) order by r.building,r.room,r.name)
+ return jsonb_build_object('secret',secret,'canApproveGoogle',is_owner,'rows',coalesce((
+   select jsonb_agg(jsonb_build_object('id',r.stay,'name',r.name,'building',r.building,'room',r.room,'expires',rp.expires,'googleStatus',case when is_owner then ga.status end,'googleEmail',case when is_owner and ga.status<>'revoked' then ga.email end) order by r.building,r.room,r.name)
    from public.stayb_roster r left join stayb_admission_private.resident_portal_passes rp
    on rp.stay=r.stay and rp.revoked_at is null and rp.expires>now()
    left join stayb_admission_private.resident_google_accounts ga on ga.stay=r.stay
