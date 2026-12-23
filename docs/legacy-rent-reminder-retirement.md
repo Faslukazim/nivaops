@@ -1,0 +1,9 @@
+# Legacy automatic rent reminders retired
+
+The old `send-rent-reminders` Edge Function is retired. It must not be restored as part of a rollback or future deployment. Production was replaced with a static no-send response (HTTP 410) and gateway JWT verification enabled. Unauthenticated and invalid-token requests are rejected at the gateway; even requests with a valid token cannot perform an action. No request body, tenant details, credentials, database reads/writes, external HTTP, or logs are used by the handler.
+
+The registered migration `20261223074509_retire_legacy_rent_reminder_job` disables only the verified legacy `daily-rent-reminders` cron job. Its exact production identity guard (job ID, name, and role) intentionally fails instead of disabling a different job; on a fresh or separate environment, verify that environment's job identity before applying an equivalent retirement migration. The monthly rent generation job, booking hold expiry job, owner enquiry notifications and the application's manual rent reminders are unchanged.
+
+Do not roll this retirement back to the original sender. Any future dispatch replacement requires an intentionally activated, server-authorized configuration and owner approval. Before enabling it, verify actual unpaid balance and receipt date at dispatch, current/ended stay and notice/extension eligibility, property scope (exclude demo/inactive), approved consent and template, international phone handling, prior reminder idempotency and rate limits, safe payment destination and no stale amount or expired link, and no personal details in logs or HTTP responses. Test with no-send fixtures and use a private owner-visible preview before dispatch.
+
+Deployment: use the exact static source in `supabase/functions/send-rent-reminders/index.ts` with `verify_jwt: true`; no runtime secrets are required. Test: `node scripts/test-legacy-rent-reminder-retirement.mjs`.
