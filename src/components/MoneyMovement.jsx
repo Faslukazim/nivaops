@@ -90,9 +90,11 @@ export default function MoneyMovement({company,active,revision,onChanged}){
           <div className="rounded-xl bg-mist p-3"><p className={note}>Outstanding business loans</p><strong className="block text-lg">{data.loans.length?cash(loanTotal):'Not set up'}</strong></div>
         </div>
         <p className={note}>{pending?pending+' recorded transactions still need an account. Expected balance is incomplete.':data.accounts.length?'Reconcile each balance with the actual statement or cash count.':'Add accounts with actual opening balances first.'}</p>
+        {pending>0&&<p className={note}>Unassigned: {cash(data.unassigned.incoming)} received · {cash(data.unassigned.outgoing)} paid.</p>}
         <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Money ledger sections">{[['moves','Movements'],['accounts','Accounts'],['sources','Recorded transactions'],['loans','Loans']].map(([v,label])=><button key={v} type="button" aria-pressed={view===v} onClick={()=>choose(v)} className="min-h-11 rounded-lg border border-border px-2 text-xs font-medium aria-pressed:bg-ink aria-pressed:text-white">{label}</button>)}</div>
         {view==='moves'&&<section className="space-y-2">
           <div className="flex justify-between gap-2 items-center"><p className="text-xs text-slate2">Net owner funding this month <strong className="block text-base text-ink">{cash(netOwner)}</strong></p><Btn variant="primary" disabled={data.closed||!data.accounts.length} onClick={()=>show('movement')}><Plus size={16}/>Add movement</Btn></div>
+          {data.ownerActivity&&<p className={note}>Since 1 Dec 2026: introduced {cash(data.ownerActivity.funding)} · withdrawn {cash(data.ownerActivity.withdrawals)} · net {cash((intPaise(data.ownerActivity.funding)-intPaise(data.ownerActivity.withdrawals))/100)}. Recorded movements, not total owner equity.</p>}
           {data.legacy.withdrawals>0&&<p className={note}>Includes {cash(data.legacy.withdrawals)} earlier owner withdrawals recorded in Expenses.</p>}
           {data.legacy.loan_emi>0&&<p className={note}>Earlier Loan &amp; EMI payments {cash(data.legacy.loan_emi)} are already counted in cash. Their principal/interest split is not known.</p>}
           {!data.accounts.length&&<button className="min-h-11 text-sm underline" onClick={()=>choose('accounts')}>Set up accounts first</button>}
