@@ -20,12 +20,18 @@ export function noticeRenewal(record, tenant, month) {
   const due = rentRecordDueDate(month, record.dueDay);
   const start = tenant.extensionFrom;
   if (start && start < end && start.slice(0, 7) === month) {
-    const quote = extensionQuote(tenant.monthlyRent, start, end, tenant.extensionNoFood, 0, tenant.extensionDailyRate ?? null);
+    // Notice adjustment is a payment-request preference, never a deposit settlement.
+    const wantsCredit = tenant.noticeDepositAction === 'adjusted';
+    const deposit = Number(tenant.depositAmount);
+    if (wantsCredit && (tenant.depositStatus !== 'held' || !Number.isFinite(deposit) || deposit <= 0))
+      return { kind: 'review' };
+    const credit = wantsCredit ? deposit : 0;
+    const quote = extensionQuote(tenant.monthlyRent, start, end, tenant.extensionNoFood, credit, tenant.extensionDailyRate ?? null);
     if (!quote.valid || start !== due || (tenant.joinDate && start <= tenant.joinDate) ||
         Number(record.partialTotal) > 0 || record.installments?.length || record.paidAt || record.amountCollected != null) {
       return { kind: 'review' };
     }
-    return { kind: 'extension', quote };
+    return { kind: 'extension', quote: credit > 0 ? {...quote, credit} : quote };
   }
   return end <= due ? { kind: 'hold' } : null;
 }

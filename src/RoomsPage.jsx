@@ -15,6 +15,7 @@ import { useToast } from './lib/toast.jsx';
 import { ArrowLeft, MoreHorizontal, BedDouble, Bookmark, Check, ChevronDown, ChevronRight, Loader2, Search, Pencil, Plus, Trash2, UserPlus, X } from 'lucide-react';
 import { fetchRoomsWithOccupants, createRoom, deleteRoom, deleteBed, updateRoomNumber } from './services/propertyService';
 import { vacateTenant, giveVacateNotice, cancelVacateNotice, moveTenant, updateTenant } from './services/tenantService';
+import TemporaryPlacementPreview from './components/TemporaryPlacementPreview';
 import { cancelBooking } from './services/bookingService';
 import { fetchCurrentMonthPaymentRecord, markRecordPaid, markRecordUnpaid, correctUnpaidRecordDue } from './services/paymentService';
 import { logActivity } from './services/activityService';
@@ -219,6 +220,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
     occupancyId: occ.id, noticeEndDate: occ.notice_end_date, extensionFrom: occ.extension_from,
     monthlyRent: occ.monthly_rent, joinDate: occ.start_date,
     extensionNoFood: occ.extension_no_food, extensionDailyRate: occ.extension_daily_rate,
+    noticeDepositAction:occ.notice_deposit_action, depositStatus:occ.deposit_status, depositAmount:occ.deposit_amount,
   }, month);
   const extension = noticeBill?.kind === 'extension';
   const reviewExtension = noticeBill?.kind === 'review';
@@ -460,7 +462,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
             bedNumber: bed.bed_number,
             depositAmount: Number(occ.deposit_amount ?? 0),
             depositStatus: occ.deposit_status ?? 'none',
-            noticeEndDate: occ.notice_end_date,
+            noticeEndDate: occ.notice_end_date, noticeDepositAction:occ.notice_deposit_action,
             joinDate: occ.start_date, occupancyId:occ.id, monthlyRent:Number(occ.monthly_rent), rentDueDay:occ.rent_due_day,
             extensionFrom:occ.extension_from, extensionNoFood:occ.extension_no_food, extensionDailyRate:occ.extension_daily_rate ?? null,
           }}
@@ -1107,6 +1109,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
                   {readiness}{readiness === 'Upcoming' && date && ' · '+formatJoinDate(date)}
                 </button>
               </div>
+              {!error && booking.organization_id === stayBOrg && <TemporaryPlacementPreview bed={bed} room={room} rooms={rooms} today={dateInIndia()} />}
             </details>
           </div>
         );

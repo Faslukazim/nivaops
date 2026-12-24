@@ -178,7 +178,8 @@ export function VacateModal({ tenant, booking, onConfirm, onCancel, saving, sche
   const [proratedNoFood,setProratedNoFood]=useState(Boolean(tenant.extensionDailyRate == null && tenant.extensionNoFood));
   const [dailyRate,setDailyRate]=useState(tenant.noticeEndDate && tenant.extensionFrom ? tenant.extensionDailyRate ?? null : null);
   const noFood=dailyRate === null ? proratedNoFood : dailyRate===EXTENSION_DAY_RATES.bedOnly;
-  const [decision,setDecision]=useState('later');
+  const quotedCredit=tenant.noticeDepositAction==='adjusted' && tenant.depositStatus==='held' && tenant.extensionFrom && tenant.extensionFrom<tenant.noticeEndDate;
+  const [decision,setDecision]=useState(() => quotedCredit ? (scheduleOnly ? 'adjusted' : '') : 'later');
   const [confirmed,setConfirmed]=useState(false);
   const [billRetry,setBillRetry]=useState(0);
   const [submitError,setSubmitError]=useState('');
@@ -203,13 +204,13 @@ export function VacateModal({ tenant, booking, onConfirm, onCancel, saving, sche
   const previous=Array.isArray(bills)?bills.filter(p=>p.status==='unpaid' && p.month<endDate.slice(0,7)):[];
   const monthBill=Array.isArray(bills) && bills.find(p=>p.month===endDate.slice(0,7) && p.status==='unpaid');
   const untouched=monthBill && !monthBill.paid_at && monthBill.amount_collected==null && !Number(monthBill.partial_total) && !monthBill.installments?.length;
-  const depositAlreadySettled = hasDeposit && (tenant.depositStatus === 'returned' || tenant.depositStatus === 'forfeited');
+  const depositAlreadySettled = hasDeposit && ['returned','forfeited','adjusted'].includes(tenant.depositStatus);
   const depositHeld = hasDeposit && tenant.depositStatus === 'held';
   const financialChange = extended || decision !== 'later';
   const disabled = saving || conflict || !endDate
     || (scheduleOnly ? endDate < today : !Array.isArray(bills) || (financialChange && !confirmed)
       || endDate > today || (tenant.joinDate && endDate < tenant.joinDate))
-    || (extended && !quoteReady);
+    || (extended && !quoteReady) || !decision || (decision==='adjusted' && (!depositHeld || !extended));
   const dateLabel = date => new Date(date+'T00:00:00Z')
     .toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
   async function submitCheckout() {
@@ -264,7 +265,7 @@ export function VacateModal({ tenant, booking, onConfirm, onCancel, saving, sche
                 setConfirmed(false);
                 if(extended && date<=renewal){
                   setExtended(false);
-                  if(decision==='adjusted')setDecision('later');
+                  if(decision==='adjusted')setDecision(!scheduleOnly && quotedCredit ? '' : 'later');
                 }
                 setRenewal(latestRenewal(date,tenant.rentDueDay));
               }}
@@ -285,10 +286,10 @@ export function VacateModal({ tenant, booking, onConfirm, onCancel, saving, sche
                   ? 'Unused renewal will be cancelled' : 'This month stays due · '+fmt(monthBill.amount,2)}</p> :
                   noRenewal && !extended && <p>No new renewal charge.</p>}
               </div>)}
-          {!scheduleOnly && depositAlreadySettled && <p className="text-xs text-slate2">Deposit {tenant.depositStatus === 'returned' ? 'already refunded' : 'already forfeited'}.</p>}
+          {!scheduleOnly && depositAlreadySettled && <p className="text-xs text-slate2">Deposit {tenant.depositStatus === 'returned' ? 'already refunded' : tenant.depositStatus==='adjusted' ? 'already adjusted' : 'already forfeited'}.</p>}
           <div className="space-y-3 rounded-2xl border border-border p-3 text-sm">
             <label className="flex min-h-11 items-center gap-2 font-semibold"><input type="checkbox" checked={extended}
-              onChange={e=>{setExtended(e.target.checked);setDecision('later');setConfirmed(false);}} />Charge for extra nights</label>
+              onChange={e=>{setExtended(e.target.checked);setDecision(!scheduleOnly && quotedCredit ? '' : 'later');setConfirmed(false);}} />Charge for extra nights</label>
             {extended && <>
               {scheduleOnly ? <p>Extra nights start · <strong>{extraStart}</strong></p> :
                 <label className="block">Extra nights start
@@ -309,8 +310,17 @@ export function VacateModal({ tenant, booking, onConfirm, onCancel, saving, sche
                   : 'Choose a move-out date 1–31 nights after the rent cycle starts, after admission.'}
               </p>}
             </>}
+            {depositHeld && scheduleOnly && extended && <div className="space-y-2">
+              <label className="flex gap-2"><input type="checkbox" checked={decision==='adjusted'}
+                onChange={e=>{setDecision(e.target.checked?'adjusted':'later');setConfirmed(false);}} />
+                Include agreed deposit adjustment · {fmt(tenant.depositAmount)}
+              </label>
+              <p className="text-xs text-slate2">Quote only. Deposit remains held; no payment or refund is recorded. Confirm the actual settlement separately.</p>
+            </div>}
             {depositHeld && !scheduleOnly && <label className="block">Deposit · {fmt(tenant.depositAmount)}
+              {quotedCredit && <span className="block py-1 text-xs text-amber">Notice quoted a deposit deduction. Verify actual payment and choose the settlement explicitly. Do not refund the same deposit twice.</span>}
               <select className={inputCls} value={decision} onChange={e=>{setDecision(e.target.value);setConfirmed(false);}}>
+                {quotedCredit && <option value="" disabled>Choose settlement action</option>}
                 <option value="later">Refund pending</option>
                 <option value="returned">Refund paid today · create expense</option>
                 {extended && <option value="adjusted">Apply deposit to extension</option>}
@@ -332,7 +342,8 @@ export function VacateModal({ tenant, booking, onConfirm, onCancel, saving, sche
               <p>{quote.days} {quote.days===1 ? 'night' : 'nights'} × {fmt(dailyRate)} = <strong>{fmt(quote.gross,2)}</strong></p>}
             {quote.food>0 && <p>Food deduction −{fmt(quote.food,2)}</p>}
             {credit>0 && <p>Deposit credit −{fmt(credit)}</p>}
-            <p className="font-semibold text-ink">{scheduleOnly ? 'To collect at checkout' : 'Rent to record'} · {fmt(quote.due)}</p>
+            <p className="font-semibold text-ink">{scheduleOnly ? 'To collect by '+dateLabel(renewal) : 'Rent to record'} · {fmt(quote.due)}</p>
+            {scheduleOnly && <p className="mt-1 text-xs text-slate2">This saves a payment request only. Do not mark the regular monthly bill paid for an extension.</p>}
           </div>}
           {submitError && <p role="alert" className="rounded-xl bg-coral/10 p-3 text-sm text-coral">{submitError}</p>}
           <div className="flex gap-2">

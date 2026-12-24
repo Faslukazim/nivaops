@@ -235,7 +235,7 @@ export function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid,
           </p>
         )}
         {r.bookingAdvance > 0 && r.isMoveInMonth && <p className="text-xs text-slate2">Booking advance credited: <span className="font-semibold text-leaf">{fmt(r.bookingAdvance)}</span></p>}
-        {isExtension ? <p className="text-xs font-semibold text-ink">Extension · {noticeBill.quote.days} {noticeBill.quote.days === 1 ? 'night' : 'nights'} · To collect at checkout</p>
+        {isExtension ? <p className="text-xs font-semibold text-ink">Extension · {noticeBill.quote.days} {noticeBill.quote.days === 1 ? 'night' : 'nights'} · Collect by {dueDate}{noticeBill.quote.credit>0 ? ' · Deposit quote −'+fmt(noticeBill.quote.credit) : ''}</p>
           : reviewExtension ? <p className="text-xs font-semibold text-amber">Extension needs review. Check existing payments and dates before collecting.</p>
           : renewalOnNotice ? <p className="text-xs font-semibold text-amber">Renewal on hold · Confirm checkout or cancel notice</p> : statusLine}
         {notice && <p className="text-xs font-semibold text-amber">Vacating {new Date(notice + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })}{notice <= today ? ' · Checkout pending' : ''}</p>}

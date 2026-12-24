@@ -1,4 +1,5 @@
 import ActionSheet from './components/ActionSheet';
+import TenantAdmissionDetails from './components/TenantAdmissionDetails';
 import { paymentDraft, tenantPaymentOptions } from './utils/paymentMessage';
 import { whatsapp } from './utils/staybMessage';
 import MenuAction from './components/MenuAction';
@@ -179,7 +180,7 @@ function TenantWhatsApp({tenant,property,phone}) {
   </>;
 }
 
-export default function TenantProfile({ tenant, booking, onMove, properties, onClose, onOpenRent, onEdit, onVacate, onCancelNotice, onScheduleVacate }) {
+export default function TenantProfile({ tenant, booking, onMove, properties, onClose, onOpenRent, onEdit, onVacate, onCancelNotice, onScheduleVacate, canViewAdmission = false }) {
   const dialog = useRef(null);
   const titleId = useId();
   const [food,setFood]=useState('Checking meals…');
@@ -310,6 +311,7 @@ export default function TenantProfile({ tenant, booking, onMove, properties, onC
             </dl>
             {tenant.previousStayId && <section className="border-t border-border px-3"><PreviousVisit key={'previous-stay:'+tenant.previousStayId} id={tenant.previousStayId} seen={[tenant.occupancyId]}/></section>}
           </details>
+          {canViewAdmission && <TenantAdmissionDetails key={tenant.id+':'+tenant.occupancyId} tenant={tenant}/>}
           {tenant.noticeEndDate && <Btn variant="secondary" className="min-h-11 w-full" onClick={() => onVacate(tenant)}>Confirm checkout</Btn>}
           <details className="group overflow-hidden rounded-[18px] border border-border">
             <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 p-3 text-sm font-semibold hover:bg-mist group-open:bg-mist [&::-webkit-details-marker]:hidden">
