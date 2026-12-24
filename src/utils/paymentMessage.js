@@ -6,19 +6,22 @@ const fmt = n => new Intl.NumberFormat('en-IN', {style:'currency',currency:'INR'
 export function paymentDraft({name, roomNumber, bedNumber, rent, upiId, advance, billMonth, organizationId, extension, partialTotal}) {
   if (!Number.isFinite(Number(rent)) || Number(rent)<=0) return null;
   const pending = extension ? 'Additional stay charge' : Number(partialTotal)>0 ? 'Rent balance due' : 'Rent Due';
+  const credit = Number(extension?.credit || 0);
+  const grossCharge = Number(rent) + credit;
   const details = extension ? [
     `${dateLabel(extension.start)} – ${dateLabel(extension.end)} · ${extension.days} ${extension.days===1?'night':'nights'}`,
     ...(extension.dailyRate!=null ? [`${extension.days} × ${fmt(extension.dailyRate)}`] : []),
-    'Please complete the payment before checkout.',
+    ...(credit > 0 ? [`Refundable deposit adjustment: −${fmt(credit)}`, `Net amount payable: ${fmt(rent)}`] : []),
+    `Please complete the payment by ${dateLabel(extension.start)}.`,
   ] : Number(partialTotal)>0 ? [`Earlier payments: ${fmt(partialTotal)}`] : [];
   if (organizationId===STAYB) return [
-    `Hi ${name},`, `*${pending}: ${fmt(rent)}*`,
+    `Hi ${name},`, `*${pending}: ${fmt(grossCharge)}*`,
     ...(String(roomNumber??'').trim() ? [`Room: ${String(roomNumber).trim()}`] : []),
     ...details, 'Please pay via GPay to the following number.', `*${payee}*`, number,
     'Please share the payment screenshot after completing the transaction.',
   ].join('\n\n');
   if (extension) return [
-    `Hi ${name},`, `*${pending}: ${fmt(rent)}*`,
+    `Hi ${name},`, `*${pending}: ${fmt(grossCharge)}*`,
     ...details, ...(upiId ? [`Pay via GPay/UPI: ${upiId}`] : []),
     'Please share the payment screenshot after completing the transaction.',
   ].join('\n\n');
@@ -26,7 +29,8 @@ export function paymentDraft({name, roomNumber, bedNumber, rent, upiId, advance,
 }
 export function extensionMessageContext(notice, tenant) {
   if (notice?.kind!=='extension' || !notice.quote?.valid || !(notice.quote.due>0)) return null;
-  return {start:tenant.extensionFrom,end:tenant.noticeEndDate,days:notice.quote.days,dailyRate:tenant.extensionDailyRate ?? null};
+  return {start:tenant.extensionFrom,end:tenant.noticeEndDate,days:notice.quote.days,dailyRate:tenant.extensionDailyRate ?? null,
+    ...(notice.quote.credit>0 ? {credit:notice.quote.credit} : {})};
 }
 // History can include previous visits, so never use another stay's bill.
 export function tenantPaymentOptions(history, tenant, today) {

@@ -1,3 +1,4 @@
+import RentCycleReview from './components/RentCycleReview';
 import { nextTenantPanel } from './utils/tenantPanels';
 import { payee, number } from './utils/staybMessage';
 import ShortStayRelocation from './components/ShortStayRelocation';
@@ -661,7 +662,7 @@ function newDayGuest() {
   return { name: '', phone: '', daily_rate: '', days: '1', date: dateInIndia() };
 }
 
-function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onSubmit, onCancel, saving, onAddDayGuest, canRecordMoveIn, onShortMove }) {
+function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onSubmit, onCancel, saving, onAddDayGuest, canRecordMoveIn, onShortMove, canReviewCycle, onRentCycleApplied }) {
   const admissionRequest = useRef(null);
   const dirty=useRef(false);
   useEffect(()=>{
@@ -1115,10 +1116,11 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                     className={`mt-1.5 ${inputCls}`}
                     placeholder="e.g. 5"
                   />
-                  <p className="mt-1 text-xs text-slate2">Repeats every month</p>
+                  <p className="mt-1 text-xs text-slate2">Repeats every month{initialTenant && canReviewCycle ? ". For changes involving payments, use the verified review below." : ""}</p>
                 </label>
               </div>
 
+              {initialTenant?.occupancyId && canReviewCycle && properties.some(p=>p.id===initialTenant.propertyId && p.organization_id===stayBOrg && !p.is_demo) && <RentCycleReview key={initialTenant.occupancyId} tenant={initialTenant} onApplied={onRentCycleApplied}/>}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block">
                   <Label>Admission fee <span className="text-slate2 font-normal">(one-time)</span></Label>
@@ -2254,7 +2256,7 @@ function ListingSettings({ property }) {
 function TenantsPage({
   tenants, properties, selectedPropertyId, editingTenant, saving, roomPrefill, onViewTenant,
   onAddBooking, onAddTenant, onUpdateTenant, onCancelEdit, onReadmit, onReturnDeposit, onForfeitDeposit,
-  onAddDayGuest, onUndoVacate, canDelete, canRecordMoveIn, enquiryOpenRequest, onShortConfirmed, onMonthlyAttached,
+  onAddDayGuest, onUndoVacate, canDelete, canRecordMoveIn, enquiryOpenRequest, onShortConfirmed, onMonthlyAttached, canReviewCycle, onRentCycleApplied,
 }) {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -2355,6 +2357,8 @@ function TenantsPage({
             onAddDayGuest={onAddDayGuest}
             canRecordMoveIn={canRecordMoveIn}
             onShortMove={onShortConfirmed}
+            canReviewCycle={canReviewCycle}
+            onRentCycleApplied={(tenant,day)=>{onRentCycleApplied?.(tenant,day);setShowForm(false);}}
           />
         </div>
       )}
@@ -2954,7 +2958,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       setEditingTenant(null);setRoomPrefill({bookingOnly:true,propertyId:request.propertyId,roomId:request.roomId,bedId:request.bedId,joinDate:request.notice?new Date(Date.parse(request.notice+'T00:00Z')+86400000).toISOString().slice(0,10):dateInIndia()});
       navigateTo('tenants');return;
     }
-    if (request?.id && action === 'followup-booking' && request.kind==='enquiry' && request.beds===1) {
+    if (request?.id && action === 'followup-booking' && request.kind==='enquiry' && request.beds===1 && request.stay_type!=='short' && !request.nonac_alternative) {
       setEditingTenant(null);
       setRoomPrefill({
         bookingOnly:true, sourceRequest:request.id, propertyId:request.property_id||request.match_property_id||selectedPropertyId,
@@ -3373,6 +3377,8 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   onShortConfirmed={()=>setRoomsVersion(v=>v+1)}
                   onMonthlyAttached={data=>{if(data.id_linked&&data.id_path)setTenants(cur=>cur.map(t=>t.id===data.tenant_id&&t.occupancyId===data.stay_id?{...t,id_photo_url:data.id_path}:t));}}
                   canRecordMoveIn={isOwner || role === 'manager'}
+                  canReviewCycle={isOwner}
+                  onRentCycleApplied={(tenant,day)=>{setTenants(cur=>cur.map(t=>t.occupancyId===tenant.occupancyId?{...t,rentDueDay:day}:t));setEditingTenant(null);setRoomsVersion(v=>v+1);toast.success('Verified rent date saved. Earlier bills and receipts unchanged.');}}
                   canDelete={canDelete}
                 />
               </div>
@@ -3432,6 +3438,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       {viewingTenant && (
         <TenantProfile
           tenant={viewingTenant}
+          canViewAdmission={(isOwner || role === 'manager') && !!properties.find(p=>p.id===viewingTenant.propertyId && p.organization_id===stayBOrg && !p.is_demo)}
           booking={incoming(pendingBookings,viewingTenant)}
           onMove={async (t,room,bed)=>{
             await moveTenant(t.id,{stayId:t.occupancyId,fromBedId:t.bedId,propertyId:room.property.id,roomId:room.id,bedId:bed.id});

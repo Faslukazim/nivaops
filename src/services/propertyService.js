@@ -190,7 +190,7 @@ export async function fetchRoomsWithOccupants(propertyId, { includePayments = tr
           payment_date,
           start_date,
           status,
-          notice_end_date, rent_due_day, extension_from, extension_no_food, extension_daily_rate,
+          notice_end_date, notice_deposit_action, rent_due_day, extension_from, extension_no_food, extension_daily_rate,
           deposit_amount,
           deposit_pre_accounted,
           deposit_status,

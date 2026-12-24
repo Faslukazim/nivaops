@@ -218,7 +218,7 @@ export async function fetchTenantPaymentHistory(tenantId) {
   if (!hasSupabaseConfig) return [];
   return allRows(supabase
     .from('payment_records')
-    .select('occupancy_id, month, amount, amount_collected, deduction_reason, status, paid_at, due_day, installments, partial_total, receipt_method, receipt_reference')
+    .select('id, occupancy_id, month, amount, amount_collected, deduction_reason, status, paid_at, due_day, installments, partial_total, receipt_method, receipt_reference')
     .eq('tenant_id', tenantId)
     .order('month', { ascending: false })
     .order('id'));
