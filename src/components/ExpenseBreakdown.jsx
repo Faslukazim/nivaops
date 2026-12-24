@@ -4,6 +4,7 @@ import { fmt } from './ui';
 
 export default function ExpenseBreakdown({ expenses, properties = [], onEdit }) {
   const labels = new Map(EXPENSE_CATEGORIES.map(c => [c.id, c.label]));
+  labels.set('goodwill_rent_refund','Goodwill rent refund · Rent reduction');
   const names = new Map(properties.map(p => [p.id, p.name]));
   const groups = new Map();
   for (const expense of expenses) {
@@ -30,7 +31,7 @@ export default function ExpenseBreakdown({ expenses, properties = [], onEdit }) 
               <p className="break-words text-sm font-medium text-ink">{exp.description?.trim() || 'No description recorded'}</p>
               <p className="mt-0.5 text-xs text-slate2">{[exp.expenseDate, exp.opening && `For ${exp.opening}`, exp.shared ? 'Common' : names.get(exp.propertyId)].filter(Boolean).join(' · ')}</p>
             </div>
-            <div className="shrink-0 text-right"><span className="text-sm font-semibold tabular-nums text-ink">{fmt(exp.amount, 2)}</span>{onEdit && !exp.scheduled && <button type="button" className="block min-h-11 w-full text-xs font-semibold text-green-hover" onClick={() => onEdit(exp)}>Edit</button>}</div>
+            <div className="shrink-0 text-right"><span className="text-sm font-semibold tabular-nums text-ink">{fmt(exp.amount, 2)}</span>{onEdit && !exp.scheduled && exp.category!=='goodwill_rent_refund' && <button type="button" className="block min-h-11 w-full text-xs font-semibold text-green-hover" onClick={() => onEdit(exp)}>Edit</button>}</div>
           </div>
         ))}
       </div>

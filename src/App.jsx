@@ -1,3 +1,4 @@
+import GoodwillRefundPanel from './components/GoodwillRefundPanel';
 import RentCycleReview from './components/RentCycleReview';
 import { nextTenantPanel } from './utils/tenantPanels';
 import { payee, number } from './utils/staybMessage';
@@ -1330,8 +1331,10 @@ function TenantRowName({ tenant }) {
   );
 }
 
-function VacatedTenantRow({ tenant, onReturnDeposit, onForfeitDeposit, onReadmit, onUndo }) {
-  const blocked=restoreBlock(tenant);
+function VacatedTenantRow({ tenant, onReturnDeposit, onForfeitDeposit, onReadmit, onUndo, canGoodwill, onGoodwillChanged }) {
+  const [pastOpen,setPastOpen]=useState(false);
+  const [activeGoodwill,setActiveGoodwill]=useState(null);
+  const blocked=restoreBlock(tenant)||(activeGoodwill?'Active goodwill rent refund included in the settlement':null);
   const [busy, setBusy] = useState(false);
   const [refundReceipt,setRefundReceipt]=useState(null);
   const depositLabel = tenant.depositStatus==='adjusted' ? 'Adjusted against rent' : tenant.depositStatus === 'returned' ? 'Returned'
@@ -1347,7 +1350,7 @@ function VacatedTenantRow({ tenant, onReturnDeposit, onForfeitDeposit, onReadmit
   }
 
   return (
-    <details className="group/past">
+    <details className="group/past" onToggle={e=>{if(e.target===e.currentTarget)setPastOpen(e.currentTarget.open);}}>
       <summary className={`${tenantRowClass} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
         <TenantRowName tenant={tenant} />
         <StatusBadge status="vacated" label="Moved out" />
@@ -1377,9 +1380,10 @@ function VacatedTenantRow({ tenant, onReturnDeposit, onForfeitDeposit, onReadmit
             )}
           </div>
         )}
+        {canGoodwill&&pastOpen&&<GoodwillRefundPanel key={tenant.occupancyId} tenant={tenant} onActive={setActiveGoodwill} onChanged={onGoodwillChanged}/>}
         <div className="flex flex-wrap gap-2">
           {!tenant.linked && tenant.phone && <Btn size="sm" disabled={busy} onClick={()=>onReadmit(tenant)}>Re-admit</Btn>}
-          {!blocked && <Btn size="sm" variant="secondary" disabled={busy} onClick={() => {
+          {!blocked && (!canGoodwill || activeGoodwill!==null) && <Btn size="sm" variant="secondary" disabled={busy} onClick={() => {
             if(window.confirm('Restore '+tenant.name+' to room '+tenant.roomNumber+', bed '+tenant.bedNumber+'?')) run(onUndo);
           }}>Undo move-out</Btn>}
         </div>
@@ -1488,7 +1492,8 @@ function LegacyBusinessHealth({ properties, active, revision, onOpenFinanceTab }
   const income = collected + sum(data.income, 'amount');
   const paidExpenses = sum(data.expenses, 'amount');
   const operating = sum(data.expenses.filter(isBusinessExpense), 'amount');
-  const result = income - operating;
+  const goodwillRefunds=sum(data.expenses.filter(e=>e.category==='goodwill_rent_refund'),'amount');
+  const result = income - operating - goodwillRefunds;
   const cashResult = income - paidExpenses;
   const month = new Date(ym + '-02').toLocaleDateString('en-IN', {month:'long',year:'numeric'});
   return <Card className="overflow-hidden">
@@ -1521,6 +1526,7 @@ function LegacyBusinessHealth({ properties, active, revision, onOpenFinanceTab }
         { label:'Rent received', value:fmt(collected), sub:'By receipt date' },
         { label:'Other income', value:fmt(sum(data.income,'amount')) },
         { label:'Operating Expenses', value:fmt(operating) },
+        ...(goodwillRefunds>0?[{label:'Goodwill rent refunds',value:fmt(goodwillRefunds)}]:[]),
         { label:'Cash Remaining', value:fmt(cashResult), sub:'Recorded income minus all payments · not bank balance', color:cashResult>=0?'text-leaf':'text-coral' },
       ]} />}
     </div>
@@ -1568,6 +1574,7 @@ function BusinessReportSummary({properties,active,revision,onOpenFinanceTab}) {
     <div className="px-4 pb-4">
       <dl className="divide-y divide-border text-sm">
         <div className="flex items-center justify-between gap-3 py-3"><dt className="text-slate2">Billed charges after deductions</dt><dd className="font-semibold tabular-nums">{fmt(t.field('gross')-t.field('deductions'))}</dd></div>
+        {t.rentRefunds>0&&<div className="flex items-center justify-between gap-3 py-3"><dt className="text-slate2">Goodwill rent refunds</dt><dd className="font-semibold tabular-nums">{fmt(t.rentRefunds,2)}</dd></div>}
         <div className="flex items-center justify-between gap-3 py-3"><dt className="text-slate2">Cash received minus paid</dt><dd className="font-semibold tabular-nums">{fmt(t.net,2)}</dd></div>
         <div className="flex items-center justify-between gap-3 py-3"><dt className="text-slate2">Estimated operating profit</dt><dd><button type="button" aria-label={visible?'Hide operating profit':'Show operating profit'} className="min-h-11 font-semibold tabular-nums" onClick={()=>setVisible(v=>!v)}>{visible?fmt(t.profit,2):'₹ •••••'}</button></dd></div>
       </dl>
@@ -1704,7 +1711,7 @@ function DashboardExpenses({ properties, active, onOpenExpenses }) {
   if (!ids) return null;
   return <Card className="overflow-hidden">
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-      <div><h2 className="font-semibold text-ink">Paid expenses · {new Date(ym + '-02').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</h2><p className="text-xs text-slate2">{properties.length > 1 ? 'All properties' : properties[0]?.name} · Tap a category to see transactions</p></div>
+      <div><h2 className="font-semibold text-ink">Recorded payments · {new Date(ym + '-02').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</h2><p className="text-xs text-slate2">{properties.length > 1 ? 'All properties' : properties[0]?.name} · Tap a category to see transactions</p></div>
       {data && !data.error && <span className="font-semibold tabular-nums text-coral">{fmt(total, 2)}</span>}
     </div>
     {!data ? <p className="p-4 text-sm text-slate2" role="status">Loading expenses…</p> : data.error ? <div className="p-4 text-sm text-coral" role="alert">Could not load expenses. <button type="button" onClick={() => setRetry(v => v + 1)} className="underline">Retry</button></div> : <ExpenseBreakdown expenses={expenses} properties={properties} />}
@@ -2256,7 +2263,7 @@ function ListingSettings({ property }) {
 function TenantsPage({
   tenants, properties, selectedPropertyId, editingTenant, saving, roomPrefill, onViewTenant,
   onAddBooking, onAddTenant, onUpdateTenant, onCancelEdit, onReadmit, onReturnDeposit, onForfeitDeposit,
-  onAddDayGuest, onUndoVacate, canDelete, canRecordMoveIn, enquiryOpenRequest, onShortConfirmed, onMonthlyAttached, canReviewCycle, onRentCycleApplied,
+  onAddDayGuest, onUndoVacate, canDelete, canRecordMoveIn, enquiryOpenRequest, onShortConfirmed, onMonthlyAttached, canReviewCycle, onRentCycleApplied, onGoodwillChanged,
 }) {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -2445,6 +2452,7 @@ function TenantsPage({
                 <li key={tenant.occupancyId ?? tenant.id}>
                   {showPast ? (
                     <VacatedTenantRow tenant={tenant} onReadmit={onReadmit}
+                      canGoodwill={canReviewCycle&&properties.some(p=>p.id===tenant.propertyId&&p.organization_id===stayBOrg&&!p.is_demo)} onGoodwillChanged={onGoodwillChanged}
                       onReturnDeposit={tenant => settleDeposit(tenant, 'returned', onReturnDeposit)}
                       onForfeitDeposit={tenant => settleDeposit(tenant, 'forfeited', onForfeitDeposit)}
                       onUndo={tenant => removeVacated(tenant, onUndoVacate)} />
@@ -3378,6 +3386,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   onMonthlyAttached={data=>{if(data.id_linked&&data.id_path)setTenants(cur=>cur.map(t=>t.id===data.tenant_id&&t.occupancyId===data.stay_id?{...t,id_photo_url:data.id_path}:t));}}
                   canRecordMoveIn={isOwner || role === 'manager'}
                   canReviewCycle={isOwner}
+                  onGoodwillChanged={message=>{setRoomsVersion(v=>v+1); toast.success(message);}}
                   onRentCycleApplied={(tenant,day)=>{setTenants(cur=>cur.map(t=>t.occupancyId===tenant.occupancyId?{...t,rentDueDay:day}:t));setEditingTenant(null);setRoomsVersion(v=>v+1);toast.success('Verified rent date saved. Earlier bills and receipts unchanged.');}}
                   canDelete={canDelete}
                 />

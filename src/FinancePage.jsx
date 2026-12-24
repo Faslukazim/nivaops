@@ -579,6 +579,7 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
   }
 
   function openEdit(expense) {
+    if(expense.category==='goodwill_rent_refund')return toast.error('Review goodwill refunds in Past tenants.');
     if(expense.refundStay) return toast.error('Reverse the linked refund from Paid expenses instead.');
     setEditingExpense(expense);
     setForm({ amount: String(expense.amount), category: expense.category, description: expense.description || '', expenseDate: expense.expenseDate, allocation: expense.shared ? 'common' : expense.propertyId });
@@ -634,7 +635,7 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
     budget: budgets[cat.id] ?? 0,
   })).filter(c => c.total > 0 || c.budget > 0).sort((a, b) => b.total - a.total);
 
-  const catLabel = id => EXPENSE_CATEGORIES.find(c => c.id === id)?.label ?? id;
+  const catLabel = id => id==='goodwill_rent_refund'?'Goodwill rent refund · Rent reduction':(EXPENSE_CATEGORIES.find(c => c.id === id)?.label ?? id);
 
   const inputCls = 'mt-1.5 min-h-11 w-full min-w-0 rounded-xl border border-border bg-white px-3 text-base text-ink focus:ring-2 focus:ring-green/30';
 
@@ -705,7 +706,7 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
       {(expenses.length > 0 || byCategory.length > 0) && (
         <Card className="overflow-hidden !rounded-[18px] !border-0">
           <div className="today-deck flex flex-wrap items-center justify-between gap-2 p-4">
-            <Label>Total paid expenses</Label>
+            <Label>Total recorded payments</Label>
             <span className="font-display text-[30px] font-semibold leading-tight tracking-tight tabular-nums break-words text-coral">{fmt(total, 2)}</span>
           </div>
           <ExpenseBreakdown expenses={expenses} properties={properties} onEdit={canDelete ? openEdit : undefined} />
@@ -786,8 +787,8 @@ function ExpensesTab({ financeIds, properties, organizationId, selectedPropertyI
                   <p className="text-xs text-slate2">{exp.shared ? "Common · " : `${properties.find(p => p.id === exp.propertyId)?.name || "Property"} · `}{exp.expenseDate} {exp.method} {exp.reference}{exp.description ? ` · ${exp.description}` : ''}</p>
                 </div>
                 <span className="text-sm font-bold tabular-nums text-coral shrink-0">{fmt(exp.amount, 2)}</span>
-                {canDelete && !exp.scheduled && !exp.refundStay && <IconBtn aria-label={`Edit ${catLabel(exp.category)} expense`} onClick={() => openEdit(exp)} disabled={saving}><Pencil className="h-4 w-4" /></IconBtn>}
-                {canDelete && !exp.scheduled && (
+                {canDelete && !exp.scheduled && !exp.refundStay && exp.category!=='goodwill_rent_refund' && <IconBtn aria-label={`Edit ${catLabel(exp.category)} expense`} onClick={() => openEdit(exp)} disabled={saving}><Pencil className="h-4 w-4" /></IconBtn>}
+                {canDelete && !exp.scheduled && exp.category!=='goodwill_rent_refund' && (
                   <IconBtn
                     variant="ghost"
                     aria-label={exp.refundStay?'Reverse deposit refund':'Reverse '+catLabel(exp.category)+' expense'}
@@ -1133,7 +1134,7 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
     ['Bill receipts',credit('receipts')],['Booking advances received',credit('advances')],
     ['Separately confirmed admission fees',credit('fees')],['Separately confirmed deposits',credit('deposits')],
     ['Other income',credit('other')],...(includeShared?[['Owner funding',totals.movement('owner_funding')],['Business loans received',totals.movement('loan_received')]]:[]),['Cash in',totals.inflow,true],
-    ['Operating payments',totals.cashCosts],['Refunds',cost('deposit_refund')+cost('booking_refund')],['Legacy loan & EMI',cost('loan_emi')],
+    ['Operating payments',totals.cashCosts],['Deposit and booking refunds',cost('deposit_refund')+cost('booking_refund')],['Goodwill rent refunds',totals.rentRefunds],['Legacy loan & EMI',cost('loan_emi')],
     ...(includeShared?[['Business loan principal repaid',totals.loanPrincipal],['Business loan interest paid',totals.financingInterest]]:[]),
     ...(totals.opening ? [['Prior-period settlements',totals.opening]] : []),
     ['Asset purchases',cost('asset_purchase')],['Owner withdrawals',cost('owner_withdrawal')+totals.movement('owner_withdrawal')],['Cash out',totals.outflow,true]
@@ -1141,7 +1142,7 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
     ['Billed charges',field('gross')],['Approved deductions',-field('deductions')],
     ['Admission, advance and deposit adjustments',field('adjustments')],
     ['Booking cancellation income',field('cancellations')],['Forfeited deposits',field('forfeited')],['Other income',credit('other')],
-    ['Earned income',totals.earned,true],['Operating costs',running,true],...(includeShared&&totals.financingInterest>0?[['Recorded financing interest (separate)',totals.financingInterest],['Operating profit less recorded interest',totals.profitAfterRecordedInterest,true]]:[])
+    ['Goodwill rent refunds',-totals.rentRefunds],['Earned income',totals.earned,true],['Operating costs',running,true],...(includeShared&&totals.financingInterest>0?[['Recorded financing interest (separate)',totals.financingInterest],['Operating profit less recorded interest',totals.profitAfterRecordedInterest,true]]:[])
   ];
   const result=cashFlow?net:profit;
   const unknown=data.properties.some(p=>p.unknown);

@@ -187,7 +187,7 @@ export function calculateBookingFinancials({
  */
 // Management reporting: count full loan/EMI payments as business running costs.
 export function isBusinessExpense(expense) {
-  return !['opening_supplier', 'asset_purchase', 'owner_withdrawal', 'deposit_refund'].includes(expense.category);
+  return !['opening_supplier', 'asset_purchase', 'owner_withdrawal', 'deposit_refund', 'goodwill_rent_refund'].includes(expense.category);
 }
 
 export function reconcileMonthlyAccounts({
@@ -243,6 +243,7 @@ export function reconcileMonthlyAccounts({
   const depositRefunds = expenses
     .filter(e => e.category === 'deposit_refund')
     .reduce((sum, e) => sum + Number(e.amount || 0), 0);
+  const goodwillRentRefunds = expenses.filter(e=>e.category==='goodwill_rent_refund').reduce((sum,e)=>sum+Number(e.amount||0),0);
   const operationalExpenses = expenses.filter(isBusinessExpense).reduce((sum, e) => sum + Number(e.amount || 0), 0);
 
   const netCashflow = totalInflow - totalExpenses;
@@ -262,10 +263,11 @@ export function reconcileMonthlyAccounts({
     outflow: {
       operationalExpenses,
       depositRefunds,
+      goodwillRentRefunds,
       totalExpenses,
     },
     netCashflow,
-    netProfit: totalInflow - depositsCollected - bookingAdvancesCollected - operationalExpenses,
+    netProfit: totalInflow - depositsCollected - bookingAdvancesCollected - operationalExpenses - goodwillRentRefunds,
   };
 }
 
