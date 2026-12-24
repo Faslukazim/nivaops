@@ -1,3 +1,4 @@
+import OwnerImageTest from './OwnerImageTest'
 import { useState, useEffect } from 'react'
 import { ChevronDown, RefreshCw } from 'lucide-react'
 import { supabase } from './lib/supabase'
@@ -215,6 +216,7 @@ export default function AnnouncementAdmin({visible,onVisibleChange}){
       </div>
       <div className="border-t border-border pt-3 space-y-2">
         <button type="button" className="font-semibold text-tint min-h-11" onClick={checkBot} disabled={checking||submitting}>{checking?'Checking Meta…':'Check bot template access'}</button>
+        {readiness?.state==='verified'&&readiness.canSubmit&&<OwnerImageTest/>}
         {readiness&&<div role="status" className="text-xs text-slate2">
           {readiness.state==='verified'?<><p>StayB notification number verified. {readiness.approved.length} approved templates{readiness.complete?' found.':' shown; list may be incomplete.'}</p>
             {readiness.approved.length>0&&<details className="mt-2"><summary className="cursor-pointer">Approved templates</summary><ul className="mt-1 max-h-40 overflow-y-auto">{readiness.approved.map(t=><li key={t.name+t.language} className="py-1 break-all">{t.name} · {t.category} · {t.language}{t.format==='IMAGE'?' · Image':''}</li>)}</ul></details>}</>:
@@ -245,7 +247,7 @@ export default function AnnouncementAdmin({visible,onVisibleChange}){
           {!readiness.complete&&<p className="text-xs text-amber-800">Template list is incomplete. Check access again before submitting.</p>}
           <button type="button" className={primary} disabled={submitting||checking||!utilityCanSubmit} onClick={submitUtilityTemplates}>{submitting?'Submitting to Meta…':'Submit utility templates for approval'}</button>
         </div>}
-        <p className="text-xs text-slate2">Bot sending is not enabled yet. Approved templates and confirmed recipient permission are required. Drafts are not sent.</p>
+        <p className="text-xs text-slate2">Resident broadcasts are disabled. Saving a draft sends nothing.</p>
       </div>
       {data?.drafts?.length>0&&<div className="border-t border-border pt-3">
         <button type="button" className="flex w-full items-center justify-between font-semibold" aria-expanded={history} onClick={()=>setHistory(!history)}>Saved announcements · {data.drafts.length}<ChevronDown size={16}/></button>

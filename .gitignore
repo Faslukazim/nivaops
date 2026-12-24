@@ -3,3 +3,5 @@ dist
 .env
 .env.local
 .DS_Store
+
+/supabase/functions/stayb-owner-image-test/private-recipient.ts

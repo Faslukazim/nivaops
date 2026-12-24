@@ -2,6 +2,8 @@ import fs from 'node:fs'
 import assert from 'node:assert/strict'
 const {PGlite}=await import(process.env.PGLITE_ENTRY || '@electric-sql/pglite')
 const db=new PGlite()
+// Fixture dates follow the same day boundary as the production roster.
+await db.exec("set time zone 'Asia/Kolkata'")
 const org='d58a3cb8-9b68-4947-b743-0da9f0e27a41',prop='ab8a2c26-c6fd-436d-8c10-6fa3a826743c'
 const owner='00000000-0000-4000-8000-000000000001',staff='00000000-0000-4000-8000-000000000002'
 const a='00000000-0000-4000-8000-000000000003',b='00000000-0000-4000-8000-000000000004',c='00000000-0000-4000-8000-000000000005',d='00000000-0000-4000-8000-000000000006',e='00000000-0000-4000-8000-000000000007',f='00000000-0000-4000-8000-000000000008'
