@@ -32,11 +32,12 @@ export function periodTotals(data,ids,all) {
   const expenses=allocate(data.expenses);
   const cost=category=>sum(expenses.filter(e=>e.category===category),'amount');
   const opening=sum(expenses.filter(e=>e.opening||e.category==='opening_supplier'),'amount');
-  const eligible=e=>!e.opening&&!['booking_refund','deposit_refund','loan_emi','asset_purchase','owner_withdrawal','opening_supplier'].includes(e.category);
+  const eligible=e=>!e.opening&&!['booking_refund','deposit_refund','goodwill_rent_refund','loan_emi','asset_purchase','owner_withdrawal','opening_supplier'].includes(e.category);
   const cashCosts=sum(expenses.filter(eligible),'amount');
   const operating=[...expenses.filter(e=>!e.scheduled),...allocate(data.accruals||[])].filter(eligible);
   const field=key=>sum(selected,key);
-  const earned=field('gross')-field('deductions')+field('adjustments')+credit('other')+field('forfeited')+field('cancellations');
+  const rentRefunds=cost('goodwill_rent_refund');
+  const earned=field('gross')-field('deductions')+field('adjustments')+credit('other')+field('forfeited')+field('cancellations')-rentRefunds;
   const running=sum(operating,'amount');
   const movements=all?(data.movements||[]):[];
   const movement=kind=>sum(movements.filter(m=>m.kind===kind),'amount');
@@ -45,7 +46,7 @@ export function periodTotals(data,ids,all) {
   const financingIn=Math.round((movement('owner_funding')+movement('loan_received'))*100)/100;
   const financingOut=Math.round((movement('owner_withdrawal')+movement('loan_repayment'))*100)/100;
   const inflow=Math.round((sum(cash,'value')+financingIn)*100)/100, outflow=Math.round((sum(expenses,'amount')+financingOut)*100)/100;
-  return {opening,cashCosts,field,credit,cost,cash,expenses,operating,running,earned,unallocated,movements,movement,loanPrincipal,financingInterest,financingIn,financingOut,profitAfterRecordedInterest:earned-running-financingInterest,
+  return {opening,cashCosts,rentRefunds,field,credit,cost,cash,expenses,operating,running,earned,unallocated,movements,movement,loanPrincipal,financingInterest,financingIn,financingOut,profitAfterRecordedInterest:earned-running-financingInterest,
     shared:sum(expenses.filter(e=>e.shared),'amount'),profit:earned-running,
     inflow,outflow,net:Math.round((inflow-outflow)*100)/100};
 }
