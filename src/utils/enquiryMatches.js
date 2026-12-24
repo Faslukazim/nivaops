@@ -11,12 +11,15 @@ const bedCount = n => n+' '+(n===1?'bed':'beds');
 
 export const isFollowUpDue = (row,today) => Boolean(row.follow_on && row.follow_on<=today);
 
-export function prioritizeFollowUps(rows,today,{sortUpcoming=false}={}){
+// Supabase returns ISO calendar dates; keep overdue join dates visible and
+// put undated legacy rows last. Stable ties retain the original server order.
+const joiningDate = row => /^\d{4}-\d{2}-\d{2}$/.test(row.target_date||'') ? row.target_date : '9999-99-99';
+export function prioritizeFollowUps(rows,today){
   return [...rows].sort((a,b)=>{
-    const aDue=isFollowUpDue(a,today), bDue=isFollowUpDue(b,today);
-    if(aDue!==bDue)return aDue?-1:1;
-    if(aDue||sortUpcoming)return (a.follow_on||'9999').localeCompare(b.follow_on||'9999');
-    return 0; // Keep the server's matching rank among non-due opportunities.
+    const dateOrder=joiningDate(a).localeCompare(joiningDate(b));
+    if(dateOrder)return dateOrder;
+    const aOverdue=Boolean(a.follow_on && a.follow_on<today), bOverdue=Boolean(b.follow_on && b.follow_on<today);
+    return Number(bOverdue)-Number(aOverdue);
   });
 }
 

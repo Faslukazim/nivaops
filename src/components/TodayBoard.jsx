@@ -109,7 +109,8 @@ export function buildModel(data, tenants, properties, ym) {
             notice && 'Vacating '+notice,future && 'Booked from '+bed.booking.expected_join_date].filter(Boolean).join(' · ');
           return {
             id: bed.id, number: bed.bed_number, title, state, notice, future,
-            resident: bed.shortStay?.guest_name ?? bed.occupancy?.tenant?.name, booking: bed.booking, shortStay: bed.shortStay, canStartShort:bed.status==='available'&&!bed.occupancy&&!bed.booking&&!bed.shortStay,
+            resident: bed.shortStay?.guest_name ?? bed.occupancy?.tenant?.name,
+            noticeResident: bed.occupancy?.tenant?.name?.trim() || tenantByBed.get(bed.id)?.name?.trim(), booking: bed.booking, shortStay: bed.shortStay, canStartShort:bed.status==='available'&&!bed.occupancy&&!bed.booking&&!bed.shortStay,
           };
         });
       if (!floors.has(floor)) floors.set(floor, []);
@@ -304,7 +305,7 @@ const checkoutLabel = value => {
   return [shortDay(value),time].filter(Boolean).join(', ');
 };
 
-function BedDetails({ title, rows, roomScoped, onClose, onBooked,onBookNew, onRoom, onOpenRoom, canManageShort, onShortChanged }) {
+function BedDetails({ title, rows, roomScoped, noticeScoped, onClose, onBooked,onBookNew, onRoom, onOpenRoom, canManageShort, onShortChanged }) {
   const dialog = useRef(null);
   const heading=useRef(null);
   const [expanded,setExpanded]=useState(null);
@@ -337,10 +338,10 @@ function BedDetails({ title, rows, roomScoped, onClose, onBooked,onBookNew, onRo
           const primaryName=short?'Actions':bed.booking&&onBooked?'Open booking':canBook?'Book bed':onRoom?'View room':'';
           const extras=!short&&(canShort||Boolean(onRoom&&(bed.booking||canBook)));
           const open=expanded===bed.id;
-          const name=bed.resident||bed.booking?.name||(bed.state==='empty'?'Vacant':BED_STATES.find(s=>s.key===bed.state)?.label||'Bed');
+          const name=noticeScoped?(bed.noticeResident||'Tenant name unavailable'):bed.resident||bed.booking?.name||(bed.state==='empty'?'Vacant':BED_STATES.find(s=>s.key===bed.state)?.label||'Bed');
           const bookedDate=shortDay(bed.booking?.expected_join_date);
           const overlapping=short&&bed.booking&&(bed.booking.expected_join_date<=kolkataToday()||bed.booking.expected_join_date<=String(bed.shortStay.expected_checkout||'').slice(0,10));
-          const meta=short?'Short stay · Out '+checkoutLabel(bed.shortStay.expected_checkout):
+          const meta=noticeScoped?'Vacating '+shortDay(bed.notice):short?'Short stay · Out '+checkoutLabel(bed.shortStay.expected_checkout):
             bed.booking&&!bed.resident?['Booked',bookedDate].filter(Boolean).join(' · '):
             bed.state==='empty'?'Available for monthly':bed.notice?'Vacating '+shortDay(bed.notice):BED_STATES.find(s=>s.key===bed.state)?.label;
           const Main=primary?'button':'div';
@@ -350,10 +351,11 @@ function BedDetails({ title, rows, roomScoped, onClose, onBooked,onBookNew, onRo
               <Main {...(primary?{type:'button',onClick:primary,'aria-label':primaryName+' · Bed '+bed.number+' · '+name,...(short?{'aria-expanded':open}:{})}:{})}
                 className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 text-left">
                 <div className="min-w-0 flex-1">
-                  {!roomScoped&&<p className="text-xs text-slate2">{property.name} · {room.number} · Bed {bed.number}</p>}
+                  {!roomScoped&&!noticeScoped&&<p className="text-xs text-slate2">{property.name} · {room.number} · Bed {bed.number}</p>}
                   <p className="break-words text-sm font-semibold text-ink">{name}</p>
-                  <p className={'mt-0.5 text-xs '+(short?'text-blue-700':bed.booking&&!bed.resident?'text-reservation':bed.notice?'text-departure':'text-slate2')}>{meta}</p>
-                  {bed.booking&&bed.resident&&<p className="mt-1 break-words text-xs text-slate2"><span className="font-medium text-reservation">Next:</span> {bed.booking.name||'Booked'} · {bookedDate}</p>}
+                  {noticeScoped&&<p className="mt-0.5 text-xs text-slate2">{property.name} · Room {room.number} · Bed {bed.number}</p>}
+                  <p className={'mt-0.5 text-xs '+(noticeScoped?'text-departure':short?'text-blue-700':bed.booking&&!bed.resident?'text-reservation':bed.notice?'text-departure':'text-slate2')}>{meta}</p>
+                  {bed.booking&&(bed.resident||noticeScoped)&&<p className="mt-1 break-words text-xs text-slate2"><span className="font-medium text-reservation">Next:</span> {bed.booking.name||'Booked'} · {bookedDate}</p>}
                   {overlapping&&<p className="mt-1 text-xs font-medium text-amber-800">Relocation required before monthly check-in</p>}
                 </div>
                 {primary&&(short?<Ellipsis size={19} aria-hidden="true" className="shrink-0 text-slate2"/>:<ChevronRight size={16} aria-hidden="true" className="shrink-0 text-slate2"/>)}
@@ -433,7 +435,7 @@ export function TodayBoardView({ model, month, onRooms, onBooked,onBookNew, unas
           </div>
         )}
         </div>
-        {panel && <BedDetails key={panel.roomId || panel.key} rows={rows} roomScoped={Boolean(panel.roomId)}
+        {panel && <BedDetails key={panel.roomId || panel.key} rows={rows} roomScoped={Boolean(panel.roomId)} noticeScoped={!panel.roomId&&panel.key==='notice'}
           title={panel.roomId ? 'Room ' + (rows[0]?.room.number ?? '') : panel.key === 'book' ? 'Upcoming bookings' : panel.key==='vacancy'?'Available for monthly':'Upcoming departures'}
           onRoom={panel.roomId ? null : openRoom}
           onOpenRoom={panel.roomId && rows[0] && onRooms ? () => onRooms(rows[0].property.id, panel.roomId) : undefined}

@@ -150,7 +150,7 @@ const rowAction = 'inline-flex min-h-11 items-center gap-1.5 rounded px-1 text-s
 
 const stayBRequestProperties=['ab8a2c26-c6fd-436d-8c10-6fa3a826743c','d9aae7c5-b59a-4281-9a7b-ccf8e3f9afd4']
 
-export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShortConfirmed,expanded,onExpandedChange}){
+export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShortConfirmed,onMonthlyAttached,expanded,onExpandedChange}){
   const [rows,setRows]=useState([])
   const [requestLoading,setRequestLoading]=useState(false)
   const [requestsLoaded,setRequestsLoaded]=useState(false)
@@ -393,7 +393,7 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
         })}
       </ul>
       </section>}
-      {canDelete&&view==='monthly'&&<MonthlyAdmissionsPanel standalone count={inboxCounts?.monthly} refreshKey={version} onAssign={row=>onOpen(row,'monthly-admission')}/>}
+      {canDelete&&view==='monthly'&&<MonthlyAdmissionsPanel standalone count={inboxCounts?.monthly} refreshKey={version} onAssign={row=>onOpen(row,'monthly-admission')} onLinked={data=>{reload(v=>v+1);onMonthlyAttached?.(data)}}/>}
       {canDelete&&view==='history'&&<section className="border-t border-border">
         <p className="py-3 text-sm font-semibold">History</p>
       <details className="border-t border-border">
