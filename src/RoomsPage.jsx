@@ -881,10 +881,22 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
     return matches.length > 0 && (
       <section key={property.id} className="space-y-1">
         <h2 className="px-3 pb-1 pt-3 text-[13px] font-semibold text-slate2">{property.name}</h2>
-        {matches.map(room => (
-          <RoomCard key={room.id} room={room} isSelected={selectedRoom?.id === room.id}
-            onClick={() => { setBedFocus(null); setRequestedRoom(room); }} />
-        ))}
+        {roomFilter === 'notice' ? matches.flatMap(room => room.beds
+          .filter(bed => bed.tenant && bed.occupancy?.notice_end_date)
+          .map(bed => (
+            <button key={bed.id} type="button" aria-pressed={selectedRoom?.id === room.id && bedFocus?.id === bed.id}
+              className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-transparent bg-white px-3.5 py-2.5 text-left hover:bg-mist aria-pressed:border-tint/25 aria-pressed:bg-tint/[0.07] focus-visible:outline-tint"
+              onClick={() => { setBedFocus({ id: bed.id }); setRequestedRoom(room); }}>
+              <div className="min-w-0 flex-1">
+                <p className="break-words text-sm font-semibold text-ink">{bed.tenant.name?.trim() || 'Tenant name unavailable'}</p>
+                <p className="mt-0.5 text-xs text-slate2">Room {room.room_number} · Bed {bed.bed_number} · <span className="text-departure">Vacating {new Date(bed.occupancy.notice_end_date + 'T12:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</span></p>
+              </div>
+              <ChevronRight className="h-4 w-4 shrink-0 text-slate2" aria-hidden="true" />
+            </button>
+          ))) : matches.map(room => (
+            <RoomCard key={room.id} room={room} isSelected={selectedRoom?.id === room.id}
+              onClick={() => { setBedFocus(null); setRequestedRoom(room); }} />
+          ))}
       </section>
     );
   });

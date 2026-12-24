@@ -5,7 +5,7 @@ import { Btn, normalizePhone } from './ui';
 import ActionSheet from './ActionSheet';
 import { dateInIndia } from '../utils/receiptDate';
 import { whatsapp } from '../utils/staybMessage';
-import { indexWebsiteRevisions, revisionPayload, revisionDescription, prioritizeUpdatedEnquiries } from '../utils/websiteEnquiryRevision';
+import { indexWebsiteRevisions, revisionPayload, revisionDescription } from '../utils/websiteEnquiryRevision';
 import { isVacancyMatch, isFallbackMatch, fallbackMatchLabel, fallbackEnquiryReply, exactEnquiryReply, isFollowUpDue, prioritizeFollowUps } from '../utils/enquiryMatches';
 
 const ORG='d58a3cb8-9b68-4947-b743-0da9f0e27a41';
@@ -190,8 +190,8 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
  }
  const all=items??[];
  const today=dateInIndia();
- const attention=prioritizeUpdatedEnquiries(prioritizeFollowUps(all.filter(isVacancyMatch),today),revisions);
- const waiting=prioritizeUpdatedEnquiries(prioritizeFollowUps(all.filter(row=>!isVacancyMatch(row)),today,{sortUpcoming:true}),revisions);
+ const attention=prioritizeFollowUps(all.filter(isVacancyMatch),today);
+ const waiting=prioritizeFollowUps(all.filter(row=>!isVacancyMatch(row)),today);
  const visible=filter==='attention'?attention:waiting;
  useEffect(()=>{if(items)onCounts?.({attention:attention.length,waiting:waiting.length,
    attentionUpdates:attention.filter(r=>revisions?.[r.id]).length,waitingUpdates:waiting.filter(r=>revisions?.[r.id]).length});},[items,revisions,onCounts]);
@@ -222,7 +222,7 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
    <ul className="divide-y divide-border">
    {visible.slice(0,limit).map(row=>{
      const revision=revisions?.[row.id];
-     const description=[row.kind==='shift'?'Room shift':null,row.beds+(type[row.room_type]?' '+type[row.room_type]:'')+(row.beds===1?' bed':' beds'),(row.kind==='shift'?'From ':'Joining ')+shortDay(row.target_date),
+     const description=[row.kind==='shift'?'Room shift':null,row.beds+(type[row.room_type]?' '+type[row.room_type]:'')+(row.beds===1?' bed':' beds'),row.target_date?(row.kind==='shift'?'From ':'Joining ')+shortDay(row.target_date):'Joining date not set',
        row.beds>1?(row.split_rooms?'Separate rooms OK':'Same room'):null].filter(Boolean).join(' · ');
      const match=row.match_kind?(isFallbackMatch(row)?fallbackMatchLabel(row,shortDay):row.match_kind==='free'?'Available now':row.match_kind==='notice'||row.match_kind==='short'?((row.match_free_count>0&&row.match_free_count<row.beds)?row.match_free_count+' available now · '+(row.beds-row.match_free_count)+' expected '+shortDay(row.match_available_on):(row.match_kind==='notice'?'Expected vacancy: ':'After short stay: ')+shortDay(row.match_available_on)):'Short stay needs relocation'):null;
      const due=isFollowUpDue(row,today);
@@ -245,7 +245,7 @@ export function FollowUpQueue({ active, websiteRequest, clearWebsiteRequest, ref
            onClick={()=>{setError('');setEditing(row.id);}}><Ellipsis size={20} aria-hidden="true"/></button>
        </div>
        <p className="mt-0.5 break-words text-xs text-slate2">{description}</p>
-       {revision?<p className="mt-1 text-xs font-medium text-amber-800">Guest updated requirements{revision.pending_count>1?' · '+revision.pending_count+' updates':''}</p>:match?<p className={'mt-1 break-words text-xs font-medium '+(row.match_kind==='free'?'text-tint':'text-amber-800')}>{compactMatch}{!isFallbackMatch(row)&&row.match_room?' · '+row.match_room:''}{due&&<span className="font-medium text-coral"> · {follow}</span>}</p>:<p className="mt-1 text-xs text-slate2">No suitable bed yet{follow&&<span className={due?'font-medium text-coral':''}> · {follow}</span>}</p>}
+       {revision?<p className="mt-1 text-xs font-medium text-amber-800">Guest updated requirements{revision.pending_count>1?' · '+revision.pending_count+' updates':''}{due&&<span className="font-medium text-coral"> · {follow}</span>}</p>:match?<p className={'mt-1 break-words text-xs font-medium '+(row.match_kind==='free'?'text-tint':'text-amber-800')}>{compactMatch}{!isFallbackMatch(row)&&row.match_room?' · '+row.match_room:''}{due&&<span className="font-medium text-coral"> · {follow}</span>}</p>:<p className="mt-1 text-xs text-slate2">No suitable bed yet{follow&&<span className={due?'font-medium text-coral':''}> · {follow}</span>}</p>}
        <ActionSheet open={editing===row.id} title={row.contact_name} subtitle={description} onClose={()=>{if(!busy)setEditing(null);}}>
          {error&&<p role="alert" className="text-sm text-coral">{error}</p>}
          {revision?<div className="space-y-3 text-sm">
