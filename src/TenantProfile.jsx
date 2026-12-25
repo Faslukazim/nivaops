@@ -13,7 +13,7 @@ import { createPortal } from 'react-dom';
 import { ChevronRight, ReceiptText, UserRound, Loader2, MessageCircle, Phone, X, Settings2, Pencil, DoorOpen, CalendarDays, ArrowLeftRight } from 'lucide-react';
 import { Btn, IconBtn, StatusBadge, fmt, normalizePhone, isValidPhone } from './components/ui';
 import { fetchTenantPaymentHistory } from './services/paymentService';
-import { getIdPhotoUrl } from './services/incomeService';
+import { getIdPhotoUrl, fetchTenantRentAdjustments } from './services/incomeService';
 import { staffDriveId } from './lib/staybDriveId';
 import { computeTenantStatus, STATUS } from './utils/paymentStatus';
 import { calculateMoveInFinancials } from './utils/financialEngine';
@@ -63,10 +63,13 @@ function Payments({tenant,active=false}) {
   const [history,setHistory]=useState(null);
   const [attempt,retry]=useState(0);
   const [failed,setFailed]=useState(false);
+  const [adjustments,setAdjustments]=useState(null),[adjustmentFailed,setAdjustmentFailed]=useState(false);
   useEffect(()=>{
     let current=true;
     setFailed(false);
     setHistory(null);
+    setAdjustments(null);setAdjustmentFailed(false);
+    fetchTenantRentAdjustments(tenant.id).then(data=>{if(current)setAdjustments(data);}).catch(()=>{if(current)setAdjustmentFailed(true);});
     fetchTenantPaymentHistory(tenant.id).then(data=>{if(current)setHistory(data);})
       .catch(()=>{if(current)setFailed(true);});
     return ()=>{current=false;};
@@ -116,6 +119,15 @@ function Payments({tenant,active=false}) {
                 ))}
               </ul>
             ))}
+            {open&&adjustmentFailed&&<button type="button" className="min-h-11 px-3 text-coral" onClick={()=>retry(n=>n+1)}>Couldn’t load rent adjustments · Retry</button>}
+            {open&&adjustments?.length>0&&<div className="border-t border-border">
+              <p className="px-3 pt-3 text-xs font-semibold text-slate2">Rent cycle adjustments</p>
+              <ul className="divide-y divide-border">{adjustments.map(entry=><li key={entry.id} className="flex flex-wrap items-start justify-between gap-2 p-3 text-sm">
+                <span>Rent cycle adjustment <span className="block text-xs text-slate2">Paid {entry.date} · {entry.short_stay_receipt_method||'Recorded'}</span></span>
+                <span className="flex items-center gap-2 font-medium tabular-nums">{fmt(entry.amount,2)} <StatusBadge status="paid"/></span>
+                {entry.note&&<p className="w-full break-words text-xs text-slate2">{entry.note}</p>}
+              </li>)}</ul>
+            </div>}
             </div>
           </section>
   </>;
@@ -243,24 +255,23 @@ export default function TenantProfile({ tenant, booking, onMove, properties, onC
         </header>
 
         <div className="space-y-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          {tenant.noticeEndDate && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber/10 p-3">
-              <p className="text-sm font-medium">Moving out on {new Date(tenant.noticeEndDate + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</p>
-              {booking ? <p className="text-sm">Next booking · {booking.expected_join_date}. Move or cancel that booking before withdrawing notice.</p> : <Btn size="sm" className="min-h-11" onClick={() => onCancelNotice(tenant)}>Withdraw notice</Btn>}
-            </div>
-          )}
-
-          <section className="rounded-xl border border-border p-3" aria-label="Rent">
+          <section className="rounded-xl border border-border p-3" aria-label="Tenant overview">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-semibold tabular-nums">{fmt(tenant.monthlyRent, 2)} <span className="text-sm font-normal text-slate2">/ month</span></p>
               <TenantRentStatus status={status} />
             </div>
             <p className="mt-1 text-sm text-slate2">{tenant.rentDueDay && <>Next renewal {nextRenewal(tenant,dateInIndia())} · </>}{food}</p>
-
-            <Btn variant="primary" className="mt-3 min-h-11 w-full justify-between" onClick={() => onOpenRent(tenant)}>
-              View rent
-              <ChevronRight className="h-4 w-4" aria-hidden="true" />
-            </Btn>
+            {tenant.noticeEndDate && <p className="mt-1 text-sm font-medium text-amber-800">On notice · checkout {new Date(tenant.noticeEndDate + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</p>}
+            <div className="mt-3 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
+              <Btn variant="primary" className="min-h-11 min-w-0" onClick={() => onOpenRent(tenant)}>
+                View rent
+                <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+              </Btn>
+              <Btn variant="secondary" className="min-h-11 min-w-0" onClick={() => onEdit(tenant)}>
+                <Pencil className="h-4 w-4 shrink-0" aria-hidden="true" />
+                Edit tenant
+              </Btn>
+            </div>
           </section>
 
           {phone && (
@@ -273,6 +284,26 @@ export default function TenantProfile({ tenant, booking, onMove, properties, onC
           )}
 
           <Payments key={'payments:'+tenant.id} tenant={tenant} active/>
+
+          <section className="overflow-hidden rounded-[18px] border border-border" aria-label="Stay management">
+            <h3 className="flex min-h-12 items-center gap-3 p-3 text-sm font-semibold text-ink">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-tint/10 text-tint"><Settings2 size={17} aria-hidden="true"/></span>
+              Stay management
+            </h3>
+            {tenant.noticeEndDate && (
+              <div className="space-y-2 border-t border-border bg-amber/10 p-3">
+                <p className="text-sm font-medium">Moving out on {new Date(tenant.noticeEndDate + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</p>
+                {booking && <p className="text-sm">Next booking · {booking.expected_join_date}. Move or cancel that booking before withdrawing notice.</p>}
+                <Btn variant="secondary" className="min-h-11 w-full" onClick={() => onVacate(tenant)}>Confirm checkout</Btn>
+              </div>
+            )}
+            <div className="space-y-1 border-t border-border px-3 py-2">
+              {onMove && <Transfer key={'transfer:'+(tenant.occupancyId??tenant.id)} tenant={tenant} properties={properties} onMove={onMove}/>}
+              <MenuAction icon={CalendarDays} onClick={()=>onScheduleVacate(tenant)}>{tenant.noticeEndDate?'Edit vacate notice':'Schedule vacate'}</MenuAction>
+              {tenant.noticeEndDate && !booking && <MenuAction icon={CalendarDays} onClick={()=>onCancelNotice(tenant)}>Withdraw notice</MenuAction>}
+              {!tenant.noticeEndDate && <div className="mt-1 border-t border-border pt-1"><MenuAction icon={DoorOpen} danger onClick={()=>onVacate(tenant)}>Vacate tenant</MenuAction></div>}
+            </div>
+          </section>
 
           <details className="group overflow-hidden rounded-[18px] border border-border" onToggle={event=>setDetailsOpen(event.currentTarget.open)}>
             <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 p-3 text-sm font-semibold text-ink hover:bg-mist group-open:bg-mist [&::-webkit-details-marker]:hidden">
@@ -312,21 +343,7 @@ export default function TenantProfile({ tenant, booking, onMove, properties, onC
             {tenant.previousStayId && <section className="border-t border-border px-3"><PreviousVisit key={'previous-stay:'+tenant.previousStayId} id={tenant.previousStayId} seen={[tenant.occupancyId]}/></section>}
           </details>
           {canViewAdmission && <TenantAdmissionDetails key={tenant.id+':'+tenant.occupancyId} tenant={tenant}/>}
-          {tenant.noticeEndDate && <Btn variant="secondary" className="min-h-11 w-full" onClick={() => onVacate(tenant)}>Confirm checkout</Btn>}
-          <details className="group overflow-hidden rounded-[18px] border border-border">
-            <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 p-3 text-sm font-semibold hover:bg-mist group-open:bg-mist [&::-webkit-details-marker]:hidden">
-              <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-tint/10 text-tint"><Settings2 size={17} aria-hidden="true"/></span>
-              Manage tenant
-              <ChevronRight size={16} aria-hidden="true" className="ml-auto text-slate2 group-open:rotate-90"/>
-            </summary>
-            <div className="space-y-1 border-t border-border px-3 py-2">
-              <MenuAction icon={Pencil} onClick={()=>onEdit(tenant)}>Edit tenant</MenuAction>
-              {onMove && <Transfer key={'transfer:'+(tenant.occupancyId??tenant.id)} tenant={tenant} properties={properties} onMove={onMove}/>}
-              <MenuAction icon={CalendarDays} onClick={()=>onScheduleVacate(tenant)}>{tenant.noticeEndDate?'Edit vacate notice':'Schedule vacate'}</MenuAction>
 
-              {!tenant.noticeEndDate && <MenuAction icon={DoorOpen} danger onClick={()=>onVacate(tenant)}>Vacate tenant</MenuAction>}
-            </div>
-          </details>
         </div>
       </div>
     </dialog>,

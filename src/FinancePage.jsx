@@ -43,7 +43,7 @@ import {
   fetchExpenses, fetchCommonExpenses, addExpense, updateExpense,
 } from './services/financeService';
 import {
-  INCOME_CATEGORIES, fetchIncomeRecords, addIncomeRecord,
+  INCOME_CATEGORIES, RENT_CYCLE_ADJUSTMENT_CATEGORY, fetchIncomeRecords, addIncomeRecord,
 } from './services/incomeService';
 import { periodTotals } from './utils/periodTotals';
 
@@ -868,6 +868,7 @@ function IncomeTab({ canReverse, financeIds, selectedPropertyId, organizationId,
       label: cat,
       total: records.filter(r => r.type === 'extra_charge' && r.category === cat).reduce((s, r) => s + Number(r.amount), 0),
     })),
+    {label:RENT_CYCLE_ADJUSTMENT_CATEGORY,total:records.filter(r=>r.type==='extra_charge'&&r.category===RENT_CYCLE_ADJUSTMENT_CATEGORY).reduce((s,r)=>s+Number(r.amount),0)},
     { label: 'Day Guest', total: records.filter(r => r.type === 'day_guest').reduce((s, r) => s + Number(r.amount), 0) },
   ].filter(c => c.total > 0).sort((a, b) => b.total - a.total);
 
@@ -1064,7 +1065,7 @@ function IncomeTab({ canReverse, financeIds, selectedPropertyId, organizationId,
             {records.map(r => (
               <div key={r.id} className="flex items-center gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-ink">{r.type === 'day_guest' ? `${r.name} · Day Guest` : r.category}</p>
+                  <p className="text-sm font-semibold text-ink">{r.type === 'day_guest' ? `${r.name} · Day Guest` : r.category===RENT_CYCLE_ADJUSTMENT_CATEGORY&&r.name ? `${r.name} · Rent cycle adjustment` : r.category}</p>
                   <p className="text-xs text-slate2">
                     {r.date}
                     {r.type === 'day_guest' && r.days > 1 && (r.short_stay_request_id ? ` · ${r.days} nights` : ` · ${r.days} days @ ${fmt(r.daily_rate)}/day`)}

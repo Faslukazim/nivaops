@@ -2365,14 +2365,13 @@ function TenantsPage({
             canRecordMoveIn={canRecordMoveIn}
             onShortMove={onShortConfirmed}
             canReviewCycle={canReviewCycle}
-            onRentCycleApplied={(tenant,day)=>{onRentCycleApplied?.(tenant,day);setShowForm(false);}}
+            onRentCycleApplied={(tenant,day,result)=>{onRentCycleApplied?.(tenant,day,result);setShowForm(false);}}
           />
         </div>
       )}
-      <div className="flex min-w-0 flex-col gap-3">
+      {showForm && enquiryOpenRequest && <Requests canDelete={canDelete} key={selectedPropertyId} propertyId={selectedPropertyId} onOpen={onAddBooking} openMatchesRequest={enquiryOpenRequest} onShortConfirmed={onShortConfirmed} onMonthlyAttached={onMonthlyAttached} expanded={tenantPanel==='enquiries'} onExpandedChange={toggleEnquiries}/>}
+      {!showForm && <div className="flex min-w-0 flex-col gap-3">
         <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink px-0.5 pt-1">Tenants</h1>
-        {!showForm && canRecordMoveIn && properties.some(p=>p.organization_id===stayBOrg&&!p.is_demo) && <AnnouncementAdmin visible={tenantPanel==='announcements'} onVisibleChange={toggleAnnouncements}/>}
-        {(!showForm || enquiryOpenRequest) && <Requests canDelete={canDelete} key={selectedPropertyId} propertyId={selectedPropertyId} onOpen={onAddBooking} openMatchesRequest={enquiryOpenRequest} onShortConfirmed={onShortConfirmed} onMonthlyAttached={onMonthlyAttached} expanded={tenantPanel==='enquiries'} onExpandedChange={toggleEnquiries}/>}
         <section aria-label="Tenant directory" className="today-deck space-y-4 rounded-[22px] p-4 sm:p-5">
           <div aria-live="polite" className="flex flex-wrap items-baseline gap-x-2 text-slate2">
             {showPast && (loadingVacated || vacatedError) ? (
@@ -2391,7 +2390,7 @@ function TenantsPage({
               <input
                 type="search"
                 value={query}
-                onChange={event => setQuery(event.target.value)}
+                onChange={event => { setQuery(event.target.value); if (event.target.value) setTenantPanel(''); }}
                 aria-label="Search tenants by name, phone, or room"
                 placeholder="Search tenants"
                 className="min-h-11 w-full rounded-xl border border-border bg-white px-3 pl-9 text-base text-ink focus:ring-2 focus:ring-green/30"
@@ -2436,6 +2435,10 @@ function TenantsPage({
             )}
           </div>
         </section>
+        <div className="space-y-2" aria-label="Tenant tools">
+          {canRecordMoveIn && properties.some(p=>p.organization_id===stayBOrg&&!p.is_demo) && <AnnouncementAdmin visible={tenantPanel==='announcements'} onVisibleChange={toggleAnnouncements}/>}
+          <Requests canDelete={canDelete} key={selectedPropertyId} propertyId={selectedPropertyId} onOpen={onAddBooking} openMatchesRequest={enquiryOpenRequest} onShortConfirmed={onShortConfirmed} onMonthlyAttached={onMonthlyAttached} expanded={tenantPanel==='enquiries'} onExpandedChange={toggleEnquiries}/>
+        </div>
         <Card className="overflow-hidden !rounded-[18px] !border-0">
           {showPast && vacatedError ? (
             <p role="alert" className="p-4 text-sm text-coral">{vacatedError}</p>
@@ -2468,7 +2471,7 @@ function TenantsPage({
             </ul>
           )}
         </Card>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -2951,6 +2954,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         }
       }
       setTenants(cur => cur.map(t => t.id === editingTenant.id ? u : t));
+      setViewingTenantId(editingTenant.id);
       setEditingTenant(null);
       toast.success(`${u.name} updated`);
       return true;
@@ -3376,7 +3380,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   onAddBooking={handleNewBooking}
                   onAddTenant={async t => { await handleAdd(t); setRoomPrefill(null); }}
                   onUpdateTenant={handleUpdate}
-                  onCancelEdit={() => { setEditingTenant(null); setRoomPrefill(null); }}
+                  onCancelEdit={() => { if (editingTenant) setViewingTenantId(editingTenant.id); setEditingTenant(null); setRoomPrefill(null); }}
                   onReadmit={t=>{setEditingTenant(null);setRoomPrefill({propertyId:t.propertyId,prefillName:t.name,prefillPhone:t.phone,previousStayId:t.occupancyId});}}
                   onReturnDeposit={handleReturnDeposit}
                   onForfeitDeposit={handleForfeitDeposit}
@@ -3387,7 +3391,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   canRecordMoveIn={isOwner || role === 'manager'}
                   canReviewCycle={isOwner}
                   onGoodwillChanged={message=>{setRoomsVersion(v=>v+1); toast.success(message);}}
-                  onRentCycleApplied={(tenant,day)=>{setTenants(cur=>cur.map(t=>t.occupancyId===tenant.occupancyId?{...t,rentDueDay:day}:t));setEditingTenant(null);setRoomsVersion(v=>v+1);toast.success('Verified rent date saved. Earlier bills and receipts unchanged.');}}
+                  onRentCycleApplied={(tenant,day,result)=>{setTenants(cur=>cur.map(t=>t.occupancyId===tenant.occupancyId?{...t,rentDueDay:day}:t));setViewingTenantId(tenant.id);setEditingTenant(null);setRoomsVersion(v=>v+1);toast.success(Number(result?.extra)>0?'Rent date and adjustment receipt saved. Existing rent receipt unchanged.':'Verified rent date saved. Earlier receipts unchanged.');}}
                   canDelete={canDelete}
                 />
               </div>
