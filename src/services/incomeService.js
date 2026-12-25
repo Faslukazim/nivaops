@@ -1,6 +1,17 @@
 import { stayBOrg, storeStaybStaffId } from '../lib/staybDriveId';
 import { supabase } from '../lib/supabase';
 
+export const RENT_CYCLE_ADJUSTMENT_CATEGORY='Rent cycle adjustment';
+export async function fetchTenantRentAdjustments(tenantId){
+ if(!tenantId||!supabase)return [];
+ const {data,error}=await supabase.from('income_records')
+  .select('id,category,amount,date,note,short_stay_receipt_method,short_stay_receipt_reference')
+  .eq('tenant_id',tenantId).eq('category',RENT_CYCLE_ADJUSTMENT_CATEGORY).is('reversed_at',null)
+  .order('date',{ascending:false}).order('id');
+ if(error)throw error;
+ return data??[];
+}
+
 export const INCOME_CATEGORIES = ['Food', 'Laundry', 'Guest Stay', 'Parking', 'Miscellaneous'];
 
 export async function fetchIncomeRecords(propertyId, month) {
