@@ -22,10 +22,18 @@ export async function handle(req,db,recipient,token){
     if(owner.error||owner.data?.role!=='owner')return reply({},403)
     const body=await req.json().catch(()=>null)
     const status=body?.action==='status'&&Object.keys(body).length===1
-    if(!status&&!(body?.action==='send_once'&&body.confirmed===true&&Object.keys(body).length===2))return reply({},400)
-    const previous=await db.from(table).select('state,wamid,meta_code').eq('singleton',true).maybeSingle()
+    const retry=body?.action==='retry'&&body.confirmed===true&&[1,2].includes(body.attempt)&&Object.keys(body).length===3
+    if(!status&&!retry&&!(body?.action==='send_once'&&body.confirmed===true&&Object.keys(body).length===2))return reply({},400)
+    const previous=await db.from(table).select('attempt,attempted_at,state,wamid,meta_code,delivery,event_at,failure_code').order('attempt',{ascending:false})
     if(previous.error)return reply({state:'unavailable'})
-    if(previous.data||status)return reply(previous.data||{state:'ready'})
+    const history=previous.data
+    const last=history[0]
+    const failed=t=>t.state==='rejected'||t.delivery==='failed'
+    const retryAt=last&&last.attempt<3&&history.every(failed)
+      ? Math.max(Date.parse(last.attempted_at),Date.parse(last.event_at||last.attempted_at))+300000 : null
+    const snapshot=last?{...last,state:last.delivery||last.state,meta_code:last.failure_code??last.meta_code,history,retryAt}:{state:'ready'}
+    if(status||(!retry&&last))return reply(snapshot)
+    if(retry&&(!retryAt||retryAt>Date.now()||body.attempt!==last.attempt))return reply({...snapshot,blocked:true})
     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(recipient))
     if(!token||typeof recipient!=='string'||Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')!=='7a323a5885f9ced020c563a9bf188c71cb7c0238c4f1f9a733fef4597b35caa2')return reply({state:'unavailable'})
     const graph=async(path,payload)=>{
@@ -45,7 +53,9 @@ export async function handle(req,db,recipient,token){
       &&t.components.some(c=>c.type==='BODY'&&c.text==='StayB resident service notice. Please see the attached update regarding your stay.'))
     if(!valid)return reply({state:'template',meta_code:metaCode(list.value)})
     // The primary key arbitrates concurrent clients. Never retry a POST after an ambiguous result.
-    const lock=await db.from(table).insert({singleton:true})
+    const attempt=retry?body.attempt+1:1
+    const lock=retry?await db.rpc('stayb_test_retry',{p_attempt:body.attempt,p_owner:user.data.user.id}):await db.from(table).insert({singleton:true})
+    if(retry&&lock.data!==attempt)return reply({state:'blocked'})
     if(lock.error)return reply({state:lock.error.code==='23505'?'pending':'unavailable'})
     claimed=true
     let result={state:'unknown',wamid:null,meta_code:null}
@@ -62,9 +72,9 @@ export async function handle(req,db,recipient,token){
       }
     }catch{ /* retain the lock */ }
     try{
-      const saved=await db.from(table).update(result).eq('singleton',true).eq('state','pending').select('state').single()
+      const saved=await db.from(table).update(result).eq('attempt',attempt).eq('state','pending').select('state').single()
       if(saved.error||!saved.data)return reply({...result,unsaved:true})
     }catch{return reply({...result,unsaved:true})}
-    return reply(result)
+    return reply({...result,attempt})
   }catch{return reply({state:claimed?'unknown':'unavailable'})}
 }
