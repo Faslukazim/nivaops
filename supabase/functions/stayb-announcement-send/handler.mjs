@@ -36,19 +36,23 @@ export async function handle(req,db,token){
   const base={actor,draft,poster,version}
   if(action==='status')return reply('status',{summary:await rpc('status',{actor,draft})})
   if(action==='send'&&(body.confirmed!==true||!Number.isSafeInteger(expires)||expires<=Date.now()||expires>Date.now()+300000||
-    Object.keys(body).some(k=>!['action','draft','poster','version','confirmed','expires','review'].includes(k))))return reply('invalid')
+    Object.keys(body).some(k=>!['action','draft','poster','version','confirmed','expires','review','mediaId'].includes(k))))return reply('invalid')
   stage='changed'
   const plan=await rpc('review',base)
   if(plan.blocked)return reply(plan.blocked)
   const batch=plan.targets.slice(0,10)
   if(!batch.length)return reply('empty')
-  if(new Set(batch.map(r=>digits(r.phone))).size!==batch.length||batch.some(r=>!/^\d{7,15}$/.test(digits(r.phone))||['918137010627','919633310117'].includes(digits(r.phone))))return reply('invalid')
+  if(new Set(plan.targets.map(r=>digits(r.phone))).size!==plan.targets.length||plan.targets.some(r=>!/^\d{7,15}$/.test(digits(r.phone))||['918137010627','919633310117'].includes(digits(r.phone))))return reply('invalid')
   const [name,category,caption]=templates[plan.category]
   const until=action==='review'?Date.now()+300000:expires
   if(!token)return reply('unavailable')
   const encoder=new TextEncoder()
   const key=await crypto.subtle.importKey('raw',encoder.encode(token),{name:'HMAC',hash:'SHA-256'},false,['sign'])
-  const review=await hash(await crypto.subtle.sign('HMAC',key,encoder.encode(JSON.stringify([base,plan,until,name,category,caption]))))
+  // Each successful batch signs only the exact remaining audience. The next
+  // request must independently reproduce it from the live consent roster.
+  const sign=async(targets,expiry,mediaId)=>hash(await crypto.subtle.sign('HMAC',key,
+   encoder.encode(JSON.stringify(['sequence-v1',base,{...plan,targets},expiry,name,category,caption,mediaId]))))
+  const review=await sign(plan.targets,until,action==='send'?body.mediaId??null:null)
   if(action==='send'&&body.review!==review)return reply('changed')
   const file=await db.storage.from('stayb-announcement-posters').download(draft+'/poster.jpg')
   if(file.error||!file.data||file.data.size>1048576||file.data.type!=='image/jpeg')return reply('poster')
@@ -74,14 +78,14 @@ export async function handle(req,db,token){
   const list=await graph(waba+'/message_templates?name='+name+'&fields=name,status,language,category,components&limit=100')
   if(!list.data.some(t=>t.name===name&&t.status==='APPROVED'&&t.category===category&&t.language==='en_US'&&
     t.components.some(c=>c.type==='HEADER'&&c.format==='IMAGE')&&t.components.some(c=>c.type==='BODY'&&c.text===caption)))return reply('template')
-  if(action==='review')return reply('review',{review,expires:until,category,caption,title:plan.title,total:plan.targets.length,
-   recipients:batch.map(r=>({name:r.name,building:r.building,room:r.room,last:r.phone.slice(-4)}))})
+  if(action==='review')return reply('review',{sequence:1,review,expires:until,category,caption,title:plan.title,total:plan.targets.length,
+   recipients:plan.targets.map(r=>({name:r.name,building:r.building,room:r.room,last:r.phone.slice(-4)}))})
   stage='media'
   const form=new FormData()
   form.set('messaging_product','whatsapp')
   form.set('type','image/jpeg')
   form.set('file',file.data,'poster.jpg')
-  const media=await graph(sender+'/media',form)
+  const media=body.mediaId?{id:body.mediaId}:await graph(sender+'/media',form)
   if(!/^\d+$/.test(media.id))return reply('media')
   stage='stopped'
   for(const item of batch){
@@ -99,6 +103,9 @@ export async function handle(req,db,token){
    if(!await rpc('finish',result)||result.state!=='accepted')return reply(stage,{count,code:result.code})
    count++
   }
-  return reply('submitted',{count})
+  const remaining=plan.targets.slice(batch.length)
+  if(!remaining.length)return reply('submitted',{count})
+  const expiry=Date.now()+300000
+  return reply('submitted',{count,next:{mediaId:media.id,expires:expiry,review:await sign(remaining,expiry,media.id)}})
  }catch{return reply(stage,{count})}
 }
