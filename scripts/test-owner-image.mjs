@@ -16,12 +16,52 @@ for(const role of ['anon','authenticated']){
 await pg.exec('set role service_role; insert into public.stayb_owner_message_test(singleton) values(true)')
 await assert.rejects(pg.exec('insert into public.stayb_owner_message_test default values'),e=>e.code==='23505')
 await pg.exec("update public.stayb_owner_message_test set state='accepted',wamid='wamid.mock' returning state")
+await pg.exec("reset role;create table memberships(user_id uuid,organization_id uuid,role text);grant select on memberships to service_role")
+const uid='00000000-0000-0000-0000-000000000001'
+await pg.query("insert into memberships values($1,'d58a3cb8-9b68-4947-b743-0da9f0e27a41','owner')",[uid])
+await pg.exec(fs.readFileSync('supabase/migrations/20261226054000_stayb_owner_delivery.sql','utf8'))
+const scalar=async(sql,args=[])=>Object.values((await pg.query('select '+sql,args)).rows[0])[0]
+const claim=(n,id=uid)=>scalar('stayb_test_retry($1,$2)',[n,id])
+const event=(status,id='wamid.mock')=>scalar('stayb_test_event($1,$2,$3,131042)',[id,status,Math.floor(Date.now()/1000)])
+for(const role of ['anon','authenticated']){
+ await pg.exec('set role '+role)
+ await assert.rejects(claim(1))
+ await assert.rejects(event('failed'))
+}
+await pg.exec('set role service_role')
+assert.equal(await claim(1),null)
+await event('failed','wamid.unmatched')
+assert.equal(await scalar('delivery from stayb_owner_message_test'),null)
+await event('sent')
+await event('failed')
+await event('sent')
+assert.equal(await scalar('failure_code from stayb_owner_message_test'),131042)
+assert.equal(await claim(1),null)
+const age=()=>pg.exec("reset role;update stayb_owner_message_test set attempted_at=now()-interval '6 minutes',event_at=now()-interval '6 minutes';set role service_role")
+await age()
+await event('failed')
+assert.equal(await claim(1,uid.slice(0,-1)+'2'),null)
+assert.equal(await claim(1),2)
+assert.equal(await claim(1),null)
+assert.equal(await event('sent','wamid.race'),false)
+await pg.exec("update stayb_owner_message_test set state='rejected' where attempt=2")
+await age()
+await pg.exec('begin')
+await event('read')
+await event('delivered')
+assert.equal(await scalar('delivery from stayb_owner_message_test where attempt=1'),'read')
+assert.equal(await claim(2),null)
+await pg.exec('rollback')
+assert.equal(await claim(2),3)
+await pg.exec("update stayb_owner_message_test set state='rejected' where attempt=3")
+await age()
+assert.equal(await claim(3),null)
 await pg.close()
 let role='owner',saved=null,posts=[],mode='ok',calls=0
-const chain={select:()=>chain,eq:()=>chain,maybeSingle:async()=>({data:saved}),
+const chain={select:()=>chain,eq:()=>chain,order:async()=>({data:saved?[{attempt:1,attempted_at:'2026-01-01',...saved}]:[]}),
  insert:async()=>{if(saved)return {error:{code:'23505'}};saved={state:'pending'};return {}},
  update:r=>{saved=r;return chain},single:async()=>({data:saved})}
-const db={auth:{getUser:async jwt=>({data:{user:jwt==='valid'?{id:'user'}:null}})},from:t=>{
+const db={rpc:async(name,args)=>{assert.equal(name,'stayb_test_retry');assert.equal(args.p_attempt,1);if(saved?.delivery!=='failed')return {data:null};saved={state:'pending'};return {data:2}},auth:{getUser:async jwt=>({data:{user:jwt==='valid'?{id:'user'}:null}})},from:t=>{
  if(t==='memberships')return {...chain,select(){return this},eq(){return this},maybeSingle:async()=>({data:{role}})}
  assert.equal(t,'stayb_owner_message_test');return chain
 }}
@@ -61,4 +101,20 @@ for(mode of ['timeout','reject']){
  await request()
 }
 assert.equal(posts.length,3)
+const retry={action:'retry',attempt:1,confirmed:true}
+for(const state of ['accepted','unknown','pending','held','delivered','read']){
+ saved={state}
+ await request(retry)
+}
+saved={state:'accepted',delivery:'failed',event_at:new Date().toISOString()}
+await request(retry)
+saved.event_at='2026-01-01'
+await request({...retry,attempt:2})
+await request({...retry,to:'other'})
+role='manager';await request(retry);role='owner'
+assert.equal(posts.length,3)
+mode='ok'
+await Promise.all([request(retry),request(retry)])
+assert.equal(posts.length,4)
+assert.ok(posts.every(([,p])=>p.to===recipient))
 console.log('PASS owner, pinned destination, account, Utility, concurrency, replay, errors and SQL permissions')
