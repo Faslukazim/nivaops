@@ -31,13 +31,17 @@ async function run({phone=recipient,sender='1539168735945069',key='fixture',stat
  return (await post(new Request('https://fixture.invalid',{method:'POST',body,headers:{'x-hub-signature-256':sig}}))).status
 }
 assert.equal(await run({key:'invalid'}),403)
-for(const opts of [{phone:'10000000000'},{sender:'invalid'},{status:'invalid'}])assert.equal(await run(opts),200)
+for(const opts of [{sender:'invalid'},{status:'invalid'}])assert.equal(await run(opts),200)
 claims=false
 assert.equal(await run(),503)
 assert.equal(writes.length,0)
 claims=true
 assert.equal(await run(),200)
-assert.deepEqual(writes,[['stayb_test_event',{p_id:'wamid.fake',p_status:'failed',p_time:1700000000,p_code:131042}]])
+const receipt=['stayb_dispatch',{op:'event',p:{id:'wamid.fake',status:'failed',time:1700000000,code:131042}}]
+assert.deepEqual(writes,[receipt,['stayb_test_event',{p_id:'wamid.fake',p_status:'failed',p_time:1700000000,p_code:131042}]])
+writes.length=0
+assert.equal(await run({phone:'10000000000'}),200)
+assert.deepEqual(writes,[receipt])
 available=false
 assert.equal(await run(),503)
 console.log('PASS signed webhook, sender and recipient filters, mocked OIDC claims, delivery RPC and redelivery')

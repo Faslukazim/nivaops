@@ -24,12 +24,13 @@ export async function POST(req) {
   let data;
   try {data=JSON.parse(raw.toString())} catch {return new Response(null,{status:400})}
   const {others,senders,commands,events}=route(data);
-  const ownerEvents=events.filter(e=>createHash('sha256').update(e.recipient).digest('hex')===
-    '7a323a5885f9ced020c563a9bf188c71cb7c0238c4f1f9a733fef4597b35caa2')
-    .map(({id,time,status,code})=>({id,time,status,code}));
+  // Never relay recipient numbers, names or error descriptions with receipts.
+  const receipts=events.map(({id,time,status,code,recipient})=>({id,time,status,code,
+    owner:createHash('sha256').update(recipient).digest('hex')===
+      '7a323a5885f9ced020c563a9bf188c71cb7c0238c4f1f9a733fef4597b35caa2'}));
   let ok=true;
-  if(ownerEvents.length){
-    try{ok=(await relay({events:ownerEvents},'stayb-owner-delivery'))===204}
+  for(let i=0;i<receipts.length;i+=100){
+    try{if((await relay({events:receipts.slice(i,i+100)},'stayb-owner-delivery'))!==204)ok=false}
     catch{ok=false}
   }
   if(others.length) {

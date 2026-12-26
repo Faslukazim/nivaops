@@ -23,6 +23,9 @@ Deno.serve(async req=>{
     if(typeof event?.id!=='string'||!/^wamid\.[A-Za-z0-9_+/=-]{1,500}$/.test(event.id)
       ||!['sent','failed','delivered','read'].includes(event.status)||!Number.isSafeInteger(event.time)
       ||!(event.code===null||Number.isSafeInteger(event.code)))return done(400)
+    const receipt=await db.rpc('stayb_dispatch',{op:'event',p:{id:event.id,status:event.status,time:event.time,code:event.code}})
+    if(receipt.error||receipt.data!==true)ok=false
+    if(event.owner===false)continue
     const {data,error}=await db.rpc('stayb_test_event',{p_id:event.id,p_status:event.status,p_time:event.time,p_code:event.code})
     if(error||data!==true)ok=false
   }
