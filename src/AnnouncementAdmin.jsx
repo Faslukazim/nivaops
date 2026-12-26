@@ -1,3 +1,4 @@
+import AnnouncementDispatch from './AnnouncementDispatch'
 import OwnerImageTest from './OwnerImageTest'
 import { useState, useEffect } from 'react'
 import { ChevronDown, RefreshCw } from 'lucide-react'
@@ -161,6 +162,8 @@ export default function AnnouncementAdmin({visible,onVisibleChange}){
   const noConsent=scope.filter(r=>r.phone&&!r.duplicate&&r[draft.category]==null).length
   const optedOut=scope.filter(r=>r.phone&&!r.duplicate&&r[draft.category]===false).length
   const filtered=scope.filter(r=>(r.name+' '+r.building+' '+r.room+' '+(r.phone?.slice(-4)||'')).toLowerCase().includes(query.toLowerCase()))
+  const saved=data?.drafts?.find(d=>d.id===draft.id)
+  const sameDraft=saved&&['category','audience','recipient_group','title','body','media'].every(k=>draft[k]===saved[k])
   const change=(key,value)=>{setDraft(p=>({...p,[key]:value}));setNotice('')}
   async function permission(row,value){
     const allowed=value==='yes'?true:value==='no'?false:null
@@ -182,7 +185,7 @@ export default function AnnouncementAdmin({visible,onVisibleChange}){
       </div>
       <label className="block">Recipients<select className={field} value={draft.recipient_group||'monthly'} onChange={e=>change('recipient_group',e.target.value)}>{['all','monthly','booking','short'].map(g=><option key={g} value={g}>{groupLabel(g)}</option>)}</select></label>
       <label className="block">Draft title<input className={field} value={draft.title} maxLength={100} placeholder="Mess holiday reminder" onChange={e=>change('title',e.target.value)}/></label>
-      <label className="block">Message {draft.media&&<span className="text-slate2">(optional)</span>}<textarea className={field} rows={4} value={draft.body} maxLength={1024} placeholder={draft.media?'Add a caption if needed…':'Dear residents…'} onChange={e=>change('body',e.target.value)}/></label>
+      <label className="block">{draft.media?'Draft notes':'Message'} {draft.media&&<span className="text-slate2">(optional)</span>}<textarea className={field} rows={4} value={draft.body} maxLength={1024} placeholder={draft.media?'Internal notes · WhatsApp uses the approved caption':'Dear residents…'} onChange={e=>change('body',e.target.value)}/></label>
       <div className="space-y-2">
         <label className="block">Poster <span className="text-slate2">(optional)</span>
           <input type="file" accept="image/*" className={field+" max-w-full file:mr-2 file:rounded-lg file:border-0 file:bg-mist file:px-3 file:py-2 file:text-sm"} disabled={busy||posterBusy}
@@ -216,7 +219,7 @@ export default function AnnouncementAdmin({visible,onVisibleChange}){
       </div>
       <div className="border-t border-border pt-3 space-y-2">
         <button type="button" className="font-semibold text-tint min-h-11" onClick={checkBot} disabled={checking||submitting}>{checking?'Checking Meta…':'Check bot template access'}</button>
-        {readiness?.state==='verified'&&readiness.canSubmit&&<OwnerImageTest/>}
+        {readiness?.state==='verified'&&readiness.canSubmit&&<details><summary className="cursor-pointer">Single test · Abid only</summary><OwnerImageTest/></details>}
         {readiness&&<div role="status" className="text-xs text-slate2">
           {readiness.state==='verified'?<><p>StayB notification number verified. {readiness.approved.length} approved templates{readiness.complete?' found.':' shown; list may be incomplete.'}</p>
             {readiness.approved.length>0&&<details className="mt-2"><summary className="cursor-pointer">Approved templates</summary><ul className="mt-1 max-h-40 overflow-y-auto">{readiness.approved.map(t=><li key={t.name+t.language} className="py-1 break-all">{t.name} · {t.category} · {t.language}{t.format==='IMAGE'?' · Image':''}</li>)}</ul></details>}</>:
@@ -237,7 +240,7 @@ export default function AnnouncementAdmin({visible,onVisibleChange}){
         </div>}
         {readiness?.state==='verified'&&readiness.canSubmit&&readiness.utilityCatalog?.length>0&&<div className="rounded-xl bg-mist p-3 space-y-2">
           <p className="font-semibold">Future transaction templates</p>
-          <p className="text-xs text-slate2">Booking, check-in, receipt, rent and checkout. Approval only; resident messages and automation remain off.</p>
+          <p className="text-xs text-slate2">Booking, check-in, receipt, rent and checkout. Template approval only. Transaction automation stays off.</p>
           <details className="text-xs">
             <summary className="cursor-pointer font-medium">Review template wording and sample fields</summary>
             <div className="mt-2 space-y-3">{readiness.utilityCatalog.map(t=><div key={t.name}><p className="font-semibold">{t.label}</p><p className="mt-1">{t.body}</p><p className="mt-1 text-slate2">Fictional examples: {t.examples?.join(' · ')}{t.buttonLabel?' · private portal button: '+t.buttonLabel:''}</p></div>)}</div>
@@ -247,8 +250,9 @@ export default function AnnouncementAdmin({visible,onVisibleChange}){
           {!readiness.complete&&<p className="text-xs text-amber-800">Template list is incomplete. Check access again before submitting.</p>}
           <button type="button" className={primary} disabled={submitting||checking||!utilityCanSubmit} onClick={submitUtilityTemplates}>{submitting?'Submitting to Meta…':'Submit utility templates for approval'}</button>
         </div>}
-        <p className="text-xs text-slate2">Resident broadcasts are disabled. Saving a draft sends nothing.</p>
+        <p className="text-xs text-slate2">Saving sends nothing. Check bot template access to unlock owner review.</p>
       </div>
+      {saved&&readiness?.canSubmit&&!busy&&!posterBusy&&<AnnouncementDispatch key={saved.id+saved.updated_at+String(sameDraft)+String(posterDirty)} saved={saved} poster={poster} preview={posterPreview} canReview={sameDraft&&!posterDirty&&Boolean(poster&&posterPreview&&draft.media)}/>}
       {data?.drafts?.length>0&&<div className="border-t border-border pt-3">
         <button type="button" className="flex w-full items-center justify-between font-semibold" aria-expanded={history} onClick={()=>setHistory(!history)}>Saved announcements · {data.drafts.length}<ChevronDown size={16}/></button>
         {history&&<div className="mt-2 divide-y divide-border">{data.drafts.map(d=><div key={d.id} className="flex flex-wrap items-center gap-x-3 py-2">
