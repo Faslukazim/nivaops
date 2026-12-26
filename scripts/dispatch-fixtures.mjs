@@ -10,7 +10,7 @@ export async function verifyDispatch(db,call,owner,staff,org,prop){
   await db.exec('reset role')
  }
  const ids=[]
- for(let i=0;i<12;i++){
+ for(let i=0;i<94;i++){
   const id=crypto.randomUUID(),phone='89999999'+String(i).padStart(2,'0')
   ids.push({stay:id,phone})
   await db.query("insert into tenants values($1,'Fixture',$2,'active',$3)",[id,phone,org])
@@ -53,7 +53,10 @@ export async function verifyDispatch(db,call,owner,staff,org,prop){
  assert.equal((await invoke(old)).state,'changed')
  assert.equal(posts.length,0)
  const batch=await request()
- await Promise.all([invoke(batch),invoke(batch)])
+ assert.equal((await preview()).recipients.length,93)
+ const race=await Promise.all([invoke(batch),invoke(batch)])
+ let next=race.find(r=>r.next)?.next
+ assert.ok(next)
  assert.equal(posts.length,10)
  assert.equal(new Set(posts.map(x=>x.to)).size,10)
  assert.ok(posts.every(x=>x.to!=='91'+ids[0].phone&&!JSON.stringify(x).includes('Never sent')))
@@ -63,16 +66,37 @@ export async function verifyDispatch(db,call,owner,staff,org,prop){
  await event('delivered');await event('sent')
  const summary=await invoke({draft:base.draft,action:'status'})
  assert.ok(summary.summary.some(x=>x.state==='delivered'&&x.count===1))
+ const resume=token=>invoke({...base,action:'send',confirmed:true,...token})
+ assert.equal((await resume({...next,mediaId:'999'})).state,'changed')
+ await call('consent',{source:'monthly',...ids[0],category:'notice',allowed:true,verified:true})
+ assert.equal((await resume(next)).state,'changed')
+ await call('consent',{source:'monthly',...ids[0],category:'notice',allowed:false})
+ const sizes=[10]
+ while(next){
+  const response=await resume(next)
+  assert.equal(response.state,'submitted')
+  sizes.push(response.count)
+  next=response.next
+ }
+ assert.deepEqual(sizes,[10,10,10,10,10,10,10,10,10,3])
+ assert.equal(new Set(posts.map(x=>x.to)).size,93)
+ assert.equal((await preview()).state,'empty')
+ await call('consent',{source:'monthly',...ids[0],category:'notice',allowed:true,verified:true})
  mode='timeout'
  const last=await request()
  assert.equal((await invoke(last)).state,'stopped')
  await invoke(last)
- assert.equal(posts.length,11)
+ assert.equal(posts.length,94)
  assert.ok((await rpc('status',{...base,actor:owner})).some(x=>x.state==='unknown'))
  await call('consent',{source:'monthly',...ids[0],category:'notice',allowed:true,verified:true})
  mode='reject'
- assert.equal((await invoke(await request())).code,131042)
+ const another=await save('notice')
+ const plan=await invoke({...another,action:'review'})
+ assert.equal(plan.state,'empty')
+ await db.exec("update nivaops_review.announcement_attempt set claimed_at=now()-interval '25 hours'")
+ const fresh=await invoke({...another,action:'review'})
+ assert.equal((await invoke({...another,action:'send',confirmed:true,expires:fresh.expires,review:fresh.review})).code,131042)
  assert.equal((await preview()).state,'billing')
- assert.equal(posts.length,12)
- console.log('PASS owner-only review, opt-out, fixed template, stale review, concurrency, cap, delivery and ambiguous send')
+ assert.equal(posts.length,95)
+ console.log('PASS 93 recipients in 10 signed batches, owner-only review, opt-out, fixed template, stale review, concurrency, cap, delivery and ambiguous send')
 }
