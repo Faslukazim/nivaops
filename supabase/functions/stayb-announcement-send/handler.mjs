@@ -12,30 +12,57 @@ async function hash(bytes){
  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')
 }
 const digits=phone=>phone.startsWith('+')?phone.slice(1):'91'+phone
+async function job(db,op,p){
+ const {data,error}=await db.rpc('stayb_announcement_job',{op,p})
+ if(error)throw Error()
+ return data
+}
 export async function handle(req,db,token){
+ // Only a short-lived, single-use scheduler ticket can enter the worker.
+ // The caller cannot supply recipients, an owner identity or message content.
+ if(req.method==='POST'&&!req.headers.has('origin')){
+  try{
+   const {ticket}=await req.json()
+   if(typeof ticket!=='string'||!/^[a-f0-9-]{36}$/.test(ticket))return new Response(null,{status:403})
+   const work=await job(db,'take',{ticket})
+   if(!work)return new Response(null,{status:403})
+   const result=await (await execute(null,db,token,work)).json()
+   const done=await job(db,'finish',{lease:work.lease,...result})
+   return new Response(null,{status:done?204:409})
+  }catch{return new Response(null,{status:503})}
+ }
+ return execute(req,db,token,null)
+}
+async function execute(req,db,token,work){
+ if(!work){
  if(req.headers.get('origin')!==origin)return new Response(null,{status:403})
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers})
  if(req.method!=='POST')return new Response(null,{status:405})
+ }
  let stage='unavailable',count=0
  try{
+  let actor=work?.actor
+  if(!work){
   const jwt=req.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1]
   if(!jwt)return reply('denied')
   const {data,error}=await db.auth.getUser(jwt)
-  const actor=data?.user?.id
+  actor=data?.user?.id
   if(error||!actor)return reply('denied')
+  }
   const membership=await db.from('memberships').select('role').eq('organization_id',org).eq('user_id',actor).eq('role','owner').maybeSingle()
   if(membership.error||membership.data?.role!=='owner')return reply('denied')
-  const body=await req.json()
+  const body=work?{...work.payload,action:'send',confirmed:true}:await req.json()
   const {action,draft,poster,version,expires}=body
-  if(!/^[a-f0-9-]{36}$/.test(draft)||!['review','send','status'].includes(action))return reply('invalid')
+  if(!/^[a-f0-9-]{36}$/.test(draft)||!(work?['send']:['review','queue','status','stop']).includes(action))return reply('invalid')
   const rpc=async(op,p)=>{
    const res=await db.rpc('stayb_dispatch',{op,p})
    if(res.error)throw Error()
    return res.data
   }
   const base={actor,draft,poster,version}
-  if(action==='status')return reply('status',{summary:await rpc('status',{actor,draft})})
-  if(action==='send'&&(body.confirmed!==true||!Number.isSafeInteger(expires)||expires<=Date.now()||expires>Date.now()+300000||
+  if(action==='status'||action==='stop')return reply('status',{job:await job(db,action,{actor,draft,id:body.id}),summary:await rpc('status',{actor,draft})})
+  if(action==='queue'&&body.mediaId!=null)return reply('invalid')
+  if(action!=='review'&&(body.confirmed!==true||!Number.isSafeInteger(expires)||expires<=Date.now()||expires>Date.now()+300000||
     Object.keys(body).some(k=>!['action','draft','poster','version','confirmed','expires','review','mediaId'].includes(k))))return reply('invalid')
   stage='changed'
   const plan=await rpc('review',base)
@@ -51,9 +78,9 @@ export async function handle(req,db,token){
   // Each successful batch signs only the exact remaining audience. The next
   // request must independently reproduce it from the live consent roster.
   const sign=async(targets,expiry,mediaId)=>hash(await crypto.subtle.sign('HMAC',key,
-   encoder.encode(JSON.stringify(['sequence-v1',base,{...plan,targets},expiry,name,category,caption,mediaId]))))
+   encoder.encode(JSON.stringify(['background-v1',base,{...plan,targets},expiry,name,category,caption,mediaId]))))
   const review=await sign(plan.targets,until,action==='send'?body.mediaId??null:null)
-  if(action==='send'&&body.review!==review)return reply('changed')
+  if(action!=='review'&&body.review!==review)return reply('changed')
   const file=await db.storage.from('stayb-announcement-posters').download(draft+'/poster.jpg')
   if(file.error||!file.data||file.data.size>1048576||file.data.type!=='image/jpeg')return reply('poster')
   const bytes=await file.data.arrayBuffer()
@@ -78,8 +105,14 @@ export async function handle(req,db,token){
   const list=await graph(waba+'/message_templates?name='+name+'&fields=name,status,language,category,components&limit=100')
   if(!list.data.some(t=>t.name===name&&t.status==='APPROVED'&&t.category===category&&t.language==='en_US'&&
     t.components.some(c=>c.type==='HEADER'&&c.format==='IMAGE')&&t.components.some(c=>c.type==='BODY'&&c.text===caption)))return reply('template')
-  if(action==='review')return reply('review',{sequence:1,review,expires:until,category,caption,title:plan.title,total:plan.targets.length,
+  if(action==='review')return reply('review',{sequence:2,review,expires:until,category,caption,title:plan.title,total:plan.targets.length,
    recipients:plan.targets.map(r=>({name:r.name,building:r.building,room:r.room,last:r.phone.slice(-4)}))})
+  if(action==='queue'){
+   if(plan.targets.length>150)return reply('limit')
+   const renewed=Date.now()+300000
+   const queued=await job(db,'queue',{...base,expires:renewed,approval:review,review:await sign(plan.targets,renewed,null),total:plan.targets.length})
+   return queued?reply('queued',{job:queued}):reply('invalid')
+  }
   stage='media'
   const form=new FormData()
   form.set('messaging_product','whatsapp')
