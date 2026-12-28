@@ -393,7 +393,7 @@ export function Requests({propertyId,onOpen,canDelete,openMatchesRequest,onShort
         })}
       </ul>
       </section>}
-      {canDelete&&view==='monthly'&&<MonthlyAdmissionsPanel standalone count={inboxCounts?.monthly} refreshKey={version} onAssign={row=>onOpen(row,'monthly-admission')} onLinked={data=>{reload(v=>v+1);onMonthlyAttached?.(data)}}/>}
+      {canDelete&&view==='monthly'&&<MonthlyAdmissionsPanel onArchiveChange={()=>reload(v=>v+1)} standalone count={inboxCounts?.monthly} refreshKey={version} onAssign={row=>onOpen(row,'monthly-admission')} onLinked={data=>{reload(v=>v+1);onMonthlyAttached?.(data)}}/>}
       {canDelete&&view==='history'&&<section className="border-t border-border">
         <p className="py-3 text-sm font-semibold">History</p>
       <details className="border-t border-border">

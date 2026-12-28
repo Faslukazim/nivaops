@@ -465,8 +465,8 @@ function RentTab({ owner, organizationId, rentProperties, tenants, rentRevision,
           <Loader2 className="h-5 w-5 animate-spin text-slate2" aria-label="Loading rent" />
         </div>
       ) : matchCount > 0 ? (
-        <>{linkedExtensions.length>0&&<Card className="overflow-hidden"><SectionHeader title="Extension payments"/><div className="divide-y divide-border">{linkedExtensions.map(r=><div key={r.id}>
-          <ExtensionReviewCard record={r} onView={()=>onViewTenant?.(r.tenantId)}/>
+        <>{linkedExtensions.length>0&&<Card className="overflow-hidden"><SectionHeader title="Extension payments"/><div className="divide-y divide-border">{linkedExtensions.map(r=><div key={r.id} className="extension-review min-w-0 px-4 py-3 text-sm text-ink">
+          <ExtensionReviewCard compact record={r} onView={()=>onViewTenant?.(r.tenantId)}/>
           {owner&&import.meta.env.VITE_STAYB_EARLY_RECEIPTS==='true'&&r.extensionProjection&&!r.extensionProjection.holdReason&&
             <><ExtensionDecision key={r.extensionProjection.revision} projection={r.extensionProjection} onSaved={()=>{refreshExtension(v=>v+1);onExtensionChange?.();}}/><ExtensionDepartureRevision key={r.extensionProjection.revision+"-departure"} projection={r.extensionProjection} onSaved={()=>{refreshExtension(v=>v+1);onExtensionChange?.();}}/></>}
         </div>)}</div></Card>}{sections.map(status => (
