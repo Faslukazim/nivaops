@@ -1,3 +1,7 @@
+import {ExtensionDecision} from './components/ExtensionDecision';
+import {ExtensionDepartureRevision} from './components/ExtensionDepartureRevision';
+import {ExtensionReviewCard} from './components/ExtensionReviewCard';
+import {collectionDisposition} from './utils/extensionProjection.mjs';
 import { extensionMessageContext } from './utils/paymentMessage';
 import { compareRentDueDates, noticeRenewal, rentRecordDueDate } from './utils/noticeRenewal';
 import { priorRentReviewReason, isCurrentRentBill } from './utils/rentPolicy';
@@ -213,6 +217,7 @@ export function RentStatusRow({ organizationId, r, ym, onMarkPaid, onMarkUnpaid,
   }
 
 
+  if (r.extensionProjection) return <ExtensionReviewCard record={r} onView={()=>onViewTenant?.(r.tenantId)}/>;
   return (
     <div className="px-4 py-3">
       <div className="flex items-start justify-between gap-3">
@@ -306,9 +311,10 @@ function RentSection({ organizationId, title, meta, records, ym, onMarkPaid, onM
   );
 }
 
-function RentTab({ organizationId, rentProperties, tenants, rentRevision, onViewTenant, onPaymentChange, checkRequest, onScheduleVacate, onConfirmVacate, onCancelVacateNotice }) {
+function RentTab({ owner, organizationId, rentProperties, tenants, rentRevision, onViewTenant, onPaymentChange, onExtensionChange, checkRequest, onScheduleVacate, onConfirmVacate, onCancelVacateNotice }) {
   const toast = useToast();
   const [ym, setYm] = useState(ymNow);
+  const [extensionRevision,refreshExtension]=useState(0);
   const [records, setRecords] = useState([]);
   const [loadedKey, setLoadedKey] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -360,7 +366,7 @@ function RentTab({ organizationId, rentProperties, tenants, rentRevision, onView
       .catch(err => { if (current) setError(err.message || 'Could not load rent.'); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [rentProperties, ym, rentRevision, earlier]);
+  }, [rentProperties, ym, rentRevision, earlier, extensionRevision]);
 
   const sections = earlier ? [STATUS.OVERDUE] : tab === 'paid'
     ? [STATUS.PAID]
@@ -369,6 +375,7 @@ function RentTab({ organizationId, rentProperties, tenants, rentRevision, onView
   const grouped = Object.fromEntries(sections.map(status => [status, []]));
   const filter = query.trim().toLowerCase();
   const settlementReview = [];
+  const linkedExtensions = [];
   const byAge = (a,b) => rentRecordDueDate(a.billMonth || ym,a.dueDay).localeCompare(rentRecordDueDate(b.billMonth || ym,b.dueDay)) || String(a.id).localeCompare(String(b.id));
   for (const record of recordsReady?records:[]) {
     const activeTenant = tenantById.get(record.tenantId);
@@ -377,7 +384,13 @@ function RentTab({ organizationId, rentProperties, tenants, rentRevision, onView
     const status = earlier ? STATUS.OVERDUE : notice ? 'vacating' : computeRecordStatus(record, billMonth);
     const matches = tenantFilter ? record.tenantId === tenantFilter
       : `${record.name} ${record.phone} ${record.propertyName ?? ''} ${record.roomNumber}`.toLowerCase().includes(filter);
-    if (!matches || !grouped[status]) continue;
+    if (!matches) continue;
+    if (record.extensionProjection) {
+      const d=collectionDisposition(record);
+      if ((tab==='paid' && d.kind==='settled') || (tab!=='paid' && d.kind!=='settled')) linkedExtensions.push({...record,activeTenant});
+      continue;
+    }
+    if (!grouped[status]) continue;
     if (earlier && record.status === 'paid') continue;
     const reviewReason=earlier?priorRentReviewReason(record,activeTenant,notice):null;
     if (reviewReason) settlementReview.push({...record,reviewReason});
@@ -387,10 +400,11 @@ function RentTab({ organizationId, rentProperties, tenants, rentRevision, onView
     grouped[status]?.sort(earlier ? byAge : (a, b) => compareRentDueDates(a, b, ym));
   }
   settlementReview.sort(byAge);
-  const matchCount = sections.reduce((sum, status) => sum + grouped[status].length, 0) + settlementReview.length;
+  const matchCount = sections.reduce((sum, status) => sum + grouped[status].length, 0) + settlementReview.length + linkedExtensions.length;
 
   async function confirmPaid(amountCollected, deductionReason, receiptDate, receipt) {
     const record = collecting;
+    if(record.extensionProjection || record.ordinaryActionAllowed===false) throw new Error('Extension needs a dedicated settlement action.');
     const { paidAt, amount, partialTotal } = await markRecordPaid(record.id, record.amount, amountCollected, deductionReason, receiptDate, receipt);
     if (receipt.partial) {
       setRecords(rows => rows.map(row => row.id === record.id ? {...row, amount, partialTotal} : row));
@@ -451,7 +465,11 @@ function RentTab({ organizationId, rentProperties, tenants, rentRevision, onView
           <Loader2 className="h-5 w-5 animate-spin text-slate2" aria-label="Loading rent" />
         </div>
       ) : matchCount > 0 ? (
-        <>{sections.map(status => (
+        <>{linkedExtensions.length>0&&<Card className="overflow-hidden"><SectionHeader title="Extension payments"/><div className="divide-y divide-border">{linkedExtensions.map(r=><div key={r.id}>
+          <ExtensionReviewCard record={r} onView={()=>onViewTenant?.(r.tenantId)}/>
+          {owner&&import.meta.env.VITE_STAYB_EARLY_RECEIPTS==='true'&&r.extensionProjection&&!r.extensionProjection.holdReason&&
+            <><ExtensionDecision key={r.extensionProjection.revision} projection={r.extensionProjection} onSaved={()=>{refreshExtension(v=>v+1);onExtensionChange?.();}}/><ExtensionDepartureRevision key={r.extensionProjection.revision+"-departure"} projection={r.extensionProjection} onSaved={()=>{refreshExtension(v=>v+1);onExtensionChange?.();}}/></>}
+        </div>)}</div></Card>}{sections.map(status => (
           <RentSection organizationId={organizationId} key={status} title={STATUS_META[status].label} meta={STATUS_META[status]}
             records={grouped[status]} ym={ym}
             onMarkPaid={setCollecting} onMarkUnpaid={handleUnpaid} onViewTenant={onViewTenant} onScheduleVacate={onScheduleVacate} onConfirmVacate={onConfirmVacate} onCancelVacateNotice={onCancelVacateNotice} />
@@ -1135,7 +1153,7 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
     ['Bill receipts',credit('receipts')],['Booking advances received',credit('advances')],
     ['Separately confirmed admission fees',credit('fees')],['Separately confirmed deposits',credit('deposits')],
     ['Other income',credit('other')],...(includeShared?[['Owner funding',totals.movement('owner_funding')],['Business loans received',totals.movement('loan_received')]]:[]),['Cash in',totals.inflow,true],
-    ['Operating payments',totals.cashCosts],['Deposit and booking refunds',cost('deposit_refund')+cost('booking_refund')],['Goodwill rent refunds',totals.rentRefunds],['Legacy loan & EMI',cost('loan_emi')],
+    ['Operating payments',totals.cashCosts],['Deposit and booking refunds',cost('deposit_refund')+cost('booking_refund')],['Goodwill rent refunds',totals.rentRefunds],['Extension overpayment refunds',totals.extensionRefunds],['Legacy loan & EMI',cost('loan_emi')],
     ...(includeShared?[['Business loan principal repaid',totals.loanPrincipal],['Business loan interest paid',totals.financingInterest]]:[]),
     ...(totals.opening ? [['Prior-period settlements',totals.opening]] : []),
     ['Asset purchases',cost('asset_purchase')],['Owner withdrawals',cost('owner_withdrawal')+totals.movement('owner_withdrawal')],['Cash out',totals.outflow,true]
@@ -1147,6 +1165,7 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
   ];
   const result=cashFlow?net:profit;
   const unknown=data.properties.some(p=>p.unknown);
+  const extensionReview=field('extensionReviewCount');
   return <div className="flex flex-col gap-3">
     {nav}{failure}
     <Card className="today-deck p-5">
@@ -1183,6 +1202,7 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
     {totals.unallocated>0 && <p role="alert" className="px-2 text-xs text-due-ink">{fmt(totals.unallocated)} in common costs appears only in combined totals.</p>}
     {field('missing')>0 && <p role="alert" className="px-2 text-xs text-due-ink">{field('missing')} active stays have no bill for this month.</p>}
     {cashFlow && !data.closed && includeShared && <>
+      {extensionReview>0&&<p className="px-2 text-xs text-due-ink">{extensionReview} extension or related renewal {extensionReview===1?'bill requires':'bills require'} review. {fmt(field('extensionUnallocatedReceipts'))} verified conditional cash is recorded but is not treated as finalized earned rent.</p>}
       <p className="px-2 text-xs text-slate2">Confirmed move-in fees and deposits use the joining date when the receipt date is unknown.</p>
       <MonthlyReview ym={ym} records={[]} incomeRecs={totals.cash.map(row=>({date:row.day,amount:row.value}))} expenses={totals.expenses} financeIds={financeIds} organizationId={organizationId} includeShared/>
     </>}
@@ -1202,7 +1222,7 @@ function PeriodReport({ active, financeIds, includeShared, properties, organizat
     </Card>}
   </div>;
 }
-export default function FinancePage({ active, properties, selectedPropertyId, propertyName, organizationId, tenants, rentRevision, onViewTenant, onPaymentChange, onScheduleVacate, onConfirmVacate, onCancelVacateNotice, openTabRequest, onTabChange }) {
+export default function FinancePage({ active, properties, selectedPropertyId, propertyName, organizationId, tenants, rentRevision, onViewTenant, onPaymentChange, onExtensionChange, onScheduleVacate, onConfirmVacate, onCancelVacateNotice, openTabRequest, onTabChange }) {
   const [scope, setScope] = useState('all');
   const [moneyRevision,setMoneyRevision]=useState(0);
   const [entryProperty, setEntryProperty] = useState('');
@@ -1259,7 +1279,7 @@ export default function FinancePage({ active, properties, selectedPropertyId, pr
           )}
         </div>
       )}
-      {tab === 'rent' && <RentTab organizationId={organizationId} rentProperties={rentProperties} tenants={tenants} rentRevision={rentRevision} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} onScheduleVacate={onScheduleVacate} onConfirmVacate={onConfirmVacate} onCancelVacateNotice={onCancelVacateNotice} checkRequest={['check', 'due','earlier'].includes(openTabRequest?.action) ? openTabRequest : null} />}
+      {tab === 'rent' && <RentTab owner={access?.owner===true} organizationId={organizationId} rentProperties={rentProperties} tenants={tenants} rentRevision={rentRevision} onViewTenant={onViewTenant} onPaymentChange={onPaymentChange} onExtensionChange={onExtensionChange} onScheduleVacate={onScheduleVacate} onConfirmVacate={onConfirmVacate} onCancelVacateNotice={onCancelVacateNotice} checkRequest={['check', 'due','earlier'].includes(openTabRequest?.action) ? openTabRequest : null} />}
       {tab === 'expenses'  && <ExpensesTab key={entryId} organizationId={organizationId} properties={properties} financeIds={financeIds} selectedPropertyId={entryId} propertyName={scope === "all" && buildings.length > 1 ? "All StayB" : buildings.find(p => p.id === entryId)?.name ?? propertyName} addRequest={addRequest} canDelete={access.rights.includes('adjust')} includeShared={scope === 'all'} />}
       {tab === 'income' && <IncomeTab canReverse={access.rights.includes('adjust')} key={entryId} financeIds={financeIds} selectedPropertyId={entryId} organizationId={organizationId} tenants={tenants} rentRevision={rentRevision} />}
       {tab === 'upcoming' && <UpcomingPayments key={organizationId} organizationId={organizationId} buildings={buildings} propertyFilter={scope === 'all' ? null : entryId} canManage={access.rights.includes('bills')} />}

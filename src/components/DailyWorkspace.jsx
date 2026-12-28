@@ -79,13 +79,14 @@ export function DailyAttention({properties,tenants,active,revision,roomsVersion,
   },[active,ids,org,today,ym,revision,retry]);
   const ready=state?.ids===ids&&state?.ym===ym&&state?.today===today&&!state.error;
   const byId=new Map(tenants.map(t=>[t.id,t]));
-  const records=ready?state.records.filter(r=>!noticeRenewal(r,byId.get(r.tenantId),ym)):[];
+  const records=ready?state.records.filter(r=>!r.extensionProjection&&!noticeRenewal(r,byId.get(r.tenantId),ym)):[];
   const overdue=records.filter(r=>computeRecordStatus(r,ym)===STATUS.OVERDUE),due=records.filter(r=>computeRecordStatus(r,ym)===STATUS.DUE_TODAY);
   const checkout=tenants.filter(t=>t.noticeEndDate&&t.noticeEndDate<=today)
     .sort((a,b)=>a.noticeEndDate.localeCompare(b.noticeEndDate));
   const bills=ready?state.bills:null;
   const billingTotal=bills?.reduce((sum,b)=>sum+Number(b.remaining??b.amount),0);
-  const previous=ready?state.previous:[];
+  const extensionReview=ready?state.records.concat(state.previous).filter(r=>r.extensionProjection&&(!r.extensionProjection.posted||r.extensionProjection.due>0)):[];
+  const previous=ready?state.previous.filter(r=>!r.extensionProjection):[];
   const previousTotal=previous.reduce((sum,r)=>sum+Number(r.amount||0),0);
   const rentCount=ready?overdue.length+due.length:null;
   const rentTotal=ready?overdue.concat(due).reduce((sum,r)=>sum+Number(r.amount||0),0):null;
@@ -104,6 +105,7 @@ export function DailyAttention({properties,tenants,active,revision,roomsVersion,
   const shortcuts = (
     <section aria-label="Today shortcuts" className="divide-y divide-border overflow-hidden rounded-[18px] bg-white shadow-card">
       {shortcut({label:'Rent due',Icon:ReceiptText,value:rentCount?fmt(rentTotal):rentCount,action:()=>onFinance('rent','due')})}
+      {extensionReview.length>0&&shortcut({label:'Extension payment review',Icon:ReceiptText,value:extensionReview.length,action:()=>onFinance('rent',state.records.some(r=>r.extensionProjection&&!r.extensionProjection.posted)?'due':'earlier')})}
       {previous.length>0&&shortcut({label:'Earlier rent balances',Icon:ReceiptText,value:fmt(previousTotal),action:()=>onFinance('rent','earlier')})}
       {ready&&state.previousError&&<p role="alert" className="px-3 py-2 text-sm text-slate2">Could not load earlier balances. <button type="button" className="underline" onClick={()=>setRetry(v=>v+1)}>Retry</button></p>}
       {ready&&state.generationReview>0&&<p role="alert" className="px-3 py-2 text-sm text-coral">{state.generationReview} monthly rent records need owner review before billing. <button type="button" className="underline" onClick={()=>onFinance('pl')}>Review report</button></p>}
@@ -121,7 +123,7 @@ export function DailyAttention({properties,tenants,active,revision,roomsVersion,
               <p className="text-xs text-slate2">{propName(t.propertyId)} · Room {t.roomNumber} · Bed {t.bedNumber}</p>
             </div>
             <div className="flex items-center gap-2">
-              {extension && <WhatsAppLink name={t.name} phone={t.phone} roomNumber={t.roomNumber} bedNumber={t.bedNumber} rent={notice.quote.due} extension={extension} organizationId={org} upiId={upiId} className="min-h-11 min-w-11"/>}
+              {extension && import.meta.env.VITE_STAYB_EARLY_RECEIPTS!=='true' && <WhatsAppLink name={t.name} phone={t.phone} roomNumber={t.roomNumber} bedNumber={t.bedNumber} rent={notice.quote.due} extension={extension} organizationId={org} upiId={upiId} className="min-h-11 min-w-11"/>}
               <button type="button" className="min-h-11 text-sm font-semibold text-tint" onClick={()=>onCheckout(t)}>Review checkout</button>
             </div>
           </li>})}

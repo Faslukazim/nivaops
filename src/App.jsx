@@ -3409,6 +3409,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                       rentRevision={roomsVersion}
                       onViewTenant={setViewingTenantId}
                       onPaymentChange={handlePaymentChange}
+                      onExtensionChange={()=>{setTenantReload(v=>v+1);setRoomsVersion(v=>v+1);}}
                        onScheduleVacate={(tenant, dueDate) => { setVacateShortcut({ dueDate }); setVacatingTenant(tenant); }}
                        onConfirmVacate={tenant => { setVacateShortcut(null); setVacatingTenant(tenant); }}
                        onCancelVacateNotice={handleCancelVacateNotice}

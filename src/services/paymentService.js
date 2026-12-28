@@ -1,3 +1,4 @@
+import { readProjectedRows, priorQueue } from '../utils/extensionProjection.mjs';
 import { allRows } from './pages';
 import {askReason} from './financialControls';
 import { canGenerateRent, validateCollection, tryStayBMonthlyRent } from '../utils/rentPolicy';
@@ -97,7 +98,7 @@ async function ensurePaymentRecordsInternal(propertyId, yearMonth) {
 export async function fetchPaymentRecords(propertyId, yearMonth, { includeFormer = false } = {}) {
   if (!hasSupabaseConfig) {
     const tenants = await fetchTenants(propertyId);
-    return localRecordsFromTenants(tenants);
+    return localRecordsFromTenants(tenants).map(r=>({...r,extensionProjection:null,ordinaryActionAllowed:true}));
   }
 
   // Active rent follows the stay. Accounting reports retain the original receipt property.
@@ -114,7 +115,7 @@ export async function fetchPaymentRecords(propertyId, yearMonth, { includeFormer
   // Exclude vacated tenants — occupancy ended or tenant archived after move-out
   const active = includeFormer ? data : data.filter(r => r.occupancy?.status === 'active' && r.tenant?.status === 'active');
 
-  return active.map(mapPaymentRecord);
+  return readProjectedRows(active.map(mapPaymentRecord), (name,args)=>supabase.rpc(name,args));
 }
 
 function mapPaymentRecord(r) {
@@ -150,8 +151,9 @@ export async function fetchPriorRentBalances(propertyId, currentMonth) {
   const query = supabase.from('payment_records')
     .select('*, tenant:tenants(name, phone, status), occupancy:occupancies(property_id, monthly_rent, rent_due_day, status, admission_fee, deposit_amount, start_date, booking_advance, room:rooms(room_number), bed:beds(bed_number))')
     .eq('property_id', propertyId).gte('month', '2026-12').lt('month', currentMonth)
-    .eq('status', 'unpaid').gt('amount', 0).order('month').order('id');
-  return (await allRows(query)).map(mapPaymentRecord);
+    .order('month').order('id');
+  // Include historically paid originals: a linked extension can still have a receivable.
+  return priorQueue(await readProjectedRows((await allRows(query)).map(mapPaymentRecord), (name,args)=>supabase.rpc(name,args)));
 }
 
 export async function fetchRentReceipts(propertyId, yearMonth) {
@@ -164,22 +166,9 @@ export async function fetchRentReceipts(propertyId, yearMonth) {
         && new Date(record.paidAt) < new Date(boundary(1)),
     );
   }
-  const { data, error } = await supabase.from('payment_records')
-    .select('id,tenant_id,amount,amount_collected,status,paid_at,month,deduction_reason,receipt_method,receipt_reference,tenant:tenants(name)')
-    .eq('property_id', propertyId).eq('status', 'paid')
-    .gte('paid_at', boundary(0)).lt('paid_at', boundary(1));
-  if (error) throw error;
-  const { data: partials, error: partialError } = await supabase.from('payment_records')
-    .select('id,tenant_id,month,installments,tenant:tenants(name)')
-    .eq('property_id',propertyId).gt('partial_total',0);
-  if (partialError) throw partialError;
-  const entries = partials.flatMap(row => row.installments.filter(entry =>
-    dateInIndia(new Date(entry.at)).startsWith(yearMonth)).map(entry => ({
-      id:entry.id, tenant_id:row.tenant_id, name:row.tenant?.name, month:row.month,
-      status:'paid', paidAt:entry.at, amount:Number(entry.amount), amountCollected:Number(entry.amount),
-      method:entry.method, reference:entry.reference,
-    })));
-  return entries.concat(data.map(record => ({ ...record, method:record.receipt_method, reference:record.receipt_reference, name: record.tenant?.name ?? 'Unknown tenant', paidAt: record.paid_at, deductionReason: record.deduction_reason, amountCollected: record.amount_collected })));
+  const {data,error}=await supabase.rpc('stayb_property_rent_cash',{p_property:propertyId,p_month:yearMonth});
+  if(error||!Array.isArray(data))throw(error||new Error('Could not verify rent cash'));
+  return data;
 }
 
 export async function updatePaymentRecordAmount(recordId, amount) {
@@ -216,12 +205,13 @@ export async function markRecordUnpaid(record) {
 
 export async function fetchTenantPaymentHistory(tenantId) {
   if (!hasSupabaseConfig) return [];
-  return allRows(supabase
+  const records=await allRows(supabase
     .from('payment_records')
     .select('id, occupancy_id, month, amount, amount_collected, deduction_reason, status, paid_at, due_day, installments, partial_total, receipt_method, receipt_reference')
     .eq('tenant_id', tenantId)
     .order('month', { ascending: false })
     .order('id'));
+  return readProjectedRows(records,(name,args)=>supabase.rpc(name,args));
 }
 
 // Resolves the current month's payment_records row for a tenant, creating
@@ -234,7 +224,7 @@ export async function fetchCurrentMonthPaymentRecord(propertyId, tenantId) {
 
   let { data, error } = await supabase
     .from('payment_records')
-    .select('id, amount, paid_at, payment_link, status, occupancy:occupancies!inner(property_id)')
+    .select('id, occupancy_id, amount, paid_at, payment_link, status, occupancy:occupancies!inner(property_id)')
     .eq('occupancy.property_id', propertyId)
     .eq('tenant_id', tenantId)
     .eq('month', yearMonth)
@@ -245,14 +235,14 @@ export async function fetchCurrentMonthPaymentRecord(propertyId, tenantId) {
     await ensurePaymentRecords(propertyId, yearMonth);
     ({ data, error } = await supabase
       .from('payment_records')
-      .select('id, amount, paid_at, payment_link, status, occupancy:occupancies!inner(property_id)')
+      .select('id, occupancy_id, amount, paid_at, payment_link, status, occupancy:occupancies!inner(property_id)')
       .eq('occupancy.property_id', propertyId)
       .eq('tenant_id', tenantId)
       .eq('month', yearMonth)
       .maybeSingle());
     if (error) throw error;
   }
-  return data;
+  return data ? (await readProjectedRows([data],(name,args)=>supabase.rpc(name,args)))[0] : null;
 }
 
 export async function correctUnpaidRecordDue(record, value) {

@@ -476,6 +476,7 @@ export function PaymentLinkBtn({ propertyId, tenantId, phone, name, amount, labe
     try {
       const record = await fetchCurrentMonthPaymentRecord(propertyId, tenantId);
       if (!record) throw new Error('No rent record found for this tenant.');
+      if(record.extensionProjection||record.ordinaryActionAllowed!==true)throw new Error('Review the extension in Finance before creating a payment link.');
 
       const targetAmount = (amount != null && Number(amount) > 0) ? Number(amount) : Number(record.amount || 0);
 

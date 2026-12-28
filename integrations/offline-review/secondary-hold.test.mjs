@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {attachVerifiedProjection,collectionDisposition} from '../../src/utils/extensionProjection.mjs';
+import {prepareEarlyReceiptPayload} from './receiptForm-hold.mjs';
+const row={id:'jan-bill',occupancyId:'stay'};
+const hold={billId:'jan-bill',stayId:'stay',revision:'rev1',state:'provisional',holdReason:'linked_prior_extension',linkedBillId:'dec-bill',received:0,extensionGross:0,depositHeld:0,approvedCredit:0,extensionNet:0,extensionBalance:0,renewalBalance:0,signedBalance:null,due:null,refund:null,review:true,ordinaryActionAllowed:false};
+const result=attachVerifiedProjection([row],{verified_bill_ids:[row.id],projections:[hold]})[0];
+assert.deepEqual(collectionDisposition(result),{kind:'review',due:0,received:0,holdReason:'linked_prior_extension',linkedBillId:'dec-bill'});
+assert.throws(()=>attachVerifiedProjection([row],{verified_bill_ids:[row.id],projections:[{...hold,received:400000}]}));
+assert.throws(()=>prepareEarlyReceiptPayload({projection:hold,orgId:'org',owner:true,attemptId:'attempt',amount:'1',date:'2026-12-27',method:'upi',reason:'synthetic',confirmed:true,today:'2026-12-27'}),/Owner review/);
+console.log('PASS related-cycle hold validates distinct no-cash payload and cannot form an early receipt');

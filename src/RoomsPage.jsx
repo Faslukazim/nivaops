@@ -375,7 +375,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
           <p className="text-xs text-slate2 tabular-nums truncate">
             {fmt(occ.monthly_rent)}/mo · since {occ.start_date}
           </p>
-          {!showSettledMoveIn && (Number(rentPayment?.partial_total)>0 ? <p className="mt-1 text-xs text-leaf">{fmt(Number(rentPayment.partial_total))} paid earlier{!isPaid && ' · ' + fmt(Number(rentPayment.amount)) + ' still due'}</p> : rentPayment && Number(rentPayment.amount) !== Number(occ.monthly_rent) ? (
+          {!showSettledMoveIn && !(occ.notice_end_date&&import.meta.env.VITE_STAYB_EARLY_RECEIPTS==='true') && (Number(rentPayment?.partial_total)>0 ? <p className="mt-1 text-xs text-leaf">{fmt(Number(rentPayment.partial_total))} paid earlier{!isPaid && ' · ' + fmt(Number(rentPayment.amount)) + ' still due'}</p> : rentPayment && Number(rentPayment.amount) !== Number(occ.monthly_rent) ? (
             <p className="mt-1 text-xs font-medium text-due-ink">{fmt(rentPayment.amount)} billed this month</p>
           ) : !isPaid && rentPayment && <p className="mt-1 text-xs font-medium text-slate2">{fmt(rentPayment.amount)} due this month</p>)}
           {received !== null && (
@@ -407,11 +407,11 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
       <div className="mt-3 flex items-center gap-2">
         {!isPaid && tenant.phone && !occ.notice_end_date && <WhatsAppLink organizationId={organizationId} name={tenant.name} phone={tenant.phone} roomNumber={roomNumber} bedNumber={bed.bed_number}
           rent={rentPayment?.amount ?? roomRentFinancials(occ, tenant.bookingAdvance).balance} label="WhatsApp" partialTotal={rentPayment?.partial_total} upiId={upiId} advance={occ.start_date?.startsWith(dateInIndia().slice(0, 7)) ? tenant.bookingAdvance : 0} className="min-h-11 min-w-0 flex-1 !px-2" />}
-        {extension && rentPayment && <WhatsAppLink organizationId={organizationId} name={tenant.name} phone={tenant.phone} roomNumber={roomNumber} bedNumber={bed.bed_number}
+        {extension && rentPayment && import.meta.env.VITE_STAYB_EARLY_RECEIPTS!=='true' && <WhatsAppLink organizationId={organizationId} name={tenant.name} phone={tenant.phone} roomNumber={roomNumber} bedNumber={bed.bed_number}
           rent={noticeBill.quote.due} extension={extensionMessageContext(noticeBill,{extensionFrom:occ.extension_from,noticeEndDate:occ.notice_end_date,extensionDailyRate:occ.extension_daily_rate})} upiId={upiId} className="min-h-11 min-w-11 shrink-0" />}
         {extension || reviewExtension ? <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold text-ink">{extension ? 'Extension · '+fmt(noticeBill.quote.due) : 'Review extension before collecting'}</p>
-          {!reviewExtension && <Btn variant="ghost" size="sm" className="min-h-11"
+          <p className="text-xs font-semibold text-ink">{import.meta.env.VITE_STAYB_EARLY_RECEIPTS==='true'?'Review extension balance in Finance':extension ? 'Extension · '+fmt(noticeBill.quote.due) : 'Review extension before collecting'}</p>
+          {!reviewExtension && import.meta.env.VITE_STAYB_EARLY_RECEIPTS!=='true' && <Btn variant="ghost" size="sm" className="min-h-11"
             onClick={() => { setScheduleOnly(occ.notice_end_date > today); setVacating(true); }}>
             {occ.notice_end_date > today ? 'Edit notice' : 'Review checkout'}
           </Btn>}

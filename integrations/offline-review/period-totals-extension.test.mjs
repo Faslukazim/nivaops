@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {periodTotals} from '../../src/utils/periodTotals.js';
+import {collectionDisposition,priorQueue} from '../../src/utils/extensionProjection.mjs';
+const data={properties:[{id:'p',gross:4500,adjustments:0,deductions:0}],cash:[{property_id:'p',kind:'receipts',value:4500},{property_id:'p',kind:'extension_refund',value:-500}],expenses:[]};
+const t=periodTotals(data,['p'],true);
+assert.equal(t.inflow,4500);assert.equal(t.outflow,500);assert.equal(t.net,4000);assert.equal(t.earned,4500);assert.equal(t.extensionRefunds,500);
+const row={extensionProjection:{state:'extension',review:false,posted:false,signedBalance:0}};
+assert.equal(collectionDisposition(row).kind,'ready_to_finalize');assert.equal(priorQueue([row]).length,1);
+assert.equal(collectionDisposition({extensionProjection:{...row.extensionProjection,posted:true}}).kind,'settled');
+console.log('PASS refund cash out, no duplicate accrual deduction; unposted zero-balance settlement remains in review');

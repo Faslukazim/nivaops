@@ -1,3 +1,5 @@
+import {ExtensionReviewCard} from './components/ExtensionReviewCard';
+import {collectionDisposition} from './utils/extensionProjection.mjs';
 import ActionSheet from './components/ActionSheet';
 import TenantAdmissionDetails from './components/TenantAdmissionDetails';
 import { paymentDraft, tenantPaymentOptions } from './utils/paymentMessage';
@@ -74,7 +76,7 @@ function Payments({tenant,active=false}) {
       .catch(()=>{if(current)setFailed(true);});
     return ()=>{current=false;};
   },[tenant.id,attempt]);
-  const outstanding=(history??[]).filter(p=>p.status==='unpaid' && p.month<=dateInIndia().slice(0,7)).reduce((sum,p)=>sum+Number(p.amount),0);
+  const outstanding=(history??[]).filter(p=>p.month<=dateInIndia().slice(0,7)).reduce((sum,p)=>sum+collectionDisposition(p).due/100,0);
   return <>
     {active && outstanding>0 && <p className="text-sm font-semibold">Outstanding through this month · {fmt(outstanding,2)}</p>}
           <section className="overflow-hidden rounded-[18px] border border-border">
@@ -95,10 +97,12 @@ function Payments({tenant,active=false}) {
               <p className="border-t border-border p-3 text-sm text-slate2">No payment records</p>
             ) : (
               <ul className="divide-y divide-border border-t border-border">
-                {history.map((payment, index) => (
+                {history.map((payment, index) => payment.extensionProjection?(
+                  <li key={payment.id??index} className="p-3"><ExtensionReviewCard record={{...payment,billMonth:payment.month}}/></li>
+                ):(
                   <li key={`${payment.month}-${index}`} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
                     <span>
-                      {formatMonth(payment.month)}
+                      {formatMonth(payment.month)}{payment.extensionProjection?' · Original bill':''}
                       {payment.status === 'paid' && payment.paid_at && (
                         <span className="block text-xs text-slate2">Paid {dateInIndia(new Date(payment.paid_at))}</span>
                       )}

@@ -1,4 +1,5 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
+import {recoverExistingProviderLink,validateProviderLink} from './provider-recovery.mjs';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -30,9 +31,16 @@ Deno.serve(async (req: Request) => {
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   );
 
+  // Caller-scoped read before any admin lookup or access to org credentials.
+  const { data: scoped, error: scopeErr } = await supabase
+    .from('payment_records').select('id').eq('id', paymentRecordId).maybeSingle();
+  if (scopeErr || !scoped) {
+    return new Response(JSON.stringify({ error: 'Payment record unavailable' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+  }
+
   const { data: record, error: recordErr } = await supabaseAdmin
     .from('payment_records')
-    .select('id, property_id, tenant_id, amount, status, payment_link_id, properties(organization_id)')
+    .select('id, property_id, tenant_id, amount, status, payment_link, payment_link_id, properties(organization_id)')
     .eq('id', paymentRecordId)
     .maybeSingle();
 
@@ -92,32 +100,59 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  const rzRes = await fetch('https://api.razorpay.com/v1/payment_links', {
-    method: 'POST',
-    headers: { 'Authorization': `Basic ${credentials}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+  // Atomically reserve the exact ordinary bill before any network request.
+  // The claim survives timeout/unknown provider outcomes; never clear it blindly.
+  const { data: claimed, error: claimErr } = await supabase.rpc('stayb_claim_ordinary_payment_link', {
+    bill_id: paymentRecordId, claim_id: crypto.randomUUID(), expected_paise: Math.round(requestedAmount * 100),
   });
-
-  const rzData = await rzRes.json();
-  if (!rzRes.ok) {
-    return new Response(JSON.stringify({ error: rzData.error?.description ?? 'Razorpay error' }), { status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+  if (claimErr || !claimed || typeof claimed.id !== 'string' || typeof claimed.created !== 'boolean') {
+    return new Response(JSON.stringify({ error: 'Payment link unavailable; review the bill or existing provider attempt first.' }), { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+  }
+  // Razorpay reference_id is unique, max 40 chars. Recover uncertain claims by
+  // read-only reference search; do not send a duplicate POST or SMS on retry.
+  const reference = claimed.id;
+  const paise = Math.round(requestedAmount * 100);
+  payload.reference_id = reference;
+  let rzData;
+  try {
+    if (!claimed.created) {
+      const url = new URL('https://api.razorpay.com/v1/payment_links');
+      url.searchParams.set('reference_id', reference);
+      const res = await fetch(url, {headers:{Authorization: `Basic ${credentials}`}});
+      if (!res.ok) throw Error('Provider lookup unavailable');
+      rzData = recoverExistingProviderLink(await res.json(), reference, paise);
+    } else {
+      const res = await fetch('https://api.razorpay.com/v1/payment_links', {
+        method:'POST',headers:{Authorization:`Basic ${credentials}`, 'Content-Type':'application/json'},body:JSON.stringify(payload),
+      });
+      if (!res.ok) throw Error('Provider outcome requires review');
+      rzData = validateProviderLink(await res.json(),reference,paise);
+    }
+  } catch {
+    return new Response(JSON.stringify({error:'Payment link outcome not confirmed. Try checking the existing reference; no second link or receipt has been created by NivaOps.'}),{status:502,headers:{...corsHeaders,'Content-Type':'application/json'}});
   }
 
-  const { error: saveErr } = await supabaseAdmin
+  const { data: saved, error: saveErr } = await supabaseAdmin
     .from('payment_records')
     .update({
       payment_link: rzData.short_url,
       payment_link_id: rzData.id,
-      status: record.status === 'overdue' ? 'overdue' : 'payment_initiated',
+      // Preserve original financial status until the payment webhook is verified.
     })
     .eq('id', paymentRecordId)
-    .neq('status', 'paid');
+    .eq('status', 'unpaid')
+    .is('payment_link_id', null)
+    .select('id')
+    .maybeSingle();
 
-  if (saveErr) {
-    console.error('payment_records update failed', saveErr);
+  if (saveErr || !saved) {
+    console.error('Payment link persistence failed');
     return new Response(JSON.stringify({ error: 'Payment link was created but could not be saved. Please do not create another link yet; support can reconcile this payment link.' }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
   }
 
+  if (rzData.status !== 'created' && rzData.status !== 'partially_paid') {
+    return new Response(JSON.stringify({error:'Recovered provider link is no longer payable. Check payment history or provider status before recording money.'}), {status:409,headers:{...corsHeaders,'Content-Type':'application/json'}});
+  }
   return new Response(
     JSON.stringify({ url: rzData.short_url, id: rzData.id }),
     { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },

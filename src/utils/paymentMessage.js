@@ -36,6 +36,7 @@ export function extensionMessageContext(notice, tenant) {
 export function tenantPaymentOptions(history, tenant, today) {
   if (!Array.isArray(history) || !tenant.occupancyId) return [];
   return history.flatMap(p => {
+    if(p.extensionProjection || p.ordinaryActionAllowed===false) return []; // dedicated verified extension draft pending
     if (p.occupancy_id!==tenant.occupancyId || p.status!=='unpaid' || !(Number(p.amount)>0) || p.month>today.slice(0,7)) return [];
     const record={occupancyId:p.occupancy_id,status:p.status,dueDay:p.due_day,partialTotal:p.partial_total,
       installments:p.installments,paidAt:p.paid_at,amountCollected:p.amount_collected,
