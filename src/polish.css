@@ -89,3 +89,19 @@
     transition: none !important;
   }
 }
+
+.extension-review details {
+  border-top: 1px solid var(--border, #e2e8f0);
+  margin-top: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.extension-review details > summary {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  min-height:44px; list-style:none; color:inherit; font-size:13px; font-weight:500;
+}
+.extension-review summary::-webkit-details-marker {display:none}
+.extension-review summary::after {content:""; width:7px; height:7px; flex:none; margin-right:4px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg)}
+.extension-review details[open] > summary::after {transform:rotate(225deg)}
+.extension-review :is(form, fieldset, input, select, textarea, button) {min-width:0;max-width:100%}
+.extension-review fieldset {grid-template-columns:minmax(0,1fr)}
