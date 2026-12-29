@@ -1,5 +1,7 @@
 import GoodwillRefundPanel from './components/GoodwillRefundPanel';
 import RentCycleReview from './components/RentCycleReview';
+import {StaffPermissionEditor,useFinanceAccess} from './FinanceControls';
+import {hasWorkspaceRight,workspacePages} from './utils/workspaceAccess';
 import { nextTenantPanel } from './utils/tenantPanels';
 import { payee, number } from './utils/staybMessage';
 import ShortStayRelocation from './components/ShortStayRelocation';
@@ -352,7 +354,7 @@ function orgInitials(name) {
   return (caps.length >= 2 ? caps : String(name || 'N').replace(/\s+/g, '')).slice(0, 2).toUpperCase();
 }
 
-export function Header({ organizationName, properties, selectedPropertyId, onPropertyChange, onOpenPropertyRooms, loadingProperties, onSignOut, isAdmin, onOpenAdmin, canAddProperty, onAddProperty, onArchiveProperty, onRenameProperty, onGoHome, showProperty = true, isOwner = true, canManagePush = false, search, pageTitle, scrolled }) {
+export function Header({ organizationName, properties, selectedPropertyId, onPropertyChange, onOpenPropertyRooms, loadingProperties, onSignOut, isAdmin, onOpenAdmin, canAddProperty, onAddProperty, onArchiveProperty, onRenameProperty, onGoHome, showProperty = true, isOwner = true, canManagePush = false, canMeals=true, canResidentAccess=true, canOpenRooms=true, roleLabel, workspaces=[], currentWorkspaceId, onWorkspaceChange, onOpenTeam, search, pageTitle, scrolled }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
@@ -447,13 +449,14 @@ export function Header({ organizationName, properties, selectedPropertyId, onPro
                 <div className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-white shadow-card"><NivaLogo size={24} /></div>
                 <div className="min-w-0 flex-1">
                   <h2 className="break-words font-display text-[22px] font-bold leading-tight tracking-tight">{organizationName || 'Workspace'}</h2>
-                  <p className="text-[13px] text-slate2">{isOwner ? 'Owner' : 'Workspace member'}</p>
+                  <p className="text-[13px] text-slate2">{roleLabel||(isOwner ? 'Owner' : 'Workspace member')}</p>
                 </div>
                 <IconBtn aria-label="Close menu" onClick={closeMenu} className="min-h-11 min-w-11 bg-white shadow-card"><X size={18} /></IconBtn>
               </div>
             </header>
             <div className="space-y-4 px-4 pt-4">
-              <section>
+              {workspaces.length>1&&<section><label className="block text-xs font-semibold text-slate2">Switch workspace<select aria-label="Switch workspace" className="mt-2 min-h-11 w-full rounded-xl border border-border bg-white px-3 text-sm" value={currentWorkspaceId||''} onChange={e=>runMenuAction(()=>onWorkspaceChange?.(e.target.value))}>{workspaces.map(w=><option key={w.organizationId} value={w.organizationId}>{w.name} · {w.role}</option>)}</select></label></section>}
+              {canOpenRooms&&<section>
                 <h3 className="mb-2 px-1 text-[13px] font-semibold text-slate2">Open Rooms</h3>
                 <div className="space-y-1 rounded-[18px] bg-white p-2 shadow-card">
                   {loadingProperties ? <p className="p-3 text-sm text-slate2">Loading properties…</p> : properties.map(p => (
@@ -465,7 +468,7 @@ export function Header({ organizationName, properties, selectedPropertyId, onPro
                     </button>
                   ))}
                 </div>
-              </section>
+              </section>}
               {isOwner && (selected || canAddProperty) && <details className="group rounded-[18px] bg-white px-2 py-1 shadow-card">
                 <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
                   Property settings
@@ -485,7 +488,8 @@ export function Header({ organizationName, properties, selectedPropertyId, onPro
                 <div className="rounded-[18px] bg-white p-2 shadow-card">
                   <UpdateAppButton className="w-full !justify-start !gap-3 !border-0 !px-2 !text-sm [&>svg]:h-8 [&>svg]:w-8 [&>svg]:rounded-[10px] [&>svg]:bg-tint/10 [&>svg]:p-2 [&>svg]:text-tint" />
                   {canManagePush && <EnquiryPushSettings/>}
-                  <MealAdmin key={selectedPropertyId} propertyId={selectedPropertyId} inMenu canManageWelcome={isOwner}/>
+                  {onOpenTeam&&<MenuAction icon={Users} onClick={()=>runMenuAction(onOpenTeam)}>Team & access</MenuAction>}
+                  {(canMeals||canResidentAccess||isOwner)&&<MealAdmin key={selectedPropertyId} propertyId={selectedPropertyId} inMenu canManageWelcome={isOwner} canMeals={canMeals} canResidentAccess={canResidentAccess}/>}
                   {isAdmin && <MenuAction icon={ShieldCheck} onClick={() => runMenuAction(onOpenAdmin)}>Admin panel</MenuAction>}
                   {onSignOut && <MenuAction icon={LogOut} danger onClick={() => runMenuAction(() => setSignOutOpen(true))}>Sign out</MenuAction>}
                 </div>
@@ -514,10 +518,10 @@ const PAGES = [
   { id: 'finance',   label: 'Finance',  icon: BarChart2 },
 ];
 
-function NavigationItems({ active, onChange, layout }) {
+function NavigationItems({ active, onChange, layout, allowedPages=PAGES.map(p=>p.id) }) {
   const mobile = layout === 'mobile';
   const sidebar = layout === 'sidebar';
-  return PAGES.map(({ id, label, icon: Icon }) => {
+  return PAGES.filter(p=>allowedPages.includes(p.id)).map(({ id, label, icon: Icon }) => {
     const selected = active === id;
     const arrangement = mobile ? 'min-w-0 flex-col gap-0.5 py-1' : sidebar ? 'w-full gap-3 px-3 py-2.5' : 'flex-1 justify-center gap-2 py-1.5';
     return (
@@ -535,14 +539,14 @@ function NavigationItems({ active, onChange, layout }) {
 
 function BottomNav(props) {
   return (
-    <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 border-t border-border bg-white px-2 pt-1 shadow-[0_-4px_20px_rgba(15,23,42,0.04)] sm:hidden"
-      style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 8px)' }}>
+    <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-50 grid border-t border-border bg-white px-2 pt-1 shadow-[0_-4px_20px_rgba(15,23,42,0.04)] sm:hidden"
+      style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 8px)',gridTemplateColumns:`repeat(${Math.max(1,props.allowedPages?.length||5)}, minmax(0,1fr))` }}>
       <NavigationItems {...props} layout="mobile" />
     </nav>
   );
 }
 
-function Sidebar({ active, onChange }) {
+function Sidebar({ active, onChange, allowedPages }) {
   return (
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col overflow-y-auto border-r border-border bg-white lg:flex" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
       <button type="button" onClick={() => onChange('dashboard')} className="today-deck flex h-20 shrink-0 items-center gap-2.5 px-5 text-left">
@@ -550,7 +554,7 @@ function Sidebar({ active, onChange }) {
         <span className="font-display text-xl font-bold tracking-tight text-ink">Niva<span className="text-tint">Ops</span></span>
       </button>
       <nav aria-label="Main navigation" className="flex flex-col gap-1.5 px-3 py-5">
-        <NavigationItems active={active} onChange={onChange} layout="sidebar" />
+        <NavigationItems active={active} onChange={onChange} layout="sidebar" allowedPages={allowedPages} />
       </nav>
     </aside>
   );
@@ -1720,7 +1724,7 @@ function DashboardExpenses({ properties, active, onOpenExpenses }) {
   </Card>;
 }
 
-function DashboardPage({ tenants, allTenants, properties, active, revision, roomsVersion, todayRoomRead, hasRooms, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onRoomsFor, onViewTenant, onOpenFinanceTab, onAddTenant, onAddBooking, onConvertBooking, onEditNotice, onCheckout, onEnquiryMatches, canManageShort, onShortChanged }) {
+function DashboardPage({ tenants, allTenants, properties, active, revision, roomsVersion, todayRoomRead, hasRooms, upiId, movedOutThisMonth, pendingBookings, onGoToRooms, onRoomsFor, onViewTenant, onOpenFinanceTab, onAddTenant, onAddBooking, onConvertBooking, onEditNotice, onCheckout, onEnquiryMatches, canManageShort, onShortChanged, canCollect=true,canReports=true,canBills=true,canExpenses=true } ) {
   const [showDetails, setShowDetails] = useState(false);
   const roomSummary = [
     `${tenants.length} occupied`,
@@ -1730,7 +1734,7 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, room
   const quickActions = [
     { label: 'Add tenant', sub: 'Assign a bed and collect move-in', Icon: UserPlus, onClick: onAddTenant },
     { label: 'Add booking', sub: 'Reserve a bed and record an advance', Icon: BedDouble, onClick: onAddBooking },
-    { label: 'Add expense', sub: 'Food, electricity, staff, repairs', Icon: ReceiptText, onClick: () => onOpenFinanceTab('expenses', 'add') },
+    ...(canExpenses?[{ label: 'Add expense', sub: 'Food, electricity, staff, repairs', Icon: ReceiptText, onClick: () => onOpenFinanceTab('expenses', 'add') }]:[]),
     { label: 'Rooms', sub: roomSummary, Icon: BedDouble, onClick: onGoToRooms },
   ];
 
@@ -1740,10 +1744,10 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, room
         <p className="text-[13px] font-semibold text-slate2">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })}</p>
         <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink">Today</h1>
       </header>
-      <DailyAttention properties={properties} tenants={tenants} active={active} revision={revision} roomsVersion={roomsVersion}
+      <DailyAttention canCollect={canCollect} canBills={canBills} canReports={canReports} properties={properties} tenants={tenants} active={active} revision={revision} roomsVersion={roomsVersion}
         onFinance={onOpenFinanceTab} onCheckout={onCheckout} onEnquiryMatches={onEnquiryMatches} upiId={upiId} onTenant={onViewTenant}
         renderBoard={shortcuts => <TodayBoard properties={properties} tenants={allTenants ?? tenants} active={active} refreshKey={revision} roomRead={todayRoomRead}
-          onBooked={onConvertBooking} onBookNew={x=>onAddBooking(x,'vacancy-booking')} afterGrid={shortcuts} canManageShort={canManageShort} onShortChanged={onShortChanged}
+          onBooked={onConvertBooking} onBookNew={x=>onAddBooking(x,'vacancy-booking')} afterGrid={shortcuts} showRent={canCollect} canManageShort={canManageShort} onShortChanged={onShortChanged}
           onRooms={onRoomsFor} onOpenRent={() => onOpenFinanceTab('rent', 'check')} />} />
       <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
       <section className="min-w-0 overflow-hidden rounded-[18px] bg-white shadow-card">
@@ -1759,9 +1763,9 @@ function DashboardPage({ tenants, allTenants, properties, active, revision, room
         ))}
       </section>
       </div>
-      <h2 className="mb-0 mt-4 px-0.5 font-display text-[22px] font-bold tracking-tight text-ink">Accounts</h2>
-      <BusinessHealth properties={properties} active={active} revision={revision} onOpenFinanceTab={onOpenFinanceTab} />
-      {(properties[0]?.is_demo || !hasSupabaseConfig) && <DashboardExpenses properties={properties} active={active} onOpenExpenses={() => onOpenFinanceTab('expenses', 'view')} />}
+      {canReports&&<><h2 className="mb-0 mt-4 px-0.5 font-display text-[22px] font-bold tracking-tight text-ink">Accounts</h2>
+      <BusinessHealth properties={properties} active={active} revision={revision} onOpenFinanceTab={onOpenFinanceTab} /></>}
+      {(properties[0]?.is_demo || !hasSupabaseConfig) && canExpenses&&<DashboardExpenses properties={properties} active={active} onOpenExpenses={() => onOpenFinanceTab('expenses', 'view')} />}
       <SetupChecklist
         hasRooms={hasRooms}
         tenantCount={tenants.length}
@@ -1940,7 +1944,7 @@ function RazorpaySettings({ organizationId }) {
 
 const ROLE_LABEL = { owner: 'Owner', manager: 'Manager', staff: 'Staff' };
 
-function TeamSettings({ organizationId }) {
+export function TeamSettings({ organizationId }) {
   const toast = useToast();
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -1949,13 +1953,17 @@ function TeamSettings({ organizationId }) {
   const [form, setForm] = useState({ email: '', password: '', role: 'staff' });
   const [error, setError] = useState('');
   const [removingId, setRemovingId] = useState(null);
+  const [pendingRemoval,setPendingRemoval]=useState(null);
+  const [loadError,setLoadError]=useState('');
+  const {access,reload:reloadAccess}=useFinanceAccess(organizationId,true);
 
   function load() {
     if (!organizationId) return;
-    setLoading(true);
+    setLoading(true);setLoadError('');
     import('./services/authService').then(({ fetchOrgMembers }) =>
-      fetchOrgMembers(organizationId).then(setMembers).catch(() => setMembers([])).finally(() => setLoading(false))
+      fetchOrgMembers(organizationId).then(setMembers).catch(e => {setMembers([]);setLoadError(e.message||'Could not load team members.');}).finally(() => setLoading(false))
     );
+    reloadAccess();
   }
 
   useEffect(load, [organizationId]);
@@ -1964,7 +1972,7 @@ function TeamSettings({ organizationId }) {
     e.preventDefault();
     setError('');
     if (!form.email.trim() || !form.password) { setError('Email and password are required.'); return; }
-    if (form.password.length < 6) { setError('Password must be at least 6 characters.'); return; }
+    if (form.password.length < 10) { setError('Use a temporary password with at least 10 characters.'); return; }
     setSaving(true);
     try {
       const { inviteTeamMember } = await import('./services/authService');
@@ -1986,6 +1994,7 @@ function TeamSettings({ organizationId }) {
       const { removeTeamMember } = await import('./services/authService');
       await removeTeamMember(member.id);
       setMembers(cur => cur.filter(m => m.id !== member.id));
+      setPendingRemoval(null);reloadAccess();
       toast.success(`${member.email ?? 'Member'} removed`);
     } catch (err) {
       toast.error(err.message);
@@ -1996,28 +2005,31 @@ function TeamSettings({ organizationId }) {
 
   return (
     <Card className="overflow-hidden">
-      <SectionHeader title="Team" />
+      <SectionHeader title="Team & access" />
       <div className="p-4 flex flex-col gap-3">
-        {loading ? (
+        <p className="text-sm text-slate2">Owner accounts retain full access. Add a manager or staff member, then grant only the permissions they need. Access applies to this workspace.</p>
+        {loadError?<p role="alert" className="text-sm text-coral">{loadError} <button className="underline" onClick={load}>Retry</button></p>:loading ? (
           <div className="flex justify-center py-4"><Loader2 className="h-4 w-4 animate-spin text-slate2" /></div>
         ) : (
           <div className="flex flex-col divide-y divide-border rounded-xl border border-border overflow-hidden">
             {members.map(m => (
-              <div key={m.id} className="flex items-center justify-between gap-3 px-3 py-2.5 bg-white">
-                <div className="min-w-0">
+              <div key={m.id} className="space-y-2 px-3 py-3 bg-white">
+                <div className="flex items-center justify-between gap-3"><div className="min-w-0">
                   <p className="text-sm font-semibold text-ink truncate">{m.email ?? 'Unknown'}</p>
-                  <p className="text-xs text-slate2">{ROLE_LABEL[m.role] ?? m.role}</p>
+                  <p className="text-xs text-slate2">{ROLE_LABEL[m.role] ?? m.role}{m.role==='owner'?' · Full access':''}</p>
                 </div>
                 {m.role !== 'owner' && (
                   <button
                     type="button"
                     disabled={removingId === m.id}
-                    onClick={() => handleRemove(m)}
+                    onClick={() => setPendingRemoval(m.id)}
                     className="shrink-0 text-xs font-semibold text-coral hover:underline disabled:opacity-50"
                   >
-                    {removingId === m.id ? 'Removing…' : 'Remove'}
+                    {removingId === m.id ? 'Removing…' : 'Remove access'}
                   </button>
-                )}
+                )}</div>
+                {pendingRemoval===m.id&&<div className="rounded-xl border border-coral/30 p-3 text-xs space-y-2"><p>Remove workspace access for this person? Their sign-in account is not deleted.</p><div className="flex gap-2"><Btn size="sm" variant="secondary" onClick={()=>setPendingRemoval(null)}>Cancel</Btn><Btn size="sm" variant="destructive" disabled={removingId===m.id} onClick={()=>handleRemove(m)}>Confirm removal</Btn></div></div>}
+                {m.role!=='owner'&&(access?.staff?.find(p=>p.id===m.id)?<StaffPermissionEditor person={access.staff.find(p=>p.id===m.id)} company={organizationId} reload={reloadAccess}/>:!access||access.error?<p className="text-xs text-slate2">{access?.error||'Loading permissions…'} {access?.error&&<button onClick={reloadAccess} className="underline">Retry</button>}</p>:<p className="text-xs text-slate2">No permissions assigned.</p>)}
               </div>
             ))}
           </div>
@@ -2044,10 +2056,10 @@ function TeamSettings({ organizationId }) {
             <label className="block">
               <Label>Temporary Password</Label>
               <input
-                type="text"
+                type="password" autoComplete="new-password" minLength={10} required
                 value={form.password}
                 onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
-                placeholder="At least 6 characters"
+                placeholder="At least 10 characters"
                 className="mt-1.5 w-full rounded-lg border border-border px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ink/20 focus:border-ink"
               />
             </label>
@@ -2066,8 +2078,9 @@ function TeamSettings({ organizationId }) {
                 ))}
               </div>
             </label>
+            <p className="text-xs text-slate2">New accounts start with no permissions. You can set their access after creation.</p>
             <div className="flex gap-2">
-              <Btn variant="secondary" className="flex-1 justify-center" onClick={() => { setInviting(false); setError(''); }}>Cancel</Btn>
+              <Btn variant="secondary" className="flex-1 justify-center" onClick={() => { setInviting(false); setError(''); setForm({email:'',password:'',role:'staff'}); }}>Cancel</Btn>
               <Btn variant="primary" className="flex-1 justify-center" disabled={saving} {...{ type: 'submit' }}>
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Add Member'}
               </Btn>
@@ -2264,7 +2277,7 @@ function ListingSettings({ property }) {
 function TenantsPage({
   tenants, properties, selectedPropertyId, editingTenant, saving, roomPrefill, onViewTenant,
   onAddBooking, onAddTenant, onUpdateTenant, onCancelEdit, onReadmit, onReturnDeposit, onForfeitDeposit,
-  onAddDayGuest, onUndoVacate, canDelete, canRecordMoveIn, enquiryOpenRequest, onShortConfirmed, onMonthlyAttached, canReviewCycle, onRentCycleApplied, onGoodwillChanged,
+  onAddDayGuest, onUndoVacate, canDelete, canRecordMoveIn, canAnnounce=canRecordMoveIn, enquiryOpenRequest, onShortConfirmed, onMonthlyAttached, canReviewCycle, onRentCycleApplied, onGoodwillChanged,
 }) {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -2437,7 +2450,7 @@ function TenantsPage({
           </div>
         </section>
         <div className="space-y-2" aria-label="Tenant tools">
-          {canRecordMoveIn && properties.some(p=>p.organization_id===stayBOrg&&!p.is_demo) && <AnnouncementAdmin visible={tenantPanel==='announcements'} onVisibleChange={toggleAnnouncements}/>}
+          {canAnnounce && properties.some(p=>p.organization_id===stayBOrg&&!p.is_demo) && <AnnouncementAdmin visible={tenantPanel==='announcements'} onVisibleChange={toggleAnnouncements}/>}
           <Requests canDelete={canDelete} key={selectedPropertyId} propertyId={selectedPropertyId} onOpen={onAddBooking} openMatchesRequest={enquiryOpenRequest} onShortConfirmed={onShortConfirmed} onMonthlyAttached={onMonthlyAttached} expanded={tenantPanel==='enquiries'} onExpandedChange={toggleEnquiries}/>
         </div>
         <Card className="overflow-hidden !rounded-[18px] !border-0">
@@ -2626,15 +2639,25 @@ function SetupChecklist({ hasRooms, tenantCount, upiId, onGoToRooms, onAddTenant
 
 // ─── root ────────────────────────────────────────────────────────────────────
 
-export default function App({ session, organizationName, organizationId: orgIdProp, role = 'owner', plan = 'starter', onSignOut, isAdmin, onOpenAdmin } = {}) {
+export default function App({ session, organizationName, organizationId: orgIdProp, role = 'owner', plan = 'starter', onSignOut, isAdmin, onOpenAdmin, workspaceRights=[], workspaces=[], onWorkspaceChange } = {}) {
   const isOwner = role === 'owner';
-  const canDelete = role !== 'staff';
+  const canStay=hasWorkspaceRight(role,workspaceRights,'stays');
+  const canCollect=hasWorkspaceRight(role,workspaceRights,'collections');
+  const canAdjust=hasWorkspaceRight(role,workspaceRights,'adjust');
+  const canReports=hasWorkspaceRight(role,workspaceRights,'reports');
+  const canExpenses=hasWorkspaceRight(role,workspaceRights,'expenses');
+  const canBills=hasWorkspaceRight(role,workspaceRights,'bills');
+  const canAnnounce=isOwner||role==='manager'&&hasWorkspaceRight(role,workspaceRights,'communications');
+  const canMeals=isOwner||role==='manager'&&hasWorkspaceRight(role,workspaceRights,'meals');
+  const canResidentAccess=isOwner||role==='manager'&&hasWorkspaceRight(role,workspaceRights,'resident_access');
+  const allowedPages=workspacePages(role,workspaceRights);
+  const canDelete = isOwner||role==='manager'&&canStay;
   const [page, setPage] = useState(() => {
-    if (new URLSearchParams(window.location.search).get('enquiries')==='1') return 'tenants';
+    if (new URLSearchParams(window.location.search).get('enquiries')==='1'&&allowedPages.includes('tenants')) return 'tenants';
     const saved = localStorage.getItem('stayops_page');
     // 'payments' is now 'finance' — migrate old saved value
-    if (saved === 'payments') return 'finance';
-    return ['dashboard','rooms','bookings','tenants','finance'].includes(saved) ? saved : 'dashboard';
+    if (saved === 'payments'&&allowedPages.includes('finance')) return 'finance';
+    return allowedPages.includes(saved) ? saved : allowedPages[0]||'dashboard';
   });
   const [properties, setProperties] = useState([]);
   const [selectedPropertyId, setSelectedPropertyId] = useState(
@@ -2676,7 +2699,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   const [archiveTarget, setArchiveTarget] = useState(null);
   const [deletingProperty, setDeletingProperty] = useState(false);
 
-  const canAddProperty = plan === 'pro' || properties.length === 0;
+  const canAddProperty = isOwner&&(plan === 'pro' || properties.length === 0);
 
   const viewingTenant = viewingTenantId ? tenants.find(t => t.id === viewingTenantId) ?? null : null;
 
@@ -2686,7 +2709,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     if (!background) setLoadingProperties(true);
     setPropertiesReadError('');
     try {
-      const data = await fetchProperties();
+      const data = await fetchProperties(orgIdProp);
       if(seq!==propertyReadSequence.current)return data;
       setPropertiesLoaded(true);
       setProperties(data);
@@ -2702,7 +2725,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
     } finally {
       if(seq===propertyReadSequence.current)setLoadingProperties(false);
     }
-  }, []);
+  }, [orgIdProp]);
 
   useEffect(() => { loadProperties(); }, [loadProperties]);
 
@@ -2785,7 +2808,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
   useEffect(()=>{const url=new URL(window.location.href);if(url.searchParams.get('enquiries')==='1'){url.searchParams.delete('enquiries');url.searchParams.delete('view');window.history.replaceState(window.history.state,'',url);}},[]);
 
   function navigateTo(newPage) {
-    if (newPage === page) return;
+    if (newPage === page || !allowedPages.includes(newPage)) return;
     window.scrollTo(0, 0);
     navHistory.current = [...navHistory.current, newPage];
     localStorage.setItem('stayops_page', newPage);
@@ -3193,7 +3216,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
     >
-      <Sidebar active={page} onChange={navigateTo} />
+      <Sidebar active={page} onChange={navigateTo} allowedPages={allowedPages} />
 
       {/* Swipe-back affordance */}
       {swipeBackX > 0 && (
@@ -3241,7 +3264,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       )}
       <Header
         organizationName={organizationName}
-        showProperty={page === "rooms" || businessProperties.length <= 1}
+        showProperty={canStay&&(page === "rooms" || businessProperties.length <= 1)}
         properties={properties}
         selectedPropertyId={selectedPropertyId}
         onPropertyChange={page === 'rooms' ? openPropertyRooms : changeProperty}
@@ -3256,12 +3279,14 @@ export default function App({ session, organizationName, organizationId: orgIdPr
         onRenameProperty={handleRenameProperty}
         onGoHome={() => navigateTo('dashboard')}
         isOwner={isOwner}
+        roleLabel={ROLE_LABEL[role]} workspaces={workspaces} currentWorkspaceId={orgIdProp} onWorkspaceChange={onWorkspaceChange} onOpenTeam={isOwner?()=>openFinanceTab('access','settings'):undefined}
+        canMeals={canMeals} canResidentAccess={canResidentAccess} canOpenRooms={canStay}
         canManagePush={isOwner && businessProperties.some(p=>p.organization_id===stayBOrg&&!p.is_demo)}
         scrolled={scrolled}
         pageTitle={page === 'dashboard' ? 'Today' : PAGES.find(p => p.id === page)?.label}
-        search={!loading && !loadingProperties && !tenantInitial && businessProperties.length > 0 && <WorkspaceSearch tenants={tenants} properties={businessProperties} onTenant={setViewingTenantId} onNavigate={navigateTo} onFinance={openFinanceTab} onAddTenant={()=>{setEditingTenant(null);setRoomPrefill({propertyId:selectedPropertyId});navigateTo('tenants');}}/>}
+        search={canStay && !loading && !loadingProperties && !tenantInitial && businessProperties.length > 0 && <WorkspaceSearch canCollect={canCollect} canExpenses={canExpenses} canBills={canBills} canReports={canReports} tenants={tenants} properties={businessProperties} onTenant={setViewingTenantId} onNavigate={navigateTo} onFinance={openFinanceTab} onAddTenant={()=>{setEditingTenant(null);setRoomPrefill({propertyId:selectedPropertyId});navigateTo('tenants');}}/>}
       />
-      <TopNav active={page} onChange={navigateTo} />
+      <TopNav active={page} onChange={navigateTo} allowedPages={allowedPages} />
 
       {(pullY > 0 || refreshing) && (
         <div
@@ -3304,7 +3329,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                 </div>
               )}
               <div className={page !== 'dashboard' ? 'hidden' : enteringPage === 'dashboard' ? 'page-enter' : undefined}>
-                {mountedPages.has('dashboard') && <DashboardPage
+                {mountedPages.has('dashboard') && <DashboardPage canCollect={canCollect} canReports={canReports} canBills={canBills} canExpenses={canExpenses}
                   tenants={tenants.filter(tenant => businessProperties.some(p => p.id === tenant.propertyId))}
                   allTenants={tenants}
                   properties={businessProperties}
@@ -3339,7 +3364,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
               </div>
               <div className={page !== 'rooms' ? 'hidden' : enteringPage === 'rooms' ? 'page-enter' : undefined}>
                 {mountedPages.has('rooms') && (
-                  <RoomsPage
+                  <RoomsPage canManageSetup={isOwner} canCollect={canCollect} canAdjust={canAdjust}
                     key={selectedPropertyId}
                     selectedPropertyId={selectedPropertyId}
                     properties={businessProperties}
@@ -3365,7 +3390,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                     <Btn onClick={() => {
                       setViewingTenantId(addedTenant.id);
                     }}>Open tenant</Btn>
-                    {canDelete&&addedTenant.occupancyId&&supportsStayBEnquiries(addedTenant.propertyId)&&<ResidentInviteButton key={addedTenant.occupancyId} resident={addedTenant}/>}
+                    {canResidentAccess&&addedTenant.occupancyId&&supportsStayBEnquiries(addedTenant.propertyId)&&<ResidentInviteButton key={addedTenant.occupancyId} resident={addedTenant}/>}
                     <IconBtn variant="ghost" title="Dismiss confirmation" onClick={() => setAddedTenant(null)}><X className="h-4 w-4" /></IconBtn>
                   </div>
                 )}
@@ -3389,7 +3414,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
                   onUndoVacate={handleUndoVacate}
                   onShortConfirmed={()=>setRoomsVersion(v=>v+1)}
                   onMonthlyAttached={data=>{if(data.id_linked&&data.id_path)setTenants(cur=>cur.map(t=>t.id===data.tenant_id&&t.occupancyId===data.stay_id?{...t,id_photo_url:data.id_path}:t));}}
-                  canRecordMoveIn={isOwner || role === 'manager'}
+                  canRecordMoveIn={canStay&&canCollect&&(isOwner||role==='manager')} canAnnounce={canAnnounce}
                   canReviewCycle={isOwner}
                   onGoodwillChanged={message=>{setRoomsVersion(v=>v+1); toast.success(message);}}
                   onRentCycleApplied={(tenant,day,result)=>{setTenants(cur=>cur.map(t=>t.occupancyId===tenant.occupancyId?{...t,rentDueDay:day}:t));setViewingTenantId(tenant.id);setEditingTenant(null);setRoomsVersion(v=>v+1);toast.success(Number(result?.extra)>0?'Rent date and adjustment receipt saved. Existing rent receipt unchanged.':'Verified rent date saved. Earlier receipts unchanged.');}}
@@ -3453,29 +3478,29 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       {viewingTenant && (
         <TenantProfile
           tenant={viewingTenant}
-          canViewAdmission={(isOwner || role === 'manager') && !!properties.find(p=>p.id===viewingTenant.propertyId && p.organization_id===stayBOrg && !p.is_demo)}
+          canViewAdmission={(isOwner || role === 'manager'&&canStay) && !!properties.find(p=>p.id===viewingTenant.propertyId && p.organization_id===stayBOrg && !p.is_demo)}
           booking={incoming(pendingBookings,viewingTenant)}
-          onMove={async (t,room,bed)=>{
+          onMove={canStay?async (t,room,bed)=>{
             await moveTenant(t.id,{stayId:t.occupancyId,fromBedId:t.bedId,propertyId:room.property.id,roomId:room.id,bedId:bed.id});
             setViewingTenantId(null);
             setRoomsVersion(v=>v+1);
             logActivity(t.propertyId,room.property.organization_id,'tenant_moved',t.name+' moved to '+room.property.name+' · '+room.room_number+' · '+bed.bed_number);
             toast.success(t.name+' moved');
             loadBusinessTenants().then(setScopeTenants).catch(()=>toast.error('Move saved. Refresh tenants.'));
-          }}
+          }:undefined}
           properties={properties}
           onClose={() => setViewingTenantId(null)}
-          onOpenRent={tenant => { setViewingTenantId(null); openFinanceTab('rent', 'check', tenant); }}
-          onEdit={tenant => {
+          onOpenRent={canCollect?tenant => { setViewingTenantId(null); openFinanceTab('rent', 'check', tenant); }:undefined}
+          onEdit={canStay?tenant => {
             setViewingTenantId(null);
             setRoomPrefill(null);
             setEditingTenant(tenant);
             window.scrollTo(0, 0);
             navigateTo('tenants');
-          }}
-          onVacate={tenant => { setViewingTenantId(null); setVacateShortcut(null); setVacatingTenant(tenant); }}
-          onScheduleVacate={tenant => { setViewingTenantId(null); setVacateShortcut({ dueDate: tenant.noticeEndDate }); setVacatingTenant(tenant); }}
-          onCancelNotice={handleCancelVacateNotice}
+          }:undefined}
+          onVacate={canStay?tenant => { setViewingTenantId(null); setVacateShortcut(null); setVacatingTenant(tenant); }:undefined}
+          onScheduleVacate={canStay?tenant => { setViewingTenantId(null); setVacateShortcut({ dueDate: tenant.noticeEndDate }); setVacatingTenant(tenant); }:undefined}
+          onCancelNotice={canStay?handleCancelVacateNotice:undefined}
         />
       )}
 
@@ -3499,7 +3524,7 @@ export default function App({ session, organizationName, organizationId: orgIdPr
       )}
 
       {whatsappDraft && <MessageDialog {...whatsappDraft} close={() => setWhatsappDraft(null)} />}
-      <BottomNav active={page} onChange={navigateTo} />
+      <BottomNav active={page} onChange={navigateTo} allowedPages={allowedPages} />
     </div>
   );
 }

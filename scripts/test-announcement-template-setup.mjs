@@ -4,10 +4,10 @@ import {build} from 'esbuild'
 const source='supabase/functions/stayb-announcement-readiness/index.ts'
 const local=source.replace('index.ts','.mock-test.ts')
 const out=source.replace('index.ts','.mock-test.mjs')
-let handler,role='owner'
+let handler,role='owner',communicationAccess=false
 const calls=[],created=[]
-globalThis.Deno={env:{get:key=>['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY','WHATSAPP_ACCESS_TOKEN'].includes(key)?'dummy-test-only':undefined},serve:fn=>handler=fn}
-globalThis.__mockClient=()=>({auth:{getUser:async()=>({data:{user:{id:'fixture-owner'}}})},from:()=>{const chain={select:()=>chain,eq:()=>chain,in:()=>chain,limit:()=>chain,maybeSingle:async()=>({data:{role}})};return chain}})
+globalThis.Deno={env:{get:key=>['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY','SUPABASE_ANON_KEY','WHATSAPP_ACCESS_TOKEN'].includes(key)?'dummy-test-only':undefined},serve:fn=>handler=fn}
+globalThis.__mockClient=()=>({rpc:async(name,args)=>({data:name==='finance_allowed'&&args.capability==='communications'&&communicationAccess}),auth:{getUser:async()=>({data:{user:{id:'fixture-owner'}}})},from:()=>{const chain={select:()=>chain,eq:()=>chain,in:()=>chain,limit:()=>chain,maybeSingle:async()=>({data:{role}})};return chain}})
 const response=x=>new Response(JSON.stringify(x),{status:200,headers:{'Content-Type':'application/json'}})
 globalThis.fetch=async(url,init={})=>{
  const u=new URL(url),path=u.pathname.replace('/v25.0/',''),method=init.method||'GET'
@@ -42,6 +42,8 @@ try{
  const request=(body={},authorized=true)=>handler(new Request('https://fixture.invalid',{method:'POST',headers:authorized?{Authorization:'Bearer fixture'}:{},body:JSON.stringify(body)}))
  assert.equal((await request({},false)).status,401)
  role='manager';assert.equal((await request({action:'submit_templates',confirmed:true})).status,403)
+ assert.equal((await request()).status,403);assert.equal(calls.length,0)
+ communicationAccess=true;assert.equal((await request({action:'submit_templates',confirmed:true})).status,403);assert.equal(calls.length,0)
  role='owner';assert.equal((await request({action:'submit_templates',confirmed:false})).status,403)
  assert.equal(calls.length,0)
  const check=await (await request()).json();assert.equal(check.state,'verified');assert.equal(created.length,0)

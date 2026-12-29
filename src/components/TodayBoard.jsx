@@ -189,10 +189,10 @@ function RentMeter({ model, month, onOpenRent }) {
   );
 }
 
-export function TodayBoard({ properties, tenants, active, refreshKey, roomRead, onRooms, onBooked,onBookNew, onOpenRent, afterGrid, canManageShort, onShortChanged }) {
+export function TodayBoard({ properties, tenants, active, refreshKey, roomRead, onRooms, onBooked,onBookNew, onOpenRent, afterGrid, canManageShort, onShortChanged,showRent=true }) {
   const ym = kolkataToday().slice(0, 7);
   const rooms = roomRead.snapshot;
-  const rent = useTodayRent({ rooms, active, refreshKey, ym });
+  const rent = useTodayRent({ rooms, active:active&&showRent, refreshKey, ym });
   const [unassigned,setUnassigned]=useState([]),[unassignedError,setUnassignedError]=useState(false);
   const scopedIds=properties.filter(p=>supportsStayBEnquiries(p.id)).map(p=>p.id).join(',');
   useEffect(()=>{
@@ -226,7 +226,7 @@ export function TodayBoard({ properties, tenants, active, refreshKey, roomRead, 
   const rentStatus = rent.value?.status ?? 'loading';
   const data = { groups: rent.value?.groups ?? rooms.groups, rentStatus };
   return <TodayBoardView model={buildModel(data, tenants, properties, ym)} month={month} onBooked={onBooked} onRooms={onRooms}
-    onOpenRent={onOpenRent} onBookNew={onBookNew} unassigned={scopedIds?unassigned:[]} unassignedError={!!scopedIds&&unassignedError} afterGrid={afterGrid} canManageShort={canManageShort} onShortChanged={onShortChanged} rentStatus={rentStatus} onRentRetry={rent.retry} />;
+    onOpenRent={onOpenRent} onBookNew={onBookNew} unassigned={scopedIds?unassigned:[]} unassignedError={!!scopedIds&&unassignedError} afterGrid={afterGrid} canManageShort={canManageShort} onShortChanged={onShortChanged} rentStatus={rentStatus} onRentRetry={rent.retry} showRent={showRent} />;
 }
 
 function ShortStayActions({bed,onChanged}){
@@ -384,7 +384,7 @@ function BedDetails({ title, rows, roomScoped, noticeScoped, onClose, onBooked,o
   );
 }
 
-export function TodayBoardView({ model, month, onRooms, onBooked,onBookNew, unassigned=[],unassignedError=false,onOpenRent, rentStatus = 'ready', onRentRetry, afterGrid, canManageShort, onShortChanged }) {
+export function TodayBoardView({ model, month, onRooms, onBooked,onBookNew, unassigned=[],unassignedError=false,onOpenRent, rentStatus = 'ready', onRentRetry, afterGrid, canManageShort, onShortChanged,showRent=true }) {
   const [shown, setShown] = useState('all');
   const visible = shown === 'all' ? model.props : model.props.filter(p => p.id === shown);
   const counts = countStates(visible);
@@ -486,13 +486,13 @@ export function TodayBoardView({ model, month, onRooms, onBooked,onBookNew, unas
         </div>)}
       </section>}
       {afterGrid}
-      {rentStatus === 'ready' ? <RentMeter model={model} month={month} onOpenRent={onOpenRent} /> :
+      {showRent&&(rentStatus === 'ready' ? <RentMeter model={model} month={month} onOpenRent={onOpenRent} /> :
         <section className="rounded-[18px] bg-white p-4 text-sm text-slate2 shadow-card">
           <p role={rentStatus === 'error' ? 'alert' : 'status'}>
             {rentStatus === 'error' ? <>Could not refresh rent totals. <button type="button" onClick={onRentRetry} className="font-semibold text-tint underline">Retry</button></>
               : 'Checking rent totals…'}
           </p>
-        </section>}
+        </section>)}
     </>
   );
 }

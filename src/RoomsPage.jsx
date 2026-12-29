@@ -405,9 +405,9 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
           confirmLabel="Cancel booking" onConfirm={async()=>{await onCancelBooking(booking.id,bed.id);setConfirmCancelBooking(false);}}/>}
       </div>}
       <div className="mt-3 flex items-center gap-2">
-        {!isPaid && tenant.phone && !occ.notice_end_date && <WhatsAppLink organizationId={organizationId} name={tenant.name} phone={tenant.phone} roomNumber={roomNumber} bedNumber={bed.bed_number}
+        {onMarkPaid&&!isPaid && tenant.phone && !occ.notice_end_date && <WhatsAppLink organizationId={organizationId} name={tenant.name} phone={tenant.phone} roomNumber={roomNumber} bedNumber={bed.bed_number}
           rent={rentPayment?.amount ?? roomRentFinancials(occ, tenant.bookingAdvance).balance} label="WhatsApp" partialTotal={rentPayment?.partial_total} upiId={upiId} advance={occ.start_date?.startsWith(dateInIndia().slice(0, 7)) ? tenant.bookingAdvance : 0} className="min-h-11 min-w-0 flex-1 !px-2" />}
-        {extension && rentPayment && import.meta.env.VITE_STAYB_EARLY_RECEIPTS!=='true' && <WhatsAppLink organizationId={organizationId} name={tenant.name} phone={tenant.phone} roomNumber={roomNumber} bedNumber={bed.bed_number}
+        {onMarkPaid&&extension && rentPayment && import.meta.env.VITE_STAYB_EARLY_RECEIPTS!=='true' && <WhatsAppLink organizationId={organizationId} name={tenant.name} phone={tenant.phone} roomNumber={roomNumber} bedNumber={bed.bed_number}
           rent={noticeBill.quote.due} extension={extensionMessageContext(noticeBill,{extensionFrom:occ.extension_from,noticeEndDate:occ.notice_end_date,extensionDailyRate:occ.extension_daily_rate})} upiId={upiId} className="min-h-11 min-w-11 shrink-0" />}
         {extension || reviewExtension ? <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold text-ink">{import.meta.env.VITE_STAYB_EARLY_RECEIPTS==='true'?'Review extension balance in Finance':extension ? 'Extension · '+fmt(noticeBill.quote.due) : 'Review extension before collecting'}</p>
@@ -415,10 +415,10 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
             onClick={() => { setScheduleOnly(occ.notice_end_date > today); setVacating(true); }}>
             {occ.notice_end_date > today ? 'Edit notice' : 'Review checkout'}
           </Btn>}
-        </div> : !isPaid ? <Btn variant="primary" size="sm" className="min-h-11 min-w-0 flex-1 text-center leading-tight !px-2" onClick={() => {
+        </div> : !isPaid && onMarkPaid ? <Btn variant="primary" size="sm" className="min-h-11 min-w-0 flex-1 text-center leading-tight !px-2" onClick={() => {
           const fin = roomRentFinancials(occ, tenant.bookingAdvance);
           onMarkPaid({ tenantId: tenant.id, name: tenant.name, roomNumber, bedNumber: bed.bed_number, monthlyRent: fin.breakdown.rent, bookingAdvance: fin.bookingAdvance, moveInCollection: fin.totalCharges, balance: fin.balance });
-        }}>Record payment</Btn> : showSettledMoveIn ? null : <div className="flex-1 text-xs text-slate2">Payment recorded</div>}
+        }}>Record payment</Btn> : !isPaid||showSettledMoveIn ? null : <div className="flex-1 text-xs text-slate2">Payment recorded</div>}
         <button ref={actionTrigger} type="button" aria-label={`More actions for ${tenant.name}`} aria-haspopup="dialog" aria-expanded={actionsOpen} onClick={() => setActionsOpen(true)} className={`${showSettledMoveIn ? 'ml-auto ' : ''}flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border text-slate2 hover:bg-mist`}><MoreHorizontal className="h-5 w-5" /></button>
       </div>
       <ActionSheet title={tenant.name} subtitle={`Room ${roomNumber} · Bed ${bed.bed_number}`} open={actionsOpen} onClose={closeActions}>
@@ -428,7 +428,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
           {occ.notice_end_date ? 'Edit vacate notice' : 'Schedule vacate'}
         </MenuAction>
         <div className="mt-2 border-t border-border pt-2">
-          {isPaid && <MenuAction icon={Undo2} danger onClick={() => chooseAction(() => setConfirmUndo(true))}>Reverse payment</MenuAction>}
+          {onMarkUnpaid&&isPaid && <MenuAction icon={Undo2} danger onClick={() => chooseAction(() => setConfirmUndo(true))}>Reverse payment</MenuAction>}
           <MenuAction icon={DoorOpen} danger onClick={() => chooseAction(() => { setScheduleOnly(false); setVacating(true); })}>Vacate</MenuAction>
         </div>
       </ActionSheet>
@@ -487,7 +487,7 @@ function BedRow({ organizationId, bed, roomNumber, roomId, rooms, upiId, onMarkP
 
 // ─── Room detail panel ────────────────────────────────────────────────────────
 
-function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId, upiId, onAssign, onAssignBed, onRoomUpdate, onViewTenant, onDeleteRoom, onConvertBooking, onBookingsChange }) {
+function RoomDetail({ canCollect=true,canAdjust=true,canManageSetup=true, bedFocus, room, rooms, selectedPropertyId, organizationId, upiId, onAssign, onAssignBed, onRoomUpdate, onViewTenant, onDeleteRoom, onConvertBooking, onBookingsChange }) {
   const focusedRow = useRef(null);
   useEffect(() => {
     const row = focusedRow.current;
@@ -650,7 +650,7 @@ function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId,
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border today-deck p-4 sm:p-5">
         <div>
           <div className="flex items-center gap-2">
-            {editingRoomNumber ? (
+            {canManageSetup&&editingRoomNumber ? (
               <div className="flex items-center gap-1">
                 <input
                   autoFocus
@@ -667,9 +667,9 @@ function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId,
             ) : (
               <div className="flex items-center gap-1 group">
                 <h2 className="font-display text-[22px] font-bold tracking-tight text-ink">Room {room.room_number}{isAcRoom(room.id) ? " · AC" : ""}</h2>
-                <IconBtn variant="ghost" onClick={() => { setRoomNumberDraft(room.room_number); setEditingRoomNumber(true); }} title="Rename room">
+                {canManageSetup&&<IconBtn variant="ghost" onClick={() => { setRoomNumberDraft(room.room_number); setEditingRoomNumber(true); }} title="Rename room">
                   <Pencil className="h-3.5 w-3.5 text-slate2" />
-                </IconBtn>
+                </IconBtn>}
               </div>
             )}
           </div>
@@ -687,7 +687,7 @@ function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId,
               Assign bed
             </Btn>
           )}
-          {occupied === 0 && shortCount===0 && (
+          {canManageSetup&&occupied === 0 && shortCount===0 && (
             confirmDelete ? (
               <ConfirmInline
                 message={`Delete Room ${room.room_number}?`}
@@ -726,13 +726,13 @@ function RoomDetail({ bedFocus, room, rooms, selectedPropertyId, organizationId,
             roomId={room.id}
             rooms={rooms}
             upiId={upiId}
-            onMarkPaid={handleMarkPaid}
-            onMarkUnpaid={handleMarkUnpaid}
+            onMarkPaid={canCollect?handleMarkPaid:undefined}
+            onMarkUnpaid={canCollect&&canAdjust?handleMarkUnpaid:undefined}
             onVacate={handleVacate}
             onCancelNotice={handleCancelNotice}
             onMove={handleMove}
             onViewTenant={onViewTenant}
-            onDeleteBed={handleDeleteBed}
+            onDeleteBed={canManageSetup?handleDeleteBed:undefined}
             onBook={()=>onAssignBed({bookingOnly:true,propertyId:room.property.id,roomId:room.id,bedId:bed.id})}
             onCancelBooking={handleCancelBooking}
             onConvertBooking={onConvertBooking}
@@ -848,7 +848,7 @@ function AddRoomSheet({ onSave, onCancel, rooms, properties, defaultPropertyId }
 
 // ─── Rooms page ───────────────────────────────────────────────────────────────
 
-export default function RoomsPage({ selectedPropertyId, properties, onAssignBed, onViewTenant, onConvertBooking, roomsVersion, onBookingsChange, active, onOccupancyChange, roomOpenRequest, onRoomRequestHandled }) {
+export default function RoomsPage({ canCollect=true,canAdjust=true,canManageSetup=true, selectedPropertyId, properties, onAssignBed, onViewTenant, onConvertBooking, roomsVersion, onBookingsChange, active, onOccupancyChange, roomOpenRequest, onRoomRequestHandled }) {
   const toast = useToast();
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -1021,9 +1021,9 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
     <div className="mb-3 space-y-3">
       <header className="flex flex-wrap items-center justify-between gap-3 px-0.5 pt-1">
         <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight text-ink">Rooms</h1>
-        <Btn variant="primary" onClick={() => setAddingRoom(true)}>
+        {canManageSetup&&<Btn variant="primary" onClick={() => setAddingRoom(true)}>
           <Plus className="h-4 w-4" /> Add room
-        </Btn>
+        </Btn>}
       </header>
       <section aria-label="Room availability" className="today-deck rounded-[22px] p-4 sm:p-5">
         {properties.length > 1 && <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2">
@@ -1130,7 +1130,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
         </button>
         {refreshError}
         <Card className="flex-1 rounded-xl overflow-hidden">
-          <RoomDetail bedFocus={bedFocus}
+          <RoomDetail canCollect={canCollect} canAdjust={canAdjust} canManageSetup={canManageSetup} bedFocus={bedFocus}
             key={selectedRoom.id}
             room={selectedRoom}
             rooms={rooms}
@@ -1184,9 +1184,9 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
                   <p className="font-semibold text-ink">No rooms yet</p>
                   <p className="text-sm text-slate2 mt-1">Add your first room to start assigning beds to tenants.</p>
                 </div>
-                <button type="button" onClick={() => setAddingRoom(true)} className="flex items-center gap-2 rounded-xl bg-green text-white px-4 py-2.5 text-sm font-bold hover:bg-green-hover transition-colors">
+                {canManageSetup&&<button type="button" onClick={() => setAddingRoom(true)} className="flex items-center gap-2 rounded-xl bg-green text-white px-4 py-2.5 text-sm font-bold hover:bg-green-hover transition-colors">
                   <Plus className="h-4 w-4" /> Add First Room
-                </button>
+                </button>}
               </div>
             </Card>
           ) : visibleRooms.length === 0 ? <p className="p-3 text-sm text-slate2">No matching rooms</p> : roomSections}
@@ -1194,7 +1194,7 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
 
         <Card className="min-w-0 overflow-hidden flex flex-col">
           {selectedRoom ? (
-            <RoomDetail bedFocus={bedFocus}
+            <RoomDetail canCollect={canCollect} canAdjust={canAdjust} canManageSetup={canManageSetup} bedFocus={bedFocus}
               key={selectedRoom.id}
               room={selectedRoom}
               rooms={rooms}
@@ -1228,15 +1228,15 @@ export default function RoomsPage({ selectedPropertyId, properties, onAssignBed,
                 <p className="font-semibold text-ink">No rooms yet</p>
                 <p className="text-sm text-slate2 mt-1">Set up your rooms and beds to start managing tenants.</p>
               </div>
-              <button type="button" onClick={() => setAddingRoom(true)} className="flex items-center gap-2 rounded-xl bg-green text-white px-4 py-2.5 text-sm font-bold hover:bg-green-hover transition-colors">
+              {canManageSetup&&<button type="button" onClick={() => setAddingRoom(true)} className="flex items-center gap-2 rounded-xl bg-green text-white px-4 py-2.5 text-sm font-bold hover:bg-green-hover transition-colors">
                 <Plus className="h-4 w-4" /> Add First Room
-              </button>
+              </button>}
             </div>
           </Card>
         ) : visibleRooms.length === 0 ? <p className="p-3 text-sm text-slate2">No matching rooms</p> : roomSections}
       </div>
 
-      {addingRoom && (
+      {canManageSetup&&addingRoom && (
         <AddRoomSheet
           onSave={handleAddRoom}
           onCancel={() => setAddingRoom(false)}
