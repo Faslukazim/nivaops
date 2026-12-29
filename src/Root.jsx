@@ -1,7 +1,12 @@
 import { useEffect, useState, useCallback, useRef, lazy, Suspense } from 'react';
 import { Loader2, X, Download, Share } from 'lucide-react';
 import { hasSupabaseConfig } from './lib/supabase';
-import { getSession, onAuthChange, fetchMemberships, signIn } from './services/authService';
+import { getSession, onAuthChange, fetchMemberships, signIn, signOut as endAuthSession } from './services/authService';
+import {useToast} from './lib/toast.jsx';
+import {useFinanceAccess} from './FinanceControls';
+import {chooseWorkspace,workspacePages} from './utils/workspaceAccess';
+import {NivaLogo} from './components/NivaLogo';
+import {Btn} from './components/ui';
 import App from './App.jsx';
 import AuthPage from './AuthPage.jsx';
 const OnboardingPage = lazy(() => import('./OnboardingPage.jsx'));
@@ -123,6 +128,19 @@ export default function Root() {
   return <Suspense fallback={<FullScreenLoader />}><RootContent /></Suspense>;
 }
 
+function MemberWorkspaceGate({organizationId,role,children,onSignOut}) {
+  const {access,reload}=useFinanceAccess(organizationId,true,true);
+  const allowed=access&&!access.error&&workspacePages(role,access.rights||[]).length>0;
+  useEffect(()=>{const refresh=()=>{if(document.visibilityState==='visible')reload();};window.addEventListener('focus',refresh);return()=>window.removeEventListener('focus',refresh);},[]);
+  if(!access)return <FullScreenLoader/>;
+  if(allowed)return children(access.rights||[]);
+  return <div className="min-h-screen today-deck grid place-items-center p-5"><div className="w-full max-w-sm rounded-[22px] border border-border bg-white p-6 space-y-4 text-center">
+    <NivaLogo size={48} className="mx-auto"/><h1 className="font-display text-2xl font-bold">{access.error?'Access unavailable':'Access pending'}</h1>
+    <p className="text-sm text-slate2">{access.error?'We could not verify your workspace access. Retry before continuing.':'Ask your workspace owner to assign permissions. Your account is signed in, but cannot view workspace data yet.'}</p>
+    <Btn className="w-full justify-center" onClick={reload}>Check access</Btn><Btn variant="secondary" className="w-full justify-center" onClick={onSignOut}>Sign out</Btn>
+  </div></div>;
+}
+
 function RootContent() {
   const pgCity = usePgListingRoute();
   const tenantId = linkedTenantId();
@@ -134,6 +152,9 @@ function RootContent() {
   const [membershipError, setMembershipError] = useState('');
   const [showAuth, setShowAuth] = useState(true);
   const [adminMode, setAdminMode] = useState(false);
+  const [selectedOrg,setSelectedOrg]=useState(null);
+  const toast=useToast();
+  const signOutRunning=useRef(false);
 
   const [demoLoading, setDemoLoading] = useState(false);
 
@@ -153,7 +174,7 @@ function RootContent() {
     const userId = authUserId.current;
     setMembershipError('');
     try {
-      const m = await fetchMemberships();
+      const m = await fetchMemberships(userId);
       if (authUserId.current === userId) setMemberships(m);
     } catch (e) {
       if (authUserId.current !== userId) return;
@@ -171,6 +192,7 @@ function RootContent() {
       if (authUserId.current !== nextUserId) {
         authUserId.current = nextUserId;
         setMemberships(undefined);
+        setSelectedOrg(null);
         setMembershipError('');
       }
       setSession(nextSession);
@@ -191,6 +213,8 @@ function RootContent() {
     if (!hasSupabaseConfig) return;
     if (session && memberships === undefined) loadMemberships();
   }, [session, memberships, loadMemberships]);
+
+  useEffect(()=>{if(!session?.user?.id)return;const check=()=>{if(document.visibilityState==='visible')loadMemberships();};window.addEventListener('focus',check);return()=>window.removeEventListener('focus',check);},[session?.user?.id,loadMemberships]);
 
   if (pgCity !== null) {
     return <ListingPage city={pgCity} />;
@@ -222,11 +246,13 @@ function RootContent() {
   // ── Signed in — loading memberships ────────────────────────────────────────
   if (memberships === undefined) return <FullScreenLoader />;
 
-  const signOut = () => { authUserId.current = null; setSession(null); setMemberships(undefined); setShowAuth(true); setAdminMode(false); };
+  const signOut = async () => { if(signOutRunning.current)return;signOutRunning.current=true;try { await endAuthSession({scope:'local'}); authUserId.current=null;setSession(null);setMemberships(undefined);setSelectedOrg(null);setShowAuth(true);setAdminMode(false); } catch(e) { toast.error('Could not sign out. Please retry.'); } finally {signOutRunning.current=false;} };
 
   if (rentBill) return <RentBillPage key={session.user.id + rentBill} id={rentBill} />;
   if (rentDraft) return <RentDraftPage key={session.user.id + rentDraft} id={rentDraft} />;
   if (tenantId) return <TenantIdLinkPage key={session.user.id + tenantId} tenantId={tenantId} userId={session.user.id} />;
+
+  if(membershipError)return <div className="min-h-screen today-deck grid place-items-center p-5"><div className="w-full max-w-sm rounded-[22px] border bg-white p-6 space-y-3"><h1 className="text-xl font-bold">Could not load workspace</h1><p className="text-sm text-slate2">Retry to confirm your existing workspace access.</p><Btn onClick={()=>{setMemberships(undefined);loadMemberships();}}>Retry</Btn><Btn variant="secondary" onClick={signOut}>Sign out</Btn></div></div>;
 
   // ── Admin (check before org — admin has no org membership) ────────────────
   if (session.user?.id === ADMIN_UID && (adminMode || (memberships.length === 0 && !membershipError))) {
@@ -244,9 +270,9 @@ function RootContent() {
     );
   }
 
-  const activeOrg = memberships.find(org => org.approved && /^stayb(?: hostels)?$/i.test(org.name?.trim()))
-    ?? memberships.find(org => org.approved)
-    ?? memberships[0];
+  const activeOrg=chooseWorkspace(memberships,selectedOrg);
+  const workspaces=memberships.filter(org=>org.approved);
+  const switchWorkspace=id=>{if(workspaces.some(w=>w.organizationId===id))setSelectedOrg(id);};
 
   // ── Org not approved → waitlist ────────────────────────────────────────────
   if (!activeOrg.approved) {
@@ -258,21 +284,14 @@ function RootContent() {
     );
   }
 
-  // ── Approved → app ─────────────────────────────────────────────────────────
-  return (
-    <>
-      <App
-        session={session}
-        organizationName={activeOrg?.name}
-        organizationId={activeOrg?.organizationId}
-        role={activeOrg?.role ?? 'owner'}
-        plan={activeOrg?.plan ?? 'starter'}
-        membershipError={membershipError}
-        onSignOut={signOut}
-        isAdmin={session.user?.id === ADMIN_UID}
-        onOpenAdmin={() => setAdminMode(true)}
-      />
-      <InstallBanner />
-    </>
-  );
+  // Scope every session to the selected approved organization. Do not reuse a previous organization's UI state.
+  const renderApp=rights=><App key={session.user.id+activeOrg.organizationId+JSON.stringify(rights)}
+        session={session} organizationName={activeOrg.name} organizationId={activeOrg.organizationId}
+        role={activeOrg.role} plan={activeOrg.plan??'starter'} workspaceRights={rights}
+        workspaces={workspaces} onWorkspaceChange={switchWorkspace}
+        onSignOut={signOut} isAdmin={session.user?.id===ADMIN_UID} onOpenAdmin={()=>setAdminMode(true)}/>;
+  return <>
+    {activeOrg.role==='owner'?renderApp([]):<MemberWorkspaceGate key={session.user.id+activeOrg.organizationId} organizationId={activeOrg.organizationId} role={activeOrg.role} onSignOut={signOut}>{renderApp}</MemberWorkspaceGate>}
+    <InstallBanner />
+  </>;
 }

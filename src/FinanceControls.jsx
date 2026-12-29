@@ -3,58 +3,54 @@ import {supabase} from './lib/supabase';
 import {Card,Btn,fmt} from './components/ui';
 import {ShieldCheck, History, RefreshCw} from 'lucide-react';
 
-const rights={
-  collections:'Rent collection and stay details',
-  stays:'Bookings, stays and deposits',
-  expenses:'Expenses and pending deposits',
-  income:'Other income',
-  bills:'Scheduled bills and bill payments',
-  reports:'Cash flow and P&L',
-  adjust:'Correct and reverse permitted records',
-  audit:'Financial Health and full financial history',
-};
+import {ACCESS_LABELS as rights, MANAGER_ONLY_ACCESS, accessPreset} from './utils/workspaceAccess';
 
-export function useFinanceAccess(company,active) {
+export function useFinanceAccess(company,active,preserveOnRefresh=false) {
   const [access,set]=useState(null);
   const [rev,refresh]=useState(0);
   useEffect(()=>{
     if(!company||!active)return;
     let current=true;
-    set(null);
+    set(previous=>preserveOnRefresh&&previous?.company===company?previous:null);
     supabase.rpc('finance_staff',{company}).then(({data,error})=>{
       if(current)set(error?{company,error:error.message}:{company,...data});
     }).catch(e=>{if(current)set({company,error:e.message});});
     return ()=>{current=false;};
-  },[company,active,rev]);
+  },[company,active,rev,preserveOnRefresh]);
   return {access:access?.company===company?access:null,reload:()=>refresh(v=>v+1)};
 }
 
-function StaffRow({person,company,reload}){
-  const [chosen,set]=useState(person.rights);
+export function StaffPermissionEditor({person,company,reload}){
+  const [chosen,set]=useState(person.rights||[]);
+  const available=Object.entries(rights).filter(([id])=>person.role==='manager'||!MANAGER_ONLY_ACCESS.includes(id));
+  const changed=[...chosen].sort().join(',')!==[...(person.rights||[])].sort().join(',');
+  useEffect(()=>{set(person.rights||[]);explain('');},[person.id,JSON.stringify(person.rights||[])]);
   const [note,explain]=useState('');
   const [busy,save]=useState(false);
   const [error,fail]=useState('');
   async function submit(event){
-    event.preventDefault();save(true);
+    event.preventDefault();if(!changed||!note.trim())return;save(true);fail('');
     try {
       const {error}=await supabase.rpc('finance_staff',{company,target:person.id,permissions:chosen,explanation:note});
       if(error)throw error;
-      reload();
+      explain('');reload();
     } catch(e){fail(e.message);}finally{save(false);}
   }
   return <details className="rounded-2xl border border-border p-4">
-    <summary className="break-words font-semibold">{person.email||person.id} · {person.role}</summary>
+    <summary className="cursor-pointer break-words text-sm font-semibold">Permissions · {(person.rights||[]).length} enabled</summary>
+    <p className="mt-2 text-xs text-slate2">These permissions apply across this workspace. Select only the duties this person needs. Portal, meals and communications require stay management.</p>
     <form className="mt-3 space-y-3" onSubmit={submit}>
+      <div className="flex flex-wrap gap-2"><Btn type="button" variant="secondary" size="sm" onClick={()=>set(accessPreset(person.role))} disabled={busy}>Recommended {person.role} access</Btn><Btn type="button" variant="secondary" size="sm" onClick={()=>set([])} disabled={busy}>Clear access</Btn></div>
       <fieldset disabled={busy} className="grid sm:grid-cols-2 gap-2">
-        {Object.entries(rights).map(([id,label])=><label key={id} className="flex items-center gap-3 min-h-11 text-sm">
-          <input type="checkbox" checked={chosen.includes(id)} onChange={e=>set(e.target.checked?[...chosen,id]:chosen.filter(x=>x!==id))}/>{label}
+        {available.map(([id,label])=><label key={id} className="flex items-center gap-3 min-h-11 text-sm">
+          <input type="checkbox" checked={chosen.includes(id)} disabled={MANAGER_ONLY_ACCESS.includes(id)&&!chosen.includes('stays')} onChange={e=>set(e.target.checked?[...chosen,id]:chosen.filter(x=>x!==id&&(id!=='stays'||!MANAGER_ONLY_ACCESS.includes(x))))}/>{label}
         </label>)}
       </fieldset>
       <label className="block text-sm">Reason for changing access
         <input required maxLength={500} value={note} onChange={e=>explain(e.target.value)} className="mt-1 w-full rounded-xl border border-border p-3"/>
       </label>
       {error&&<p role="alert">{error}</p>}
-      <Btn type="submit" disabled={busy||!note.trim()}>Save permissions</Btn>
+      <Btn type="submit" disabled={busy||!note.trim()||!changed||MANAGER_ONLY_ACCESS.some(id=>chosen.includes(id))&&!chosen.includes('stays')}>Save permissions</Btn>
     </form>
   </details>;
 }
@@ -97,7 +93,7 @@ export default function FinanceControls({company,tab,access,reload,onSelect,onTe
   if(tab==='access')return <Card className="space-y-4 p-4">
     <h2 className="font-display text-xl font-bold">Staff permissions</h2>
     <p className="text-sm text-slate2">Owners retain full access. New staff start without financial access. Checkout can require stays, collections and expenses together. Audit access includes financial details across all properties.</p>
-    {access.staff?.length?access.staff.map(p=><StaffRow key={p.id} person={p} company={company} reload={reload}/>):<p>Only owners are registered. Staff will appear here when they join.</p>}
+    {access.staff?.length?access.staff.map(p=><div key={p.id} className="space-y-1"><p className="text-sm font-semibold break-words">{p.email||'Team member'} · {p.role}</p><StaffPermissionEditor person={p} company={company} reload={reload}/></div>):<p>Only owners are registered. Staff will appear here when they join.</p>}
   </Card>;
   const Icon=history?History:ShieldCheck;
   return <div className="space-y-3">

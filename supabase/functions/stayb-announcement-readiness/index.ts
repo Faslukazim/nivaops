@@ -20,6 +20,13 @@ Deno.serve(async req=>{
   if(error||!data.user)return json({error:'Sign in required'},401)
   const {data:member,error:membershipError}=await db.from('memberships').select('role').eq('user_id',data.user.id).eq('organization_id',org).in('role',['owner','manager']).limit(1).maybeSingle()
   if(membershipError||!member)return json({error:'Manager access required'},403)
+  if(member.role!=='owner'){
+    const anon=Deno.env.get('SUPABASE_ANON_KEY')
+    if(!anon)return json({error:'Permission verification unavailable'},503)
+    const memberDb=createClient(url,anon,{global:{headers:{Authorization:'Bearer '+auth}},auth:{persistSession:false,autoRefreshToken:false}})
+    const {data:allowed,error:permissionError}=await memberDb.rpc('finance_allowed',{company:org,capability:'communications'})
+    if(permissionError||allowed!==true)return json({error:'Announcement access required'},403)
+  }
   const request=await req.json().catch(()=>({}))
   const submit=request?.action==='submit_templates'
   const submitUtility=request?.action==='submit_utility_templates'

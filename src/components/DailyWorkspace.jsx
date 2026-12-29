@@ -10,7 +10,7 @@ import {attentionBills,billAttentionWindow,kolkataToday} from '../utils/upcoming
 import {ensurePaymentRecords,fetchPaymentRecords,fetchPriorRentBalances} from '../services/paymentService';
 import {computeRecordStatus,recordDaysOverdue,STATUS} from '../utils/paymentStatus';
 
-export function WorkspaceSearch({tenants,properties,onTenant,onNavigate,onFinance,onAddTenant}) {
+export function WorkspaceSearch({tenants,properties,onTenant,onNavigate,onFinance,onAddTenant,canCollect=true,canExpenses=true,canBills=true,canReports=true}) {
   const [open,setOpen]=useState(false);
   const [query,setQuery]=useState('');
   const dialog=useRef(null);
@@ -25,11 +25,11 @@ export function WorkspaceSearch({tenants,properties,onTenant,onNavigate,onFinanc
   const run=fn=>{close();fn();};
   const q=query.trim().toLowerCase();
   const matches=q?tenants.filter(t=>[t.name,t.phone,t.roomNumber,'Room '+t.roomNumber,properties.find(p=>p.id===t.propertyId)?.name].join(' ').toLowerCase().includes(q)).slice(0,15):[];
-  const actions=[['Add tenant',onAddTenant],['Record rent',()=>onFinance('rent','check')],['Add expense',()=>onFinance('expenses','add')],['Check bed availability',()=>onNavigate('rooms')],['Upcoming bills',()=>onFinance('upcoming')],['Monthly accounts',()=>onFinance('pl')]];
+  const actions=[['Add tenant',onAddTenant],...(canCollect?[['Record rent',()=>onFinance('rent','check')]]:[]),...(canExpenses?[['Add expense',()=>onFinance('expenses','add')]]:[]),['Check bed availability',()=>onNavigate('rooms')],...(canBills?[['Upcoming bills',()=>onFinance('upcoming')]]:[]),...(canReports?[['Monthly accounts',()=>onFinance('pl')]]:[])];
   return <><button ref={trigger} type="button" onClick={()=>setOpen(true)} aria-label="Search tenants, rooms and actions" className="inline-flex h-11 w-11 shrink-0 items-center justify-center gap-2 rounded-full bg-ink/[0.05] text-sm text-slate2 transition-colors hover:bg-ink/[0.09] hover:text-ink sm:w-auto sm:px-4"><Search className="h-[18px] w-[18px]"/><span className="hidden sm:inline">Search</span><kbd className="hidden rounded border border-border bg-white px-1.5 py-0.5 text-xs lg:block">Ctrl / ⌘ K</kbd></button>{open&&createPortal(<dialog ref={dialog} onCancel={e=>{e.preventDefault();close();}} onClick={e=>{if(e.target===dialog.current)close();}} aria-label="Search workspace" className="fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-border bg-white p-0 text-ink shadow-lift backdrop:bg-ink/40"><div className="flex items-center gap-2 border-b border-border p-3"><Search className="h-5 w-5 text-slate2"/><input autoFocus type="search" value={query} onChange={e=>setQuery(e.target.value)} aria-label="Search" placeholder="Name, phone, room or action" className="min-h-11 min-w-0 flex-1 bg-transparent text-base"/><IconBtn title="Close search" onClick={close}><X className="h-5 w-5"/></IconBtn></div><div className="max-h-[60dvh] overflow-y-auto p-2">{matches.map(t=><button key={t.id} onClick={()=>run(()=>onTenant(t.id))} className="flex min-h-12 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left hover:bg-mist"><span><span className="block text-sm font-semibold">{t.name}</span><span className="text-xs text-slate2">{properties.find(p=>p.id===t.propertyId)?.name} · Room {t.roomNumber}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-slate2"/></button>)}{actions.filter(([label])=>!q||label.toLowerCase().includes(q)).map(([label,fn])=><button key={label} onClick={()=>run(fn)} className="flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-left text-sm hover:bg-mist">{label}<ChevronRight className="h-4 w-4 text-slate2"/></button>)}{q&&!matches.length&&!actions.some(([label])=>label.toLowerCase().includes(q))&&<p className="p-4 text-sm text-slate2">No matches. Try another name or room.</p>}</div></dialog>,document.body)}</>;
 }
 
-export function DailyAttention({properties,tenants,active,revision,roomsVersion,onFinance,onCheckout,onEnquiryMatches,upiId,onTenant,renderBoard}) {
+export function DailyAttention({properties,tenants,active,revision,roomsVersion,onFinance,onCheckout,onEnquiryMatches,upiId,onTenant,renderBoard,canCollect=true,canBills=true,canReports=true}) {
   const [state,setState]=useState(null);
   const [retry,setRetry]=useState(0);
   const [checkoutOpen,setCheckoutOpen]=useState(false);
@@ -65,18 +65,18 @@ export function DailyAttention({properties,tenants,active,revision,roomsVersion,
     if(!active||!ids)return;
     let current=true;
     const load=async()=>{
-      const groups=await Promise.all(ids.split(',').map(async id=>{
+      const groups=canCollect?await Promise.all(ids.split(',').map(async id=>{
         const generation=await ensurePaymentRecords(id,ym);
         const [records,past]=await Promise.all([fetchPaymentRecords(id,ym),fetchPriorRentBalances(id,ym).then(rows=>({rows})).catch(()=>({error:true,rows:[]}))]);
         return {records:records.map(r=>({...r,propertyId:id})),previous:past.rows.map(r=>({...r,propertyId:id})),previousError:Boolean(past.error),review:generation?.needs_review??0};
-      }));
+      })):[];
       const window=billAttentionWindow(today);
-      const {data,error}=await supabase.from('upcoming_bills').select('*,upcoming_bill_payments(due_on,paid_on,amount)').eq('organization_id',org).lt('first_due',window.end).or('end_before.is.null,end_before.gt.'+window.start).gte('upcoming_bill_payments.due_on',window.start).lt('upcoming_bill_payments.due_on',window.end);
+      const {data,error}=canBills?await supabase.from('upcoming_bills').select('*,upcoming_bill_payments(due_on,paid_on,amount)').eq('organization_id',org).lt('first_due',window.end).or('end_before.is.null,end_before.gt.'+window.start).gte('upcoming_bill_payments.due_on',window.start).lt('upcoming_bill_payments.due_on',window.end):{data:[],error:null};
       return {ids,ym,today,records:groups.flatMap(g=>g.records),previous:groups.some(g=>g.previousError)?[]:groups.flatMap(g=>g.previous),previousError:groups.some(g=>g.previousError),generationReview:groups.reduce((n,g)=>n+g.review,0),bills:error?null:attentionBills(data??[],window)};
     };
     load().then(v=>{if(current)setState(v)}).catch(()=>{if(current)setState({ids,ym,today,error:true})});
     return ()=>{current=false;};
-  },[active,ids,org,today,ym,revision,retry]);
+  },[active,ids,org,today,ym,revision,retry,canCollect,canBills]);
   const ready=state?.ids===ids&&state?.ym===ym&&state?.today===today&&!state.error;
   const byId=new Map(tenants.map(t=>[t.id,t]));
   const records=ready?state.records.filter(r=>!r.extensionProjection&&!noticeRenewal(r,byId.get(r.tenantId),ym)):[];
@@ -104,11 +104,11 @@ export function DailyAttention({properties,tenants,active,revision,roomsVersion,
   }
   const shortcuts = (
     <section aria-label="Today shortcuts" className="divide-y divide-border overflow-hidden rounded-[18px] bg-white shadow-card">
-      {shortcut({label:'Rent due',Icon:ReceiptText,value:rentCount?fmt(rentTotal):rentCount,action:()=>onFinance('rent','due')})}
+      {canCollect&&shortcut({label:'Rent due',Icon:ReceiptText,value:rentCount?fmt(rentTotal):rentCount,action:()=>onFinance('rent','due')})}
       {extensionReview.length>0&&shortcut({label:'Extension payment review',Icon:ReceiptText,value:extensionReview.length,action:()=>onFinance('rent',state.records.some(r=>r.extensionProjection&&!r.extensionProjection.posted)?'due':'earlier')})}
       {previous.length>0&&shortcut({label:'Earlier rent balances',Icon:ReceiptText,value:fmt(previousTotal),action:()=>onFinance('rent','earlier')})}
       {ready&&state.previousError&&<p role="alert" className="px-3 py-2 text-sm text-slate2">Could not load earlier balances. <button type="button" className="underline" onClick={()=>setRetry(v=>v+1)}>Retry</button></p>}
-      {ready&&state.generationReview>0&&<p role="alert" className="px-3 py-2 text-sm text-coral">{state.generationReview} monthly rent records need owner review before billing. <button type="button" className="underline" onClick={()=>onFinance('pl')}>Review report</button></p>}
+      {canReports&&ready&&state.generationReview>0&&<p role="alert" className="px-3 py-2 text-sm text-coral">{state.generationReview} monthly rent records need owner review before billing. <button type="button" className="underline" onClick={()=>onFinance('pl')}>Review report</button></p>}
       {state?.error&&<p className="px-3 py-2 text-sm text-slate2">Could not load rent totals. <Btn onClick={()=>setRetry(v=>v+1)}>Retry</Btn></p>}
       {shortcut({label:'Checkouts pending',Icon:DoorOpen,value:checkout.length,action:()=>setCheckoutOpen(v=>!v),expanded:checkoutOpen})}
       <div id="today-pending-checkouts" hidden={!checkoutOpen}>
@@ -134,9 +134,9 @@ export function DailyAttention({properties,tenants,active,revision,roomsVersion,
   );
   return <>
     {renderBoard?.(shortcuts) ?? shortcuts}
-    <section aria-label="Upcoming bills shortcut" className="overflow-hidden rounded-[18px] bg-white shadow-card">
+    {canBills&&<section aria-label="Upcoming bills shortcut" className="overflow-hidden rounded-[18px] bg-white shadow-card">
       {shortcut({label:'Bills due',Icon:ReceiptText,value:bills?.length?fmt(billingTotal):bills?.length,action:()=>onFinance('upcoming')})}
-    </section>
+    </section>}
     {lateList.length>0&&<section className="rounded-[18px] bg-white px-4 pb-2 pt-3.5 shadow-card">
       <div className="flex items-center gap-1.5 text-[15px] font-semibold text-late"><AlertTriangle className="h-4 w-4" aria-hidden="true"/>Overdue rent
         <button type="button" onClick={()=>onFinance('rent','check')} className="ml-auto flex min-h-9 items-center gap-1 text-sm font-normal text-slate2 hover:text-ink">{lateList.length>3?`See all ${lateList.length}`:'Open rent'}<ChevronRight className="h-4 w-4" aria-hidden="true"/></button></div>

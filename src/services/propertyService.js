@@ -1,12 +1,13 @@
 import { supportsStayBEnquiries } from '../utils/enquiryMatches';
 import { supabase } from '../lib/supabase';
 
-export async function fetchProperties() {
-  const { data, error } = await supabase
+export async function fetchProperties(organizationId) {
+  let query = supabase
     .from('properties')
     .select('id, name, total_beds, address, status, is_demo, upi_id, organization_id, city, is_listed, locality, listing_description, cover_photo_url, gender_preference, amenities, whatsapp_number')
-    .eq('status', 'active')
-    .order('name');
+    .eq('status', 'active');
+  if(organizationId) query=query.eq('organization_id',organizationId);
+  const { data, error } = await query.order('name');
   if (error) throw error;
   return data;
 }

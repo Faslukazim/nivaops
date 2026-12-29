@@ -57,9 +57,9 @@ export async function signInWithGoogle() {
   if (error) throw error;
 }
 
-export async function signOut() {
+export async function signOut(options={scope:'local'}) {
   if (!hasSupabaseConfig) return;
-  const { error } = await supabase.auth.signOut();
+  const { error } = await supabase.auth.signOut(options);
   if (error) throw error;
 }
 
@@ -69,11 +69,14 @@ export async function signOut() {
  * Orgs the signed-in user belongs to.
  * Returns [{ organizationId, role, name }] sorted by name.
  */
-export async function fetchMemberships() {
+export async function fetchMemberships(userId) {
   if (!hasSupabaseConfig) return [];
+  const currentUserId=userId??(await getSession())?.user?.id;
+  if(!currentUserId) throw new Error('Sign in to load workspace access.');
   const { data, error } = await supabase
     .from('memberships')
     .select('organization_id, role, organization:organizations(name, approved, plan)')
+    .eq('user_id',currentUserId)
     .order('created_at', { ascending: true });
   if (error) throw error;
   return (data ?? []).map(m => ({

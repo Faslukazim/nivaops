@@ -5,10 +5,11 @@ const helper=new URL('../supabase/functions/stayb-announcement-readiness/utility
 const helperOutput=await build({entryPoints:[helper.pathname],bundle:true,format:'esm',write:false,platform:'node'})
 const {utilityTemplateDefinitions:defs,utilityTemplateComponents:components,utilityTemplateMatches:matches}=await import('data:text/javascript;base64,'+Buffer.from(helperOutput.outputFiles[0].text).toString('base64'))
 const url='https://test.invalid'
-process.env.SUPABASE_URL=url;process.env.SUPABASE_SERVICE_ROLE_KEY='MOCK';process.env.WHATSAPP_ACCESS_TOKEN='MOCK'
-let handler,role='owner',calls,rows,sender=true,brokenLookup=false,unknownPost=false,lookupPaging=false
+process.env.SUPABASE_URL=url;process.env.SUPABASE_SERVICE_ROLE_KEY='MOCK';process.env.SUPABASE_ANON_KEY='MOCK';process.env.WHATSAPP_ACCESS_TOKEN='MOCK'
+let handler,role='owner',communicationAccess=true,calls,rows,sender=true,brokenLookup=false,unknownPost=false,lookupPaging=false
 globalThis.Deno={env:{get:k=>process.env[k]},serve:fn=>{handler=fn}}
 globalThis.__testCreateClient=()=>({
+  rpc:async(name,args)=>({data:name==='finance_allowed'&&args.capability==='communications'&&communicationAccess}),
   auth:{getUser:async token=>({data:{user:token==='ok'?{id:'mock-owner'}:null}})},
   from:()=>({select:()=>({eq(){return this},in(){return this},limit(){return this},maybeSingle:async()=>({data:{role}})})})
 })
@@ -72,6 +73,7 @@ rows[1].components[1].buttons[0].url='https://test.invalid/{{1}}';r=await run(su
 rows[2].category='MARKETING';r=await run(submit);assert.equal(r.data.templates.find(t=>t.name===defs[2].name).status,'REVIEW_EXISTING');assert.equal(posts().length,0);tests++
 reset();role='manager';r=await run(submit);assert.equal(r.status,403);assert.equal(calls.length,0);tests++
 r=await run({});assert.equal(r.status,200);assert.equal(r.data.canSubmit,false);tests++
+communicationAccess=false;r=await run({});assert.equal(r.status,403);assert.equal(calls.length,0);tests++;communicationAccess=true;
 reset();r=await run({action:'submit_utility_templates'});assert.equal(r.status,403);assert.equal(calls.length,0);tests++
 r=await run(submit,'bad');assert.equal(r.status,401);assert.equal(calls.length,0);tests++
 r=await run({action:'unknown'});assert.equal(r.status,400);assert.equal(calls.length,0);tests++

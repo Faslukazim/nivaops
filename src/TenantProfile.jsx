@@ -267,14 +267,14 @@ export default function TenantProfile({ tenant, booking, onMove, properties, onC
             <p className="mt-1 text-sm text-slate2">{tenant.rentDueDay && <>Next renewal {nextRenewal(tenant,dateInIndia())} · </>}{food}</p>
             {tenant.noticeEndDate && <p className="mt-1 text-sm font-medium text-amber-800">On notice · checkout {new Date(tenant.noticeEndDate + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</p>}
             <div className="mt-3 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
-              <Btn variant="primary" className="min-h-11 min-w-0" onClick={() => onOpenRent(tenant)}>
+              {onOpenRent&&<Btn variant="primary" className="min-h-11 min-w-0" onClick={() => onOpenRent(tenant)}>
                 View rent
                 <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-              </Btn>
-              <Btn variant="secondary" className="min-h-11 min-w-0" onClick={() => onEdit(tenant)}>
+              </Btn>}
+              {onEdit&&<Btn variant="secondary" className="min-h-11 min-w-0" onClick={() => onEdit(tenant)}>
                 <Pencil className="h-4 w-4 shrink-0" aria-hidden="true" />
                 Edit tenant
-              </Btn>
+              </Btn>}
             </div>
           </section>
 
@@ -287,9 +287,9 @@ export default function TenantProfile({ tenant, booking, onMove, properties, onC
             </div>
           )}
 
-          <Payments key={'payments:'+tenant.id} tenant={tenant} active/>
+          {onOpenRent&&<Payments key={'payments:'+tenant.id} tenant={tenant} active/>}
 
-          <section className="overflow-hidden rounded-[18px] border border-border" aria-label="Stay management">
+          {(onMove||onVacate||onScheduleVacate)&&<section className="overflow-hidden rounded-[18px] border border-border" aria-label="Stay management">
             <h3 className="flex min-h-12 items-center gap-3 p-3 text-sm font-semibold text-ink">
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-tint/10 text-tint"><Settings2 size={17} aria-hidden="true"/></span>
               Stay management
@@ -298,16 +298,16 @@ export default function TenantProfile({ tenant, booking, onMove, properties, onC
               <div className="space-y-2 border-t border-border bg-amber/10 p-3">
                 <p className="text-sm font-medium">Moving out on {new Date(tenant.noticeEndDate + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</p>
                 {booking && <p className="text-sm">Next booking · {booking.expected_join_date}. Move or cancel that booking before withdrawing notice.</p>}
-                <Btn variant="secondary" className="min-h-11 w-full" onClick={() => onVacate(tenant)}>Confirm checkout</Btn>
+                {onVacate&&<Btn variant="secondary" className="min-h-11 w-full" onClick={() => onVacate(tenant)}>Confirm checkout</Btn>}
               </div>
             )}
             <div className="space-y-1 border-t border-border px-3 py-2">
               {onMove && <Transfer key={'transfer:'+(tenant.occupancyId??tenant.id)} tenant={tenant} properties={properties} onMove={onMove}/>}
-              <MenuAction icon={CalendarDays} onClick={()=>onScheduleVacate(tenant)}>{tenant.noticeEndDate?'Edit vacate notice':'Schedule vacate'}</MenuAction>
-              {tenant.noticeEndDate && !booking && <MenuAction icon={CalendarDays} onClick={()=>onCancelNotice(tenant)}>Withdraw notice</MenuAction>}
-              {!tenant.noticeEndDate && <div className="mt-1 border-t border-border pt-1"><MenuAction icon={DoorOpen} danger onClick={()=>onVacate(tenant)}>Vacate tenant</MenuAction></div>}
+              {onScheduleVacate&&<MenuAction icon={CalendarDays} onClick={()=>onScheduleVacate(tenant)}>{tenant.noticeEndDate?'Edit vacate notice':'Schedule vacate'}</MenuAction>}
+              {onCancelNotice&&tenant.noticeEndDate && !booking && <MenuAction icon={CalendarDays} onClick={()=>onCancelNotice(tenant)}>Withdraw notice</MenuAction>}
+              {onVacate&&!tenant.noticeEndDate && <div className="mt-1 border-t border-border pt-1"><MenuAction icon={DoorOpen} danger onClick={()=>onVacate(tenant)}>Vacate tenant</MenuAction></div>}
             </div>
-          </section>
+          </section>}
 
           <details className="group overflow-hidden rounded-[18px] border border-border" onToggle={event=>setDetailsOpen(event.currentTarget.open)}>
             <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 p-3 text-sm font-semibold text-ink hover:bg-mist group-open:bg-mist [&::-webkit-details-marker]:hidden">

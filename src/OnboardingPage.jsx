@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Loader2, ArrowRight, CheckCircle2 } from 'lucide-react';
-import { createOrganization, signOut } from './services/authService';
+import { createOrganization } from './services/authService';
 import { SignOutBtn } from './components/ui';
 import { NivaLogo } from './components/NivaLogo';
 
@@ -15,7 +15,7 @@ export default function OnboardingPage({ email, onCreated, onSignOut }) {
   const inputCls = 'w-full rounded-xl border border-border bg-white px-4 py-3 text-base text-ink placeholder:text-slate2/60 focus:outline-none focus:ring-2 focus:ring-green/30 focus:border-green transition-all';
 
   async function handleSignOut() {
-    try { await signOut(); } finally { onSignOut?.(); }
+    await onSignOut?.();
   }
 
   function handleStep1(e) {
