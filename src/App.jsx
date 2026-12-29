@@ -656,7 +656,7 @@ const emptyForm = {
 
 function newStay() {
   const joinDate = dateInIndia();
-  return { ...emptyForm, joinDate, rentDueDay: String(Math.min(Number(joinDate.slice(-2)), 28)) };
+  return { ...emptyForm, joinDate, rentDueDay: String(Math.min(Number(joinDate.slice(-2)), 30)) };
 }
 
 function newDayGuest() {
@@ -787,7 +787,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
         phone: localPhone,
         joinDate: prefill.joinDate ?? dateInIndia(),
         bookingId: prefill.bookingId ?? null,
-        rentDueDay: String(Math.min(Number((prefill.joinDate || dateInIndia()).slice(-2)), 28)),
+        rentDueDay: String(Math.min(Number((prefill.joinDate || dateInIndia()).slice(-2)), 30)),
         ...prefill.terms,
       });
       setAdvanceAlreadyPaid(Number(prefill.advanceAmount || 0));
@@ -877,7 +877,8 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
       setPhoneError('Select a room matching the requested AC preference.');
       return;
     }
-    const dueDay = Math.min(Number(form.rentDueDay || form.joinDate?.slice(8, 10) || 1), 28);
+    const dueDay = Number(form.rentDueDay);
+    if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 30) { setPhoneError('Choose a rent due day between 1 and 30.'); return; }
     const fee = Number(form.admissionFee || 0);
     const dep = Number(form.depositAmount || 0);
     const totalCharges = rent + fee + dep;
@@ -1099,25 +1100,25 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                       const d = e.target.value;
                       set('joinDate', d);
                       if(!bookingId)setCheckIn(false);
-                      if (!initialTenant && d) set('rentDueDay', String(Math.min(Number(d.slice(8, 10)), 28)));
+                      if (!initialTenant && d) set('rentDueDay', String(Math.min(Number(d.slice(8, 10)), 30)));
                     }}
                     className={inputCls}
                   />
                 </label>
                 <label className="block">
                   {prefill?.requestedRentDate&&<p className="mb-1 text-xs text-slate2">Submitted rent date: {prefill.requestedRentDate}. Review the billing day.</p>}
-                  <Label>Rent due day <span className="text-slate2 font-normal">(1–28)</span></Label>
+                  <Label>Rent due day <span className="text-slate2 font-normal">(1–30)</span></Label>
                   <input
                     required
                     type="number"
                     min="1"
-                    max="28"
+                    max="30"
                     value={form.rentDueDay}
-                    onChange={e => set('rentDueDay', String(Math.min(Number(e.target.value), 28)))}
+                    onChange={e => set('rentDueDay', e.target.value)}
                     className={`mt-1.5 ${inputCls}`}
                     placeholder="e.g. 5"
                   />
-                  <p className="mt-1 text-xs text-slate2">Repeats every month{initialTenant && canReviewCycle ? ". For changes involving payments, use the verified review below." : ""}</p>
+                  <p className="mt-1 text-xs text-slate2">Repeats monthly; in shorter months, due on the last day{initialTenant && canReviewCycle ? ". For changes involving payments, use the verified review below." : ""}</p>
                 </label>
               </div>
 
@@ -1268,7 +1269,7 @@ function TenantForm({ initialTenant, properties, defaultPropertyId, prefill, onS
                 disabled={!checkIn && (blocked || Number(payment) > 0)}
                 onClick={() => {
                   const d=checkIn?prefill.joinDate:dateInIndia();
-                  setForm(f=>({...f,joinDate:d,rentDueDay:String(Math.min(28,Number(d.slice(-2))))}));
+                  setForm(f=>({...f,joinDate:d,rentDueDay:String(Math.min(30,Number(d.slice(-2))))}));
                   setCheckIn(!checkIn);
                 }}>
                 {checkIn ? 'Back to booking' : blocked ? readiness : 'Ready to check in'}

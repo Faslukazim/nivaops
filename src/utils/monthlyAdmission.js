@@ -21,6 +21,6 @@ export function monthlyAdmissionPrefill(row, propertyId, today){
       'Job title or course':intake.title,
     },
     terms:{admissionFee:'500',depositAmount:'500',
-      ...(intake.rentDate?{rentDueDay:String(Math.min(Number(intake.rentDate.slice(-2)),28))}:{})}
+      ...(intake.rentDate?{rentDueDay:String(Math.min(Number(intake.rentDate.slice(-2)),30))}:{})}
   }
 }

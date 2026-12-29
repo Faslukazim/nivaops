@@ -93,7 +93,7 @@ export default function ResidentWelcome({pass}){
       <h2 className="flex items-center gap-2 font-semibold"><Clock3 size={20} strokeWidth={1.6} aria-hidden="true"/>Meal timings</h2>
       <p className="mt-1 text-xs text-[#566158]">On mess days, if meals are included in your stay.</p>
       <dl className="mt-2 divide-y divide-[#e6e4db] text-sm">{welcomeMeals.map(([label,time])=><div key={label} className="flex items-center justify-between gap-3 py-2"><dt className="text-[#566158]">{label}</dt><dd className="font-medium">{time}</dd></div>)}</dl>
-      {Number.isInteger(metadata?.rent_due_day)&&metadata.rent_due_day>=1&&metadata.rent_due_day<=31&&<p className="mt-3 border-t border-[#e6e4db] pt-3 text-sm"><strong>Monthly rent due day:</strong> {metadata.rent_due_day}{metadata.rent_due_day>28?' (check shorter months with StayB)':''}</p>}
+      {Number.isInteger(metadata?.rent_due_day)&&metadata.rent_due_day>=1&&metadata.rent_due_day<=31&&<p className="mt-3 border-t border-[#e6e4db] pt-3 text-sm"><strong>Monthly rent due day:</strong> {metadata.rent_due_day}{metadata.rent_due_day>28?' (last day in shorter months)':''}</p>}
     </div>
     <details className={card}>
       <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold"><ShieldCheck size={20} strokeWidth={1.6} aria-hidden="true"/>StayB house rules</summary>
