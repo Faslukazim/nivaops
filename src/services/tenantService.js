@@ -191,7 +191,7 @@ export async function createTenant(tenant) {
       ...input,
       depositAmount,
       admissionFee,
-      rentDueDay: input.rentDueDay ?? Math.min(Number(input.joinDate?.slice(8, 10) || 1), 28),
+      rentDueDay: input.rentDueDay ?? Math.min(Number(input.joinDate?.slice(8, 10) || 1), 30),
       moveInCollection: input.moveInCollection ?? (Number(input.monthlyRent) + admissionFee + depositAmount),
     },
   });

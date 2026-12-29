@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {dateInIndia} from '../utils/receiptDate';
-import {currentCoverage,renewalOnOrAfter,rentCycleBridge,verifiedCycleBill} from '../utils/rentCycleReview';
+import {currentCoverage,renewalBefore,renewalOnOrAfter,rentCycleBridge,verifiedCycleBill} from '../utils/rentCycleReview';
 import {fetchTenantPaymentHistory} from '../services/paymentService';
 import {supabase} from '../lib/supabase';
 const fmt=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(Number(n));
@@ -19,12 +19,11 @@ export function verifiedReceiptEvidence(bill,coverage,note=''){
  const extra=String(note||'').trim();
  return base+(extra? ' Note: '+extra.slice(0,Math.max(0,500-base.length-7)):'');
 }
-export function historicalRentBridge(coverage,oldDay,rent){
- if(!coverage||!Number.isInteger(Number(oldDay))||Number(oldDay)<1||Number(oldDay)>28)return null;
+export function historicalRentBridge(coverage,oldDay,newDay,rent){
+ if(!coverage||!Number.isInteger(Number(oldDay))||Number(oldDay)<1||Number(oldDay)>30)return null;
  const d=new Date(coverage.start+'T00:00:00Z');if(!Number.isFinite(d.getTime()))return null;
- let prior=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),Number(oldDay)));
- if(prior>=d)prior=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()-1,Number(oldDay)));
- const result=rentCycleBridge({start:prior.toISOString().slice(0,10),oldDay,newDay:d.getUTCDate(),rent});
+ const prior=renewalOnOrAfter(coverage.start,oldDay)===coverage.start?coverage.start:renewalBefore(coverage.start,oldDay);
+ const result=rentCycleBridge({start:prior,oldDay,newDay,rent});
  return result?.end===coverage.start?result:null;
 }
 const methodOptions=['UPI','Cash','Bank transfer','Other'];
@@ -39,12 +38,12 @@ export default function RentCycleReview({tenant,onApplied}){
  useEffect(()=>{if(!open)return;let mounted=true;setRows(null);fetchTenantPaymentHistory(tenant.id).then(r=>{if(mounted)setRows(r);}).catch(()=>{if(mounted)setRows(false);});return()=>{mounted=false;};},[open,tenant.id,retry]);
  const coverage=currentCoverage(today,day), changed=Number(day)!==oldDay, bill=verifiedCycleBill(rows,tenant.occupancyId,today,tenant.monthlyRent);
  const bridge=rentCycleBridge({start,oldDay,newDay:day,rent:tenant.monthlyRent});
- const historical=historicalRentBridge(coverage,oldDay,tenant.monthlyRent);
+ const historical=historicalRentBridge(coverage,oldDay,day,tenant.monthlyRent);
  const receiptPaidDate=bill&&Number.isFinite(Date.parse(bill.paid_at))?dateInIndia(new Date(bill.paid_at)):'';
  const actual=Number(extraAmount);
  const needsReceipt=extraDecision==='received';
  const rentReceiptOnly=bill&&Number(bill.amount_collected)+Number(bill.partial_total||0)===Number(tenant.monthlyRent);
- const validExtra=needsReceipt?rentReceiptOnly&&Number.isFinite(actual)&&actual>0&&actual<=Number(tenant.monthlyRent)&&Math.abs(actual*100-Math.round(actual*100))<0.00001&&extraDate>='2026-12-01'&&extraDate<=today&&methodOptions.includes(extraMethod):['not_required','already_recorded'].includes(extraDecision);
+ const validExtra=historical?.nights===0?extraDecision==='not_required':needsReceipt?rentReceiptOnly&&Number.isFinite(actual)&&actual>0&&actual<=Number(tenant.monthlyRent)&&Math.abs(actual*100-Math.round(actual*100))<0.00001&&extraDate>='2026-12-01'&&extraDate<=today&&methodOptions.includes(extraMethod):['not_required','already_recorded'].includes(extraDecision);
  const cleanEvidence=verifiedReceiptEvidence(bill,coverage,note);
  useEffect(()=>{setExtraDecision('');setExtraAmount('');setExtraDate('');setExtraMethod('');setExtraRef('');},[mode,day,bill?.id,bill?.paid_at,historical?.amount]);
  function chooseExtra(decision){
@@ -66,7 +65,7 @@ export default function RentCycleReview({tenant,onApplied}){
  <summary className="cursor-pointer font-semibold">Change rent date</summary>
  {open&&<div className="mt-3 space-y-3">
  <p className="text-xs text-slate2">Currently due on day {oldDay}.</p>
- <label className="block">New rent day<input className="mt-1 block w-full rounded-lg border border-border bg-white p-2" type="number" min="1" max="28" value={day} onChange={e=>setDay(e.target.value)}/></label>
+ <label className="block">New rent day<input className="mt-1 block w-full rounded-lg border border-border bg-white p-2" type="number" min="1" max="30" value={day} onChange={e=>setDay(e.target.value)}/></label>
  <fieldset className="space-y-2"><legend className="font-semibold">Payment status</legend>
  <label className="flex gap-2"><input type="radio" checked={mode==='already'} onChange={()=>setMode('already')}/>Already paid for new cycle</label>
  <label className="flex gap-2"><input type="radio" checked={mode==='fromNow'} onChange={()=>setMode('fromNow')}/>Plan a future change</label>
@@ -85,13 +84,13 @@ export default function RentCycleReview({tenant,onApplied}){
  {historical&&<div className="space-y-3 rounded-lg border border-border bg-white p-3">
  <div>
  <p className="font-semibold">Rent-cycle adjustment</p>
- <p className="text-xs text-slate2">{displayDate(historical.start)} – {displayDate(coveredThrough(historical.end))} · {historical.nights} nights</p>
+ <p className="text-xs text-slate2">{historical.nights===0?'Same due date in this month':`${displayDate(historical.start)} – ${displayDate(coveredThrough(historical.end))} · ${historical.nights} nights`}</p>
  <p className="mt-1 font-semibold">Calculated difference {fmt(historical.amount)}</p>
  <p className="text-xs text-slate2">Monthly rent ÷ 30 × nights. Record only the amount actually received.</p>
  </div>
  <fieldset className="space-y-2"><legend className="font-semibold">Was the difference collected?</legend>
- <label className="flex gap-2"><input type="radio" checked={extraDecision==='received'} onChange={()=>chooseExtra('received')}/>Yes, record extra payment</label>
- <label className="flex gap-2"><input type="radio" checked={extraDecision==='already_recorded'} onChange={()=>chooseExtra('already_recorded')}/>Already recorded separately</label>
+ {historical.nights>0&&<><label className="flex gap-2"><input type="radio" checked={extraDecision==='received'} onChange={()=>chooseExtra('received')}/>Yes, record extra payment</label>
+ <label className="flex gap-2"><input type="radio" checked={extraDecision==='already_recorded'} onChange={()=>chooseExtra('already_recorded')}/>Already recorded separately</label></>}
  <label className="flex gap-2"><input type="radio" checked={extraDecision==='not_required'} onChange={()=>chooseExtra('not_required')}/>No additional payment required</label>
  </fieldset>
  {needsReceipt&&<>

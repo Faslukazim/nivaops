@@ -5,16 +5,24 @@ const parse = value => {
  return d.toISOString().slice(0,10)===value?d:null;
 };
 const iso = d => d.toISOString().slice(0,10);
-const validDay=d=>Number.isInteger(Number(d))&&Number(d)>=1&&Number(d)<=28;
-const dayAt=(d,day,offset=0)=>new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+offset,Number(day)));
+const validDay=d=>Number.isInteger(Number(d))&&Number(d)>=1&&Number(d)<=30;
+const dayAt=(d,day,offset=0)=>{
+ const year=d.getUTCFullYear(),month=d.getUTCMonth()+offset;
+ const last=new Date(Date.UTC(year,month+1,0)).getUTCDate();
+ return new Date(Date.UTC(year,month,Math.min(Number(day),last)));
+};
+export function renewalBefore(date,day){
+ const d=parse(date); if(!d||!validDay(day))return '';
+ const r=dayAt(d,day); return iso(r>=d?dayAt(d,day,-1):r);
+}
 export function renewalOnOrAfter(today,day){
  const d=parse(today); if(!d||!validDay(day))return '';
  const r=dayAt(d,day);return iso(r<d?dayAt(d,day,1):r);
 }
 export function rentCycleBridge({start,oldDay,newDay,rent}){
  const d=parse(start),r=Number(rent);
- if(!d||!validDay(oldDay)||!validDay(newDay)||d.getUTCDate()!==Number(oldDay)||Number(oldDay)===Number(newDay)||!Number.isFinite(r)||r<=0)return null;
- const same=dayAt(d,newDay),end=same>d?same:dayAt(d,newDay,1);
+ if(!d||!validDay(oldDay)||!validDay(newDay)||dayAt(d,oldDay).getTime()!==d.getTime()||Number(oldDay)===Number(newDay)||!Number.isFinite(r)||r<=0)return null;
+ const same=dayAt(d,newDay),end=same>=d?same:dayAt(d,newDay,1);
  const nights=(end-d)/86400000;
  return {start,end:iso(end),nights,amount:Math.round(r*nights/30*100)/100,sameMonth:d.getUTCMonth()===end.getUTCMonth()};
 }
