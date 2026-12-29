@@ -19,7 +19,9 @@ export function readResidentPass(){
 const card='rounded-2xl border border-[#dcded4] bg-[#fffefa] p-4'
 const support='https://wa.me/919633310117?text='+encodeURIComponent('Hi StayB, I need help with my stay.')
 
-export function ResidentHome({profile,pass,onMeals,onSignOut}){
+export function ResidentHome({profile,pass,googleAccount=false,onMeals,onSignOut,onGoogle,onRent,ledger}){
+  const [connecting,setConnecting]=useState(false),[connectError,setConnectError]=useState('')
+  async function connect(){if(connecting||!onGoogle)return;setConnecting(true);setConnectError('');try{await onGoogle()}catch{setConnectError('Unable to connect Google. Please try again.');setConnecting(false)}}
   const first=profile.name?.trim().split(/\s+/)[0]||'there'
   const details=[
     [MapPin,'Property',profile.building],
@@ -49,14 +51,17 @@ export function ResidentHome({profile,pass,onMeals,onSignOut}){
       {profile.food===true&&<button type="button" onClick={onMeals} className={card+' flex min-h-16 w-full items-center gap-3 text-left'}>
         <Utensils size={23} strokeWidth={1.6} aria-hidden="true"/><span className="flex-1"><strong className="block">Meals</strong><span className="text-xs text-[#566158]">Menu, skip or pack</span></span><ChevronRight size={19} aria-hidden="true"/>
       </button>}
-      {profile.test!==true&&pass&&<ResidentWelcome key={[profile.building,profile.room,profile.bed].join('|')} pass={pass}/>}
+      {profile.test!==true&&onGoogle&&<div className={card}><button type="button" disabled={connecting} onClick={connect} className="min-h-11 w-full rounded-xl border border-[#dcded4] px-3 text-sm font-semibold">{connecting?'Connecting…':'Connect with Google'}</button>{connectError&&<p role="alert" className="mt-2 text-sm">{connectError}</p>}</div>}
+      {googleAccount&&ledger?.rentAvailable!==true&&<p className={card+' text-sm text-[#566158]'}>Rent & receipts are not available yet. Contact StayB for payment details.</p>}
+      {googleAccount&&ledger?.rentAvailable===true&&onRent&&<button type="button" onClick={onRent} className={card+' flex min-h-16 w-full items-center gap-3 text-left'}><strong className="flex-1">Rent & receipts</strong><ChevronRight size={19} aria-hidden="true"/></button>}
+      {profile.test!==true&&(pass||googleAccount)&&<ResidentWelcome key={[googleAccount?'account':'pass',profile.building,profile.room,profile.bed].join('|')} pass={pass} googleAccount={googleAccount}/>}
       <a href={support} className={card+' flex min-h-16 items-center gap-3'}><MessageCircle size={23} strokeWidth={1.6} aria-hidden="true"/><span className="flex-1"><strong className="block">StayB support</strong><span className="text-xs text-[#566158]">+91 96333 10117 · WhatsApp</span></span><ChevronRight size={19} aria-hidden="true"/></a>
       <p className="text-center text-xs text-[#566158]">StayB Hostels · Powered by NivaOps</p>
     </section>
   </main>
 }
 
-export default function ResidentPortal({pass,renderMeals,onExit}){
+export default function ResidentPortal({pass,renderMeals,onExit,onGoogle}){
   const [profile,setProfile]=useState(null)
   const [loading,setLoading]=useState(true)
   const [error,setError]=useState('')
@@ -90,5 +95,5 @@ export default function ResidentPortal({pass,renderMeals,onExit}){
     <div className={card}>{loading?<p role="status">Checking your stay…</p>:<><p role="alert">{error}</p><a className="mt-4 block min-h-11 text-sm font-semibold underline" href={support}>Contact StayB</a><button type="button" className="min-h-11 text-sm underline" onClick={signOut}>Sign out</button></>}</div>
   </section></main>
   if(page==='meals'&&profile.food===true)return renderMeals({residentPass:pass,onBack:()=>setPage('home'),onSignOut:signOut})
-  return <ResidentHome profile={profile} pass={pass} onMeals={()=>setPage('meals')} onSignOut={signOut}/>
+  return <ResidentHome profile={profile} pass={pass} onGoogle={onGoogle} onMeals={()=>setPage('meals')} onSignOut={signOut}/>
 }

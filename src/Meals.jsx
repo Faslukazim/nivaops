@@ -4,6 +4,7 @@ import {Sunrise,Sun,Moon,Check} from 'lucide-react'
 import {supabase} from './lib/supabase'
 import {dateInIndia} from './utils/receiptDate'
 import ResidentPortal,{readResidentPass} from './ResidentHome'
+import ResidentGooglePortal,{ResidentLoginScreen,beginResidentGoogle} from './ResidentGoogle'
 import './styles.css'
 
 const staff=document.body.dataset.portal==='kitchen'
@@ -70,8 +71,8 @@ function Service({log,meal,save,t,busy}){
   </details>
 }
 
-function Meals({residentPass,onBack,onSignOut}={}){
-  const [pass,setPass]=useState(()=>residentPass||getPass())
+function Meals({residentPass,googleAccount=false,onBack,onSignOut}={}){
+  const [pass,setPass]=useState(()=>googleAccount?'account':residentPass||getPass())
   const [ml,language]=useState(false)
   const [today,tick]=useState(()=>dateInIndia())
   const [date,pick]=useState(()=>dateInIndia())
@@ -100,7 +101,7 @@ function Meals({residentPass,onBack,onSignOut}={}){
     async function read(){
       const id=seq.current
       try{
-        const {data,error}=await supabase.rpc('stayb_meals',{pass,kitchen:staff,service_day:date})
+        const {data,error}=googleAccount?await supabase.rpc('stayb_resident_google_meals',{service_day:date}):await supabase.rpc('stayb_meals',{pass,kitchen:staff,service_day:date})
         if(!active||seq.current!==id)return
         if(error)throw error
         set({...data,date});fail('')
@@ -115,7 +116,7 @@ function Meals({residentPass,onBack,onSignOut}={}){
     seq.current++
     wait(true);fail('');mark(null)
     try{
-      const {data,error}=await supabase.rpc('stayb_meals',{pass,kitchen:staff,service_day:date,change_data:change})
+      const {data,error}=googleAccount?await supabase.rpc('stayb_resident_google_meals',{service_day:date,change_data:change}):await supabase.rpc('stayb_meals',{pass,kitchen:staff,service_day:date,change_data:change})
       if(error)throw error
       set({...data,date});mark(change.meal)
       return true
@@ -186,9 +187,48 @@ function Meals({residentPass,onBack,onSignOut}={}){
   </main>
 }
 
-function PortalEntry(){
+function InviteEntry(){
   const [residentPass,setResidentPass]=useState(()=>staff?null:readResidentPass())
   return residentPass?<ResidentPortal pass={residentPass} renderMeals={props=><Meals {...props}/>} onExit={()=>{sessionStorage.removeItem(key);setResidentPass(null)}}/>:<Meals/>
 }
 
+function GoogleEntry({pilot=false}){
+  const [legacy]=useState(()=>new URLSearchParams(location.hash.slice(1)).has('pass'))
+  const [legacyStored]=useState(()=>!!sessionStorage.getItem(key))
+  const [freshInvite]=useState(()=>new URLSearchParams(location.hash.slice(1)).has('resident'))
+  const [residentPass,setResidentPass]=useState(()=>staff?null:readResidentPass())
+  const [session,setSession]=useState(undefined)
+  const [basic,setBasic]=useState(freshInvite)
+  useEffect(()=>{
+    if(staff||legacy)return
+    if(!supabase){setSession(null);return}
+    let active=true
+    supabase.auth.getSession().then(({data})=>{if(active)setSession(data.session??null)}).catch(()=>{if(active)setSession(null)})
+    const {data}=supabase.auth.onAuthStateChange((_event,value)=>{if(active)setSession(value??null)})
+    return ()=>{active=false;data.subscription.unsubscribe()}
+  },[legacy])
+  const exit=()=>{if(basic&&session)supabase.auth.signOut({scope:'local'}).catch(()=>{});sessionStorage.removeItem(key);sessionStorage.removeItem('stayb-resident-portal');setResidentPass(null);setSession(null);setBasic(false)}
+  if(staff||legacy)return <Meals/>
+  if(session===undefined)return <main className="min-h-screen bg-[#efeadf] p-6 text-[#17221a]" role="status">Loading My StayB…</main>
+  if(session&&(!basic||pilot)&&(!pilot||sessionStorage.getItem('stayb-google-pilot')==='1'))return <ResidentGooglePortal key={session.user.id} pass={pilot?null:residentPass} pilot={pilot} renderMeals={props=><Meals {...props}/>} onExit={exit} onBasic={pilot?undefined:()=>setBasic(true)}/>
+  if(residentPass&&!pilot)return <ResidentPortal pass={residentPass} renderMeals={props=><Meals {...props}/>} onExit={exit} onGoogle={()=>beginResidentGoogle(true)}/>
+  if(legacyStored&&sessionStorage.getItem(key))return <Meals/>
+  return <ResidentLoginScreen pilot={pilot}/>
+}
+
+function PortalEntry(){
+  const [pilot]=useState(()=>!staff&&(new URLSearchParams(location.search).has('google_test')||sessionStorage.getItem('stayb-google-pilot')==='1'))
+  const [enabled,setEnabled]=useState(false)
+  const [loading,setLoading]=useState(!staff)
+  useEffect(()=>{
+    if(staff||!supabase){setLoading(false);return}
+    let active=true
+    supabase.rpc('stayb_resident_google_enabled').then(({data,error})=>{if(active&&!error)setEnabled(data===true)}).catch(()=>{}).finally(()=>{if(active)setLoading(false)})
+    return ()=>{active=false}
+  },[])
+  if(staff)return <InviteEntry/>
+  if(pilot)return <GoogleEntry pilot/>
+  if(loading)return <main className="min-h-screen bg-[#efeadf] p-6 text-[#17221a]" role="status">Loading My StayB…</main>
+  return enabled?<GoogleEntry/>:<InviteEntry/>
+}
 createRoot(document.getElementById('root')).render(<PortalEntry/>)
