@@ -2,6 +2,7 @@ import GoodwillRefundPanel from './components/GoodwillRefundPanel';
 import RentCycleReview from './components/RentCycleReview';
 import {StaffPermissionEditor,useFinanceAccess} from './FinanceControls';
 import {hasWorkspaceRight,workspacePages} from './utils/workspaceAccess';
+import {temporaryPassword,NEW_PASSWORD_MIN} from './utils/authRecovery';
 import { nextTenantPanel } from './utils/tenantPanels';
 import { payee, number } from './utils/staybMessage';
 import ShortStayRelocation from './components/ShortStayRelocation';
@@ -20,7 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useToast } from './lib/toast.jsx';
 import {
-  BarChart2, BedDouble, Camera, CheckCircle2, ChevronDown, ChevronRight,
+  BarChart2, BedDouble, Camera, CheckCircle2, ChevronDown, ChevronRight, Eye, EyeOff,
   DoorOpen, Home, Loader2, LogOut, MessageCircle, MoreHorizontal, MoreVertical, Pencil, Plus, ReceiptText, RotateCcw, Save, Search, ShieldCheck, Sparkles, Trash2, UserPlus, Users, X,
 } from 'lucide-react';
 import { createTenant, moveTenant, vacateTenant, giveVacateNotice, cancelVacateNotice, undoVacate, fetchTenants, fetchVacatedTenants, fetchMovedOutThisMonth, forfeitDeposit, returnDeposit, updateTenant, fetchDepositSettlementsForMonth } from './services/tenantService';
@@ -1954,6 +1955,7 @@ export function TeamSettings({ organizationId }) {
   const [error, setError] = useState('');
   const [removingId, setRemovingId] = useState(null);
   const [pendingRemoval,setPendingRemoval]=useState(null);
+  const [revealPassword,setRevealPassword]=useState(false);
   const [loadError,setLoadError]=useState('');
   const {access,reload:reloadAccess}=useFinanceAccess(organizationId,true);
 
@@ -1972,13 +1974,13 @@ export function TeamSettings({ organizationId }) {
     e.preventDefault();
     setError('');
     if (!form.email.trim() || !form.password) { setError('Email and password are required.'); return; }
-    if (form.password.length < 10) { setError('Use a temporary password with at least 10 characters.'); return; }
+    if (form.password.length < NEW_PASSWORD_MIN || form.password.length>128) { setError('Use a temporary password with 10–128 characters.'); return; }
     setSaving(true);
     try {
       const { inviteTeamMember } = await import('./services/authService');
       await inviteTeamMember({ organizationId, email: form.email.trim(), password: form.password, role: form.role });
       setForm({ email: '', password: '', role: 'staff' });
-      setInviting(false);
+      setRevealPassword(false);setInviting(false);
       load();
       toast.success(`${form.email.trim()} added as ${ROLE_LABEL[form.role].toLowerCase()}`);
     } catch (err) {
@@ -2054,15 +2056,16 @@ export function TeamSettings({ organizationId }) {
               />
             </label>
             <label className="block">
-              <Label>Temporary Password</Label>
-              <input
-                type="password" autoComplete="new-password" minLength={10} required
+              <Label>Temporary password</Label>
+              <div className="relative mt-1.5"><input
+                type={revealPassword?'text':'password'} autoComplete="new-password" minLength={NEW_PASSWORD_MIN} maxLength={128} required
                 value={form.password}
                 onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
                 placeholder="At least 10 characters"
-                className="mt-1.5 w-full rounded-lg border border-border px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ink/20 focus:border-ink"
-              />
+                className="w-full min-h-11 rounded-xl border border-border px-3 pr-12 text-sm focus:outline-none focus:ring-2 focus:ring-tint/20"
+              /><button type="button" aria-label={revealPassword?'Hide temporary password':'Show temporary password'} className="absolute inset-y-0 right-0 grid w-11 place-items-center text-slate2" onClick={()=>setRevealPassword(v=>!v)}>{revealPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div>
             </label>
+            <div className="flex flex-wrap gap-2"><Btn type="button" variant="secondary" size="sm" onClick={()=>{setForm(f=>({...f,password:temporaryPassword()}));setRevealPassword(true);}}>Generate strong password</Btn><Btn type="button" variant="secondary" size="sm" disabled={!form.password} onClick={async()=>{try{await navigator.clipboard.writeText(form.password);toast.success('Password copied. Share privately.');}catch{toast.error('Copy unavailable. Reveal and copy manually.');}}}>Copy password</Btn></div>
             <label className="block">
               <Label>Role</Label>
               <div className="mt-1.5 flex rounded-lg border border-border overflow-hidden text-sm font-semibold">
@@ -2080,7 +2083,7 @@ export function TeamSettings({ organizationId }) {
             </label>
             <p className="text-xs text-slate2">New accounts start with no permissions. You can set their access after creation.</p>
             <div className="flex gap-2">
-              <Btn variant="secondary" className="flex-1 justify-center" onClick={() => { setInviting(false); setError(''); setForm({email:'',password:'',role:'staff'}); }}>Cancel</Btn>
+              <Btn variant="secondary" className="flex-1 justify-center" onClick={() => { setInviting(false); setError(''); setRevealPassword(false);setForm({email:'',password:'',role:'staff'}); }}>Cancel</Btn>
               <Btn variant="primary" className="flex-1 justify-center" disabled={saving} {...{ type: 'submit' }}>
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Add Member'}
               </Btn>

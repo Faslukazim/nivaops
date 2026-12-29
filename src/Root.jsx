@@ -1,6 +1,8 @@
 import { useEffect, useState, useCallback, useRef, lazy, Suspense } from 'react';
 import { Loader2, X, Download, Share } from 'lucide-react';
-import { hasSupabaseConfig } from './lib/supabase';
+import { hasSupabaseConfig,initialAuthRedirect } from './lib/supabase';
+import PasswordRecoveryPage from './PasswordRecoveryPage';
+import {clearRecoveryMarker,getRecoveryMarker,rememberRecovery} from './utils/authRecovery';
 import { getSession, onAuthChange, fetchMemberships, signIn, signOut as endAuthSession } from './services/authService';
 import {useToast} from './lib/toast.jsx';
 import {useFinanceAccess} from './FinanceControls';
@@ -155,6 +157,10 @@ function RootContent() {
   const [selectedOrg,setSelectedOrg]=useState(null);
   const toast=useToast();
   const signOutRunning=useRef(false);
+  const [recoveryUser,setRecoveryUser]=useState(getRecoveryMarker);
+  const [recoveryPending,setRecoveryPending]=useState(()=>initialAuthRedirect.recovery&&!getRecoveryMarker());
+  const [recoveryProblem,setRecoveryProblem]=useState(false);
+  const [authNotice,setAuthNotice]=useState(()=>initialAuthRedirect.linkError?'This sign-in or recovery link is no longer valid. Please request another one.':'');
 
   const [demoLoading, setDemoLoading] = useState(false);
 
@@ -187,8 +193,15 @@ function RootContent() {
     if (!hasSupabaseConfig) return;
     let active = true;
     let receivedAuthEvent = false;
-    function applySession(nextSession) {
+    function applySession(nextSession,event) {
       const nextUserId = nextSession?.user?.id ?? null;
+      if(nextUserId&&(event==='PASSWORD_RECOVERY'||initialAuthRedirect.matchesRecoverySession(nextSession))){
+        rememberRecovery(nextUserId);setRecoveryUser(nextUserId);setRecoveryPending(false);setRecoveryProblem(false);setMemberships(undefined);
+      }else if(event==='SIGNED_OUT'){
+        clearRecoveryMarker();setRecoveryUser(null);setRecoveryPending(false);setRecoveryProblem(false);
+      }else if(getRecoveryMarker()&&getRecoveryMarker()!==nextUserId){
+        clearRecoveryMarker();setRecoveryUser(null);setRecoveryPending(false);setRecoveryProblem(true);
+      }
       if (authUserId.current !== nextUserId) {
         authUserId.current = nextUserId;
         setMemberships(undefined);
@@ -201,20 +214,24 @@ function RootContent() {
     getSession()
       .then(s => { if (active && !receivedAuthEvent) applySession(s); })
       .catch(() => { if (active && !receivedAuthEvent) applySession(null); });
-    const unsub = onAuthChange(s => {
+    const unsub = onAuthChange((s,event) => {
       if (!active) return;
       receivedAuthEvent = true;
-      applySession(s);
+      applySession(s,event);
     });
     return () => { active = false; unsub(); };
   }, []);
 
   useEffect(() => {
     if (!hasSupabaseConfig) return;
-    if (session && memberships === undefined) loadMemberships();
-  }, [session, memberships, loadMemberships]);
+    if (session && memberships === undefined&&!recoveryPending&&!recoveryUser&&!recoveryProblem) loadMemberships();
+  }, [session, memberships, loadMemberships,recoveryPending,recoveryUser,recoveryProblem]);
 
-  useEffect(()=>{if(!session?.user?.id)return;const check=()=>{if(document.visibilityState==='visible')loadMemberships();};window.addEventListener('focus',check);return()=>window.removeEventListener('focus',check);},[session?.user?.id,loadMemberships]);
+  useEffect(()=>{if(!session?.user?.id||recoveryPending||recoveryUser||recoveryProblem)return;const check=()=>{if(document.visibilityState==='visible')loadMemberships();};window.addEventListener('focus',check);return()=>window.removeEventListener('focus',check);},[session?.user?.id,loadMemberships,recoveryPending,recoveryUser,recoveryProblem]);
+  useEffect(()=>{if(!recoveryPending||session===undefined)return;const timer=setTimeout(()=>{setRecoveryPending(false);setRecoveryProblem(true);},3000);return()=>clearTimeout(timer);},[recoveryPending,session]);
+  const signOut = async ({allDevices=false}={}) => { if(signOutRunning.current)return false;signOutRunning.current=true;try { await endAuthSession({scope:allDevices?'global':'local'}); authUserId.current=null;clearRecoveryMarker();setRecoveryUser(null);setRecoveryPending(false);setRecoveryProblem(false);setSession(null);setMemberships(undefined);setSelectedOrg(null);setShowAuth(true);setAdminMode(false);return true; } catch(e) { toast.error('Could not sign out. Please retry.');return false; } finally {signOutRunning.current=false;} };
+  const finishReset=async()=>{if(await signOut({allDevices:true}))setAuthNotice('Password updated. Sign in with your new password.');};
+  const closeFailedRecovery=async()=>{if(session){await signOut();}else{clearRecoveryMarker();setRecoveryUser(null);setRecoveryPending(false);setRecoveryProblem(false);setShowAuth(true);}setAuthNotice('Request a new password reset link from the sign-in screen.');};
 
   if (pgCity !== null) {
     return <ListingPage city={pgCity} />;
@@ -222,7 +239,9 @@ function RootContent() {
 
   if (!hasSupabaseConfig) return <App />;
 
-  if (session === undefined) return <FullScreenLoader />;
+  if (session === undefined||recoveryPending) return <FullScreenLoader />;
+  if(recoveryProblem||(recoveryUser&&session?.user?.id!==recoveryUser)) return <div className="min-h-screen today-deck grid place-items-center p-4"><div className="w-full max-w-sm rounded-[22px] border border-border bg-white p-6 space-y-3 text-center"><NivaLogo size={48} className="mx-auto"/><h1 className="text-xl font-bold">Reset link unavailable</h1><p className="text-sm text-slate2">The password recovery session could not be verified. Please request a new link.</p><Btn className="w-full justify-center" onClick={closeFailedRecovery}>Back to sign in</Btn></div></div>;
+  if(recoveryUser&&session?.user?.id===recoveryUser)return <PasswordRecoveryPage email={session.user.email} onFinish={finishReset} onCancel={()=>signOut()}/>;
 
   // ── Not signed in ──────────────────────────────────────────────────────────
   if (!session) {
@@ -230,6 +249,7 @@ function RootContent() {
       return (
         <AuthPage
           onAuthed={setSession}
+          notice={authNotice}
           onBack={() => setShowAuth(false)}
         />
       );
@@ -246,7 +266,6 @@ function RootContent() {
   // ── Signed in — loading memberships ────────────────────────────────────────
   if (memberships === undefined) return <FullScreenLoader />;
 
-  const signOut = async () => { if(signOutRunning.current)return;signOutRunning.current=true;try { await endAuthSession({scope:'local'}); authUserId.current=null;setSession(null);setMemberships(undefined);setSelectedOrg(null);setShowAuth(true);setAdminMode(false); } catch(e) { toast.error('Could not sign out. Please retry.'); } finally {signOutRunning.current=false;} };
 
   if (rentBill) return <RentBillPage key={session.user.id + rentBill} id={rentBill} />;
   if (rentDraft) return <RentDraftPage key={session.user.id + rentDraft} id={rentDraft} />;
