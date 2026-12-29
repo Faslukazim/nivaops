@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { Loader2, Mail, Lock, ArrowRight, ArrowLeft } from 'lucide-react';
-import { signIn, signInWithGoogle } from './services/authService';
+import { useEffect, useState } from 'react';
+import { Loader2, Mail, Lock, ArrowRight, ArrowLeft, Eye, EyeOff, CheckCircle2 } from 'lucide-react';
+import { signIn, signInWithGoogle, requestPasswordReset } from './services/authService';
 import { Btn } from './components/ui';
 import { NivaLogo } from './components/NivaLogo';
 
@@ -24,11 +24,20 @@ function NivaOpsMark() {
   );
 }
 
-export default function AuthPage({ onAuthed, onBack }) {
+export default function AuthPage({ onAuthed, onBack, notice }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showPassword,setShowPassword]=useState(false);
+  const [mode,setMode]=useState('login');
+  const [resetSent,setResetSent]=useState(false);
+  const [cooldownUntil,setCooldownUntil]=useState(0);
+  const [now,setNow]=useState(Date.now);
+  const seconds=Math.max(0,Math.ceil((cooldownUntil-now)/1000));
+  useEffect(()=>{if(!cooldownUntil)return;const timer=setInterval(()=>{const tick=Date.now();setNow(tick);if(tick>=cooldownUntil)setCooldownUntil(0);},1000);return()=>clearInterval(timer);},[cooldownUntil]);
+  function toggleRecovery(next){setMode(next);setError('');setPassword('');setShowPassword(false);setResetSent(false);}
+  async function handleRecovery(e){e.preventDefault();if(busy||seconds>0)return;setError('');setBusy(true);try{await requestPasswordReset(email);setResetSent(true);setNow(Date.now());setCooldownUntil(Date.now()+60000);}catch(err){if(['user_not_found','email_not_confirmed'].includes(err?.code)){setResetSent(true);setNow(Date.now());setCooldownUntil(Date.now()+60000);return;}const cooldown=err?.status===429||String(err?.code||'').includes('rate_limit');setError(cooldown?'Please wait a minute before trying again.':'Could not request a reset link right now. You can sign in with Google or contact your workspace owner.');if(cooldown){setNow(Date.now());setCooldownUntil(Date.now()+60000);}}finally{setBusy(false);}}
 
   async function handleGoogle() {
     setError('');
@@ -37,7 +46,7 @@ export default function AuthPage({ onAuthed, onBack }) {
       await signInWithGoogle();
       // OAuth redirect — page will reload on return
     } catch (err) {
-      setError(err.message || 'Google sign-in failed.');
+      setError('Google sign-in could not start. Please try again or use email.');
       setBusy(false);
     }
   }
@@ -52,7 +61,7 @@ export default function AuthPage({ onAuthed, onBack }) {
       const session = await signIn(email, password);
       onAuthed?.(session);
     } catch (err) {
-      setError(err.message || 'Incorrect email or password.');
+      setError(err?.status===429?'Too many attempts. Please wait and try again.':'Could not sign in. Check your email and password, or use Google.');
     } finally {
       setBusy(false);
     }
@@ -85,20 +94,27 @@ export default function AuthPage({ onAuthed, onBack }) {
           </button>
         )}
 
-        <div className="mb-8 flex justify-center">
+        <div className="mb-6 flex justify-center">
           <NivaOpsMark />
         </div>
 
         <div className="rounded-[22px] bg-white shadow-card p-5 sm:p-8">
-          <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink text-center">Welcome back</h1>
-          <p className="mt-1 text-sm text-slate2 text-center">Sign in to your NivaOps workspace.</p>
+          <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink text-center">{mode==='recovery'?'Reset password':'Welcome back'}</h1>
+          <p className="mt-1 text-sm text-slate2 text-center">{mode==='recovery'?'Enter the email used for your NivaOps account.':'Sign in to your NivaOps workspace.'}</p>
 
           {error && (
-            <div className="mt-4 rounded-lg border border-coral/30 bg-coral/5 px-3 py-2.5 text-sm text-coral">
+            <div role="alert" className="mt-4 rounded-lg border border-coral/30 bg-coral/5 px-3 py-2.5 text-sm text-coral">
               {error}
             </div>
           )}
 
+          {notice&&mode==='login'&&<p role="status" className="mt-4 rounded-xl border border-border bg-mist p-3 text-sm text-ink">{notice}</p>}
+          {mode==='recovery' ? <form onSubmit={handleRecovery} className="mt-5 space-y-3">
+            {resetSent&&<p role="status" className="flex items-start gap-2 rounded-xl border border-border bg-mist p-3 text-sm text-ink"><CheckCircle2 size={18} className="shrink-0 text-leaf"/>If this account can receive reset mail, a link will arrive shortly. Check spam too.</p>}
+            <label className="block"><span className="text-xs font-semibold text-slate2">Email</span><input type="email" autoComplete="email" required autoCapitalize="none" value={email} onChange={e=>{setEmail(e.target.value);setResetSent(false);setError('');}} className="mt-1.5 min-h-11 w-full rounded-xl border border-border bg-white px-3 text-sm" placeholder="you@example.com"/></label>
+            <Btn type="submit" className="min-h-11 w-full justify-center" disabled={busy||seconds>0}>{busy?'Requesting…':seconds>0?`Try again in ${seconds}s`:resetSent?'Resend reset link':'Send reset link'}</Btn>
+            <button type="button" disabled={busy} onClick={()=>toggleRecovery('login')} className="w-full min-h-11 text-sm font-semibold text-ink">Back to sign in</button>
+          </form>:<>
           <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-3">
             <label className="block">
               <span className="text-2xs font-semibold uppercase tracking-widest text-slate2">Email</span>
@@ -107,7 +123,7 @@ export default function AuthPage({ onAuthed, onBack }) {
                 <input
                   type="email"
                   required
-                  autoComplete="email"
+                  autoComplete="email" autoCapitalize="none" spellCheck={false}
                   value={email}
                   onChange={e => setEmail(e.target.value)}
                   className={inputCls}
@@ -116,21 +132,22 @@ export default function AuthPage({ onAuthed, onBack }) {
               </div>
             </label>
 
-            <label className="block">
-              <span className="text-2xs font-semibold uppercase tracking-widest text-slate2">Password</span>
+            <div>
+              <div className="flex items-center justify-between gap-2"><label htmlFor="login-password" className="text-2xs font-semibold uppercase tracking-widest text-slate2">Password</label><button type="button" disabled={busy} onClick={()=>toggleRecovery('recovery')} className="min-h-9 text-xs font-semibold text-tint">Forgot password?</button></div>
               <div className="relative mt-1.5">
                 <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate2" />
                 <input
-                  type="password"
+                  id="login-password" type={showPassword?'text':'password'}
                   required
                   autoComplete="current-password"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
-                  className={inputCls}
+                  className={inputCls+' !pr-12'}
                   placeholder="Your password"
                 />
+                <button type="button" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword?'Hide password':'Show password'} aria-pressed={showPassword} className="absolute inset-y-0 right-0 grid w-11 place-items-center text-slate2">{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button>
               </div>
-            </label>
+            </div>
 
             <Btn variant="primary" className="w-full justify-center py-3 mt-1" disabled={busy} {...{ type: 'submit' }}>
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
@@ -156,7 +173,7 @@ export default function AuthPage({ onAuthed, onBack }) {
             >
               Try live demo instead
             </button>
-          </div>
+          </div></>}
         </div>
 
         <p className="mt-5 text-center text-sm text-slate2">

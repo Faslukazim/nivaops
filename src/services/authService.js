@@ -16,8 +16,8 @@ export async function getSession() {
  */
 export function onAuthChange(callback) {
   if (!hasSupabaseConfig) return () => {};
-  const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-    callback(session ?? null);
+  const { data } = supabase.auth.onAuthStateChange((event, session) => {
+    callback(session ?? null,event);
   });
   return () => data.subscription.unsubscribe();
 }
@@ -55,6 +55,18 @@ export async function signInWithGoogle() {
     options: { redirectTo: redirectTo.search ? redirectTo.href : window.location.origin },
   });
   if (error) throw error;
+}
+
+export async function requestPasswordReset(email) {
+  if (!hasSupabaseConfig) throw new Error('Sign-in service unavailable');
+  const {error}=await supabase.auth.resetPasswordForEmail(email.trim(),{redirectTo:window.location.origin});
+  if(error)throw error;
+}
+
+export async function setRecoveredPassword(password) {
+  if(!hasSupabaseConfig)throw new Error('Sign-in service unavailable');
+  const {error}=await supabase.auth.updateUser({password});
+  if(error)throw error;
 }
 
 export async function signOut(options={scope:'local'}) {
